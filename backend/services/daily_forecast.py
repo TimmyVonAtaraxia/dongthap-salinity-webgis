@@ -8,11 +8,11 @@ import pandas as pd
 
 from backend.domain import daily_ec
 
-NAMES = {"RACH_MUONG": "Rạch Mương", "VAM_KENH": "Vàm Kênh"}
+NAMES = {"RACH_MUONG": "Rạch Mương", "VAM_KENH": "Vàm Kênh", "VAM_GIONG": "Vàm Giồng"}
 
 
 def model_for(station):
-    if station not in daily_ec.STATION_SPLITS:
+    if station not in NAMES:
         raise HTTPException(404, "Trạm dự báo EC ngày chưa có trong danh mục.")
     try:
         return daily_ec.load_daily_model(station)

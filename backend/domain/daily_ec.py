@@ -198,7 +198,7 @@ def feature_table() -> DailyFeatures:
 
 
 def build_features(station: str, issue_date: str, h: int) -> dict:
-    if station not in STATION_SPLITS or h not in HORIZONS:
+    if station not in DAILY_STATIONS or h not in HORIZONS:
         raise ValueError("Unknown daily station or forecast horizon")
     return feature_table().row(station, date.fromisoformat(issue_date), h)
 

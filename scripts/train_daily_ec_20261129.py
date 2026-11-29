@@ -1,5 +1,6 @@
 """Evaluate station EC models once against the already-frozen daily cohorts."""
 
+import argparse
 from datetime import date, timedelta
 import json
 from pathlib import Path
@@ -16,8 +17,9 @@ from sklearn.preprocessing import StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from backend.domain.daily_ec import (DAILY_REGISTRY, EC_FILE, HOLDOUT_FILE, HORIZONS,
-                                    STATION_SPLITS, DailyFeatures, check_holdout, daily_labels)
+from backend.domain.daily_ec import (DAILY_REGISTRY, EC_FILE, HOLDOUT_FILE, HORIZONS, VAM_GIONG_HOLDOUT_FILE,
+                                    VAM_GIONG_SPLIT, STATION_SPLITS, DailyFeatures, check_holdout,
+                                    daily_labels, daily_registry)
 from scripts.build_ec_unified_20261129 import sha
 
 VERSION = "20261129T_DAILY_V1"
@@ -119,17 +121,23 @@ def evaluate(station, split, labels, study):
     return {h: candidates[selected] for h, candidates in models.items()}, metrics, predictions_frame, coverage, status, selected
 
 
-def main():
-    paths = {key: RUNS / key.lower() / VERSION for key in STATION_SPLITS}
-    if any(path.exists() for path in paths.values()) or DAILY_REGISTRY.exists():
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--vam-giong", action="store_true", help="Evaluate only the separately frozen additional station")
+    args = parser.parse_args(argv)
+    splits, holdout = (VAM_GIONG_SPLIT, VAM_GIONG_HOLDOUT_FILE) if args.vam_giong else (STATION_SPLITS, HOLDOUT_FILE)
+    paths = {key: RUNS / key.lower() / VERSION for key in splits}
+    registry = daily_registry() if args.vam_giong else {}
+    if any(path.exists() or key in registry for key, path in paths.items()) or (not args.vam_giong and DAILY_REGISTRY.exists()):
         raise FileExistsError("The first daily evaluation is already recorded")
+    if args.vam_giong and not STATION_SPLITS.keys() <= registry.keys():
+        raise ValueError("The primary and within-season artifacts must already be registered")
     ec = pd.read_csv(EC_FILE)
     labels = daily_labels(ec)
-    frozen = check_holdout(labels)
+    frozen = check_holdout(labels, holdout, splits)
     study = DailyFeatures(ec)
-    prepared = {key: evaluate(key, split, labels, study) for key, split in STATION_SPLITS.items()}
-    input_hashes = {path.relative_to(ROOT).as_posix(): sha(path) for path in [*study.paths, HOLDOUT_FILE]}
-    registry = []
+    prepared = {key: evaluate(key, split, labels, study) for key, split in splits.items()}
+    input_hashes = {path.relative_to(ROOT).as_posix(): sha(path) for path in [*study.paths, holdout]}
     markdown = [
         "# Đánh giá dự báo EC ngày", "",
         "EC đích là đỉnh triều theo bản tin, quy đổi từ độ mặn. Mỗi ngày phát hành chỉ lấy đỉnh EC "
@@ -137,6 +145,10 @@ def main():
         "chưa được xác minh, nên đây là chấm hồi cứu. Chỉ biên độ triều thiên văn được lấy ở ngày đích.", "",
         "Rạch Mương là trạm đánh giá chính. Vàm Kênh là thử nghiệm chia trong mùa, nằm ngoài cổng chất lượng.", "",
     ]
+    if args.vam_giong:
+        markdown = [REPORT.read_text(encoding="utf-8").rstrip(), "",
+                    "Vàm Giồng có 277 ngày nhãn trên trục Cửa Tiểu. Tập kiểm của trạm được đóng băng riêng trước "
+                    "lần chấm đầu. Tập này chỉ dùng cho thử nghiệm thăm dò.", ""]
     for key, (models, metrics, predictions, coverage, status, selected) in prepared.items():
         path = paths[key]
         path.mkdir(parents=True, exist_ok=False)
@@ -156,9 +168,9 @@ def main():
         }
         spec = path / "manifest.json"
         spec.write_text(json.dumps(manifest, ensure_ascii=False, allow_nan=False, indent=2) + "\n", encoding="utf-8")
-        registry.append((key, {"model_path": model_file.relative_to(ROOT).as_posix(),
-                               "manifest_path": spec.relative_to(ROOT).as_posix(),
-                               "model_sha256": sha(model_file), "manifest_sha256": sha(spec)}))
+        registry[key] = {"model_path": model_file.relative_to(ROOT).as_posix(),
+                         "manifest_path": spec.relative_to(ROOT).as_posix(),
+                         "model_sha256": sha(model_file), "manifest_sha256": sha(spec)}
         markdown += [f"## {key}", "", f"Trạng thái cổng **{status['status']}**. Mô hình phục vụ thử {selected}.", "",
                      "| Tầm (ngày) | Mô hình | n | MAE | RMSE | Bias | Bỏ sót ≥625 | Báo giả ≥625 |",
                      "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
@@ -169,7 +181,9 @@ def main():
                             f"{row.miss_ge_625} | {row.false_alarm_ge_625} |")
         markdown.append("")
         print(key, status["status"], selected, coverage["1"]["n_train_complete"], coverage["1"]["n_evaluation_complete"])
-    DAILY_REGISTRY.write_text(json.dumps({"schema_version": 1, "models": dict(registry)}, indent=2) + "\n", encoding="utf-8")
+    pending = DAILY_REGISTRY.with_suffix(".tmp")
+    pending.write_text(json.dumps({"schema_version": 1, "models": registry}, indent=2) + "\n", encoding="utf-8")
+    pending.replace(DAILY_REGISTRY)
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text("\n".join(markdown).rstrip() + "\n", encoding="utf-8")
 
