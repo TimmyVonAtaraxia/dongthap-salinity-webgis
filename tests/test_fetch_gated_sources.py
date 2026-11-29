@@ -2,7 +2,7 @@ from contextlib import redirect_stdout
 import io
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import fetch_gated_sources_20261129 as fetch
 
@@ -49,3 +49,36 @@ class GatedSourceTests(unittest.TestCase):
         plan = fetch.build_request("gtsm", "2015-01-01", "2024-12-31")
         self.assertEqual(plan["requests"], [])
         self.assertIn("2024", plan["reason"])
+
+    def test_glofas_uses_the_start_day_of_the_average(self):
+        import numpy as np
+        import pandas as pd
+        import xarray as xr
+
+        d = xr.Dataset({"avg_dis": (("valid_time", "latitude", "longitude"), [[[200.0]]])},
+                       coords={"valid_time": pd.to_datetime(["1985-01-02T00:00"]), "latitude": [12.475], "longitude": [106.025]})
+        rows = pd.concat(fetch.extract_series(d, "glofas", np, pd))
+        self.assertTrue(rows.date_local.eq("1985-01-01").all())
+
+    def test_era5_area_series_keeps_the_same_bbox_and_variables(self):
+        plan = fetch.era5_area_plan("2015-01-01", "2026-11-23")
+        request, = plan["requests"]
+        self.assertEqual(request["query"]["area"], fetch.OCEAN_AREA)
+        self.assertEqual(request["query"]["variable"], fetch.ERA5_VARIABLES)
+        self.assertEqual(request["query"]["date"], "2015-01-01/2026-11-23")
+        self.assertLess(fetch.estimate_mb(request), fetch.MAX_FILE_MB)
+
+    def test_batch_queue_reuses_existing_remote_requests(self):
+        batches = fetch.build_request("glofas", "2000-01-01", "2002-12-31")["requests"]
+        existing = Mock(collection_id=batches[0]["dataset"], status="running", request=batches[0]["query"])
+        client = Mock()
+        client.client.get_jobs.return_value.request_ids = ["existing"]
+        client.client.get_remote.return_value = existing
+        with patch.object(fetch, "download", return_value=(None, {})) as download, redirect_stdout(io.StringIO()):
+            iterator = fetch.download_batches("glofas", batches, None, client, 2)
+            first, _ = next(iterator)
+            self.assertEqual(first, batches[0])
+            self.assertIs(download.call_args.args[-1], existing)
+            self.assertEqual(client.client.submit.call_count, 1)
+            list(iterator)
+            self.assertEqual(client.client.submit.call_count, 2)

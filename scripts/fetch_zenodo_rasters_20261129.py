@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.fetch_gated_sources_20261129 import downloaded_bytes, hash_file, save_manifest
+from scripts.fetch_gated_sources_20261129 import download_byte_ranges, downloaded_bytes, hash_file, save_manifest
 from scripts.utilities.salinity_ec import ec_from_salinity
 
 BASE = ROOT / "data/external"
@@ -51,8 +51,6 @@ def verify_download(path: Path, checksum: str) -> None:
 
 
 def download_file(item: dict, folder: Path) -> Path:
-    import requests
-
     output = folder / item["key"]
     download_url = item["links"]["self"]
     if not download_url.startswith("https://zenodo.org/api/records/20003854/files/"):
@@ -64,35 +62,8 @@ def download_file(item: dict, folder: Path) -> Path:
             raise ValueError("Previous file fails MD5")
         return output
     partial = output.with_suffix(output.suffix + ".part")
-    size = int(item["size"])
     try:
-        with requests.Session() as session, partial.open("wb") as stream:
-            for start in range(0, size, CHUNK_BYTES):
-                end = min(start + CHUNK_BYTES, size) - 1
-                expected_range = f"bytes {start}-{end}/{size}"
-                for attempt in range(3):
-                    try:
-                        with session.get(download_url, timeout=(30, 90), stream=True, headers={
-                            "Range": f"bytes={start}-{end}", "Accept-Encoding": "identity",
-                        }) as response:
-                            response.raise_for_status()
-                            if response.status_code == 206:
-                                if response.headers.get("Content-Range") != expected_range:
-                                    raise ValueError("Unexpected Zenodo Content-Range")
-                            elif response.status_code != 200 or start != 0 or end != size - 1:
-                                raise ValueError("Zenodo did not honor the range request")
-                            for block in response.iter_content(1 << 20):
-                                if stream.tell() + len(block) > end + 1:
-                                    raise ValueError("Zenodo range exceeds indicated size")
-                                stream.write(block)
-                            if stream.tell() != end + 1:
-                                raise requests.RequestException("Incomplete Zenodo range")
-                        break
-                    except requests.RequestException:
-                        if attempt == 2:
-                            raise
-                        stream.seek(start)
-                        stream.truncate()
+        download_byte_ranges(download_url, partial, int(item["size"]), CHUNK_BYTES)
         verify_download(partial, item["checksum"])
         partial.replace(output)
     finally:
@@ -141,8 +112,7 @@ def main(argv=None) -> int:
     files = select_files(record, args.years, args.max_gb)
     estimated = sum(int(item["size"]) for item in files)
     additional = sum(int(item["size"]) for item in files if not (FOLDER / item["key"]).is_file())
-    occupied = sum(path.stat().st_size for path in FOLDER.glob("*") if path.is_file())
-    if downloaded_bytes() + occupied + additional > 3_000_000_000:
+    if downloaded_bytes() + additional > 3_000_000_000:
         raise ValueError("Project total exceeds 3 GB budget")
     print(json.dumps({"estimated_bytes": estimated, "file_count": len(files), "years": args.years}))
     if not args.execute:

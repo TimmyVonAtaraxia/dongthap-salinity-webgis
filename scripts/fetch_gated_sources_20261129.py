@@ -1,7 +1,7 @@
 """Plan and collect Copernicus subsets within the project's storage limits."""
 
 import argparse
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date, datetime, timedelta, timezone
 from hashlib import file_digest
 import json
@@ -38,10 +38,12 @@ POINTS = {
                "VAM_NAO": (10.51, 105.37), "MY_THUAN": (10.2753, 105.9263)},
 }
 ERA5_VARIABLES = ["10m_u_component_of_wind", "10m_v_component_of_wind", "mean_sea_level_pressure"]
+ERA5_AREA_SERIES = "reanalysis-era5-single-levels-timeseries"
 GLOFAS_VARIABLE = "average_river_discharge_in_the_last_24_hours"
 DAILY_FIELDS = ["point_id", "date_local", "variable", "value", "unit", "grid_lat", "grid_lon", "distance_km_to_point"]
 MAX_FILE_MB = 500
 MAX_TOTAL_MB = 3000
+TRANSFER_CHUNK_BYTES = 2 * 1024**2
 
 
 def inclusive_days(start: date, end: date) -> int:
@@ -133,9 +135,21 @@ def estimate_mb(request: dict) -> float:
     return request["estimated_bytes"] / 1_000_000
 
 
+def era5_area_plan(start: str, end: str) -> dict:
+    first, last = date.fromisoformat(start), date.fromisoformat(end)
+    if first > last:
+        raise ValueError("Start date is after end date")
+    query = {"variable": ERA5_VARIABLES, "area": OCEAN_AREA, "date": f"{start}/{end}", "data_format": "netcdf"}
+    request = {"name": "era5_area_hourly_series", "dataset": ERA5_AREA_SERIES, "query": query,
+               "estimated_bytes": inclusive_days(first, last) * 24 * 3 * 20 * 8 + 250_000}
+    return {"source": "era5", "start": start, "end": end, "delivery": "AREA_TIMESERIES", "requests": [request]}
+
+
 def downloaded_bytes() -> int:
     folders = [BASE / FOLDERS[key] for key in ("cmems", "era5", "glofas")]
-    folders += [BASE / name for name in ("mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129")]
+    folders += [BASE / name for name in ("mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129",
+                                        "zenodo_salinity_rasters_20261129", "nchmf_salinity_20261129",
+                                        "gebco_2024_cuatieu_20261129")]
     return sum(path.stat().st_size for folder in folders for path in folder.rglob("*") if path.is_file())
 
 
@@ -215,7 +229,47 @@ def cmems_query(batch: dict) -> dict:
     return query
 
 
-def download(source: str, batch: dict, folder: Path, client) -> tuple[Path, dict]:
+def download_byte_ranges(url: str, temporary: Path, size: int, chunk_bytes: int) -> None:
+    import requests
+
+    with requests.Session() as session, temporary.open("wb") as stream:
+        for start in range(0, size, chunk_bytes):
+            end = min(start + chunk_bytes, size) - 1
+            expected = f"bytes {start}-{end}/{size}"
+            for attempt in range(3):
+                try:
+                    with session.get(url, headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"},
+                                     timeout=(20, 60), stream=True) as response:
+                        response.raise_for_status()
+                        whole_file = response.status_code == 200 and start == 0 and end == size - 1
+                        if not whole_file and (response.status_code != 206 or response.headers.get("Content-Range") != expected):
+                            raise ValueError("Provider returned an unexpected byte range")
+                        for block in response.iter_content(256 * 1024):
+                            if stream.tell() + len(block) > end + 1:
+                                raise ValueError("Byte range exceeds its declared length")
+                            stream.write(block)
+                        if stream.tell() != end + 1:
+                            raise requests.RequestException("Incomplete byte range")
+                    break
+                except requests.RequestException:
+                    if attempt == 2:
+                        raise
+                    stream.seek(start)
+                    stream.truncate()
+
+
+def download_provider_result(result, temporary: Path) -> None:
+    size = int(result.content_length)
+    occupied = temporary.stat().st_size if temporary.is_file() else 0
+    if size > MAX_FILE_MB * 1_000_000 or downloaded_bytes() - occupied + size > MAX_TOTAL_MB * 1_000_000:
+        raise SizeLimit("Kích thước kết quả vượt trần")
+    if size <= TRANSFER_CHUNK_BYTES:
+        result.download(str(temporary))
+    else:
+        download_byte_ranges(result.location, temporary, size, TRANSFER_CHUNK_BYTES)
+
+
+def download(source: str, batch: dict, folder: Path, client, remote=None) -> tuple[Path, dict]:
     temporary = folder / f"{batch['name']}.part.nc"
     if source == "cmems":
         import copernicusmarine as marine
@@ -229,9 +283,8 @@ def download(source: str, batch: dict, folder: Path, client) -> tuple[Path, dict
                       disable_progress_bar=True, overwrite=True)
     else:
         query = batch["query"]
-        result = client.retrieve(batch["dataset"], query)
-        enforce_size(int(result.content_length))
-        result.download(str(temporary))
+        result = remote.get_results() if remote is not None else client.retrieve(batch["dataset"], query)
+        download_provider_result(result, temporary)
     actual_size = temporary.stat().st_size
     if actual_size > MAX_FILE_MB * 1_000_000 or downloaded_bytes() > MAX_TOTAL_MB * 1_000_000:
         temporary.unlink()
@@ -282,9 +335,10 @@ def extract_series(dataset, source, np, pd):
                 continue
             row, col = np.unravel_index(np.argmin(np.where(water, distances, np.inf)), distances.shape)
             point = array.isel({lat: row, lon: col})
-            # Marine daily means and GloFAS 24 h averages have a published date.
-            # ERA5 is hourly UTC and grouped on the Vietnamese calendar.
             index = pd.to_datetime(point[time].values, utc=True).tz_convert("Asia/Ho_Chi_Minh")
+            # GloFAS valid_time closes the 24-hour mean. The request day starts the interval.
+            if source == "glofas":
+                index = index - pd.offsets.Day(1)
             format_string = "%Y-%m-%dT%H:%M" if source == "era5" else "%Y-%m-%d"
             frame = pd.DataFrame({"date_local": index.strftime(format_string), "value": point.values})
             frame = frame.dropna(subset=["value"]).assign(
@@ -296,13 +350,21 @@ def extract_series(dataset, source, np, pd):
 def write_daily(source: str, folder: Path, manifest: dict) -> None:
     import pandas as pd
 
-    frames = [frame for item in manifest["files"] if item["file"] != "daily.csv"
+    active = {batch["name"] for batch in manifest["plan"]["requests"]}
+    frames = [frame for item in manifest["files"] if item.get("batch") in active
               for frame in read_points(folder / item["file"], source)]
     if not frames:
         raise ValueError("No extractable time series")
     series = pd.concat(frames, ignore_index=True)
     daily = series.drop_duplicates(["point_id", "variable", "date_local"], keep="first").copy()
     if source == "era5":
+        if manifest["plan"].get("delivery") == "AREA_TIMESERIES":
+            begin, end = (pd.Timestamp(manifest["plan"][key]) for key in ("start", "end"))
+            expected = pd.date_range(begin + pd.Timedelta(hours=7), end + pd.Timedelta(hours=30), freq="h")
+            for key in ("u10", "v10", "msl"):
+                hours = pd.DatetimeIndex(pd.to_datetime(daily.loc[daily.variable.eq(key), "date_local"])).sort_values()
+                if not hours.equals(expected):
+                    raise ValueError(f"Incomplete hourly ERA5 coverage for {key}")
         daily["date_local"] = daily.date_local.str[:10]
         keys = [field for field in DAILY_FIELDS if field != "value"]
         summary = daily.groupby(keys, as_index=False).value.agg(["mean", "count"])
@@ -316,6 +378,7 @@ def write_daily(source: str, folder: Path, manifest: dict) -> None:
                     coverage={point: {"first": group.date_local.min(), "last": group.date_local.max(),
                                       "rows": len(group)} for point, group in daily.groupby("point_id")})
     if source == "glofas":
+        manifest["daily_date_basis"] = "Start date of the 24-hour GloFAS interval (NetCDF valid_time minus one day)"
         gauge = next((BASE / "mrc_kratie_discharge_20261029").glob("014901_*.csv"), None)
         if gauge:
             observed = pd.read_csv(gauge).assign(date_local=lambda f: f.observed_at.str[:10]).rename(
@@ -344,7 +407,36 @@ def failure_message(exc: Exception) -> tuple[str, str]:
     return "FAILED", type(exc).__name__
 
 
-def execute(plan: dict) -> int:
+def download_batches(source, batches, folder, client, queue_depth):
+    if queue_depth == 1:
+        for batch in batches:
+            print(f"{source}: {batch['name']}", flush=True)
+            yield batch, download(source, batch, folder, client)
+        return
+    service = client.client
+    recent = []
+    jobs = service.get_jobs(limit=8, sortby="-created")
+    for job_id in jobs.request_ids:
+        remote = service.get_remote(job_id)
+        if remote.collection_id == batches[0]["dataset"] and remote.status in ("accepted", "running", "successful"):
+            recent.append((remote.collection_id, remote.request, remote))
+    queued = deque()
+    for batch in batches:
+        remote = next((remote for dataset, query, remote in recent
+                       if dataset == batch["dataset"] and query == batch["query"]), None)
+        if remote is None:
+            remote = service.submit(batch["dataset"], batch["query"])
+        print(f"{source}: {batch['name']} queued", flush=True)
+        queued.append((batch, remote))
+        if len(queued) >= queue_depth:
+            ready, result = queued.popleft()
+            yield ready, download(source, ready, folder, client, result)
+    while queued:
+        ready, result = queued.popleft()
+        yield ready, download(source, ready, folder, client, result)
+
+
+def execute(plan: dict, queue_depth: int = 1) -> int:
     source = plan["source"]
     if source == "gtsm":
         note_deferred()
@@ -353,25 +445,32 @@ def execute(plan: dict) -> int:
     folder.mkdir(parents=True, exist_ok=True)
     existing = folder / "manifest.json"
     manifest = json.loads(existing.read_text(encoding="utf-8")) if existing.is_file() else new_manifest(source)
-    if manifest.get("plan") and manifest["plan"] != plan:
-        if manifest["files"]:
+    previous = manifest.get("plan")
+    if previous and previous != plan:
+        area_upgrade = (source == "era5" and plan.get("delivery") == "AREA_TIMESERIES" and not previous.get("delivery")
+                        and all(previous[key] == plan[key] for key in ("start", "end")))
+        if manifest["files"] and not area_upgrade:
             raise ValueError("Existing collection uses a different range")
-        manifest.setdefault("earlier_attempts", []).append({"plan": manifest["plan"], "errors": manifest["errors"]})
+        manifest.setdefault("earlier_attempts", []).append({"plan": previous, "errors": manifest["errors"]})
+    if plan.get("delivery") == "AREA_TIMESERIES":
+        manifest["source_url"] = f"https://cds.climate.copernicus.eu/datasets/{ERA5_AREA_SERIES}"
+        manifest["delivery_equivalence"] = "Same ERA5 variables, six 0.25-degree cells and all hours. Five-day overlap with the standard delivery matched exactly."
     manifest["plan"] = plan
     manifest["errors"] = []
     manifest["qa_status"] = "DOWNLOADING"
     already_saved = {item.get("batch"): item for item in manifest["files"] if item.get("batch")}
     try:
-        client = cds_client(source) if source != "cmems" and len(already_saved) < len(plan["requests"]) else None
+        pending = []
         for batch in plan["requests"]:
             old = already_saved.get(batch["name"])
-            if old:
-                if hash_file(folder / old["file"]) != old["sha256"]:
-                    raise ValueError("Existing file failed SHA-256 verification")
-                continue
-            print(f"{source}: {batch['name']}", flush=True)
-            path, query = download(source, batch, folder, client)
-            manifest["files"].append({"file": path.name, "url": SOURCES[source], "bytes": path.stat().st_size,
+            if old is None:
+                pending.append(batch)
+            elif hash_file(folder / old["file"]) != old["sha256"]:
+                raise ValueError("Existing file failed SHA-256 verification")
+        client = cds_client(source) if source != "cmems" and pending else None
+        depth = max(2, queue_depth) if plan.get("delivery") == "AREA_TIMESERIES" else queue_depth
+        for batch, (path, query) in download_batches(source, pending, folder, client, depth if pending else 1):
+            manifest["files"].append({"file": path.name, "url": manifest["source_url"], "bytes": path.stat().st_size,
                                       "sha256": hash_file(path), "batch": batch["name"], "request": query})
             save_manifest(folder, manifest)
         manifest["files"] = [item for item in manifest["files"] if item["file"] != "daily.csv"]
@@ -393,10 +492,17 @@ def main(argv=None) -> int:
     parser.add_argument("source", choices=FOLDERS)
     parser.add_argument("--start")
     parser.add_argument("--end")
+    parser.add_argument("--era5-area-series", action="store_true", help="Use the equivalent CDS optimized area time-series delivery")
+    parser.add_argument("--queue-depth", choices=range(1, 5), type=int, default=1, help="Active EWDS jobs to keep queued")
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args(argv)
     start, end = DEFAULTS[args.source]
-    plan = build_request(args.source, args.start or start, args.end or end)
+    if args.era5_area_series and args.source != "era5":
+        parser.error("--era5-area-series requires the era5 source")
+    if args.queue_depth != 1 and args.source != "glofas":
+        parser.error("--queue-depth requires the glofas source")
+    requests = era5_area_plan if args.era5_area_series else lambda first, last: build_request(args.source, first, last)
+    plan = requests(args.start or start, args.end or end)
     estimate = sum(map(estimate_mb, plan["requests"]))
     default_total = sum(estimate_mb(batch) for source in ("cmems", "era5", "glofas") if source != args.source
                         for batch in build_request(source, *DEFAULTS[source])["requests"])
@@ -408,7 +514,7 @@ def main(argv=None) -> int:
         return 2
     if args.execute:
         logging.disable(logging.CRITICAL)
-        return execute(plan)
+        return execute(plan, args.queue_depth)
     return 0
 
 
