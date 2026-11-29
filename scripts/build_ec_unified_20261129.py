@@ -32,7 +32,6 @@ SOURCES = {
     DRY_BULLETINS: "observed_salinity.csv",
     DRY_NOTICES: "observed_salinity.csv",
     "odm_salinity_20261129": "period_maxima.csv",
-    "zenodo_salinity_sections_20261129": "sections_long.csv",
     "nchmf_salinity_20261129": "observed_salinity.csv",
 }
 AGGREGATIONS = {
@@ -135,8 +134,6 @@ def read_source(source: str, path: Path, aliases: dict, audits: dict) -> list:
                     if local.hour or local.minute:
                         clock = local.strftime("%H:%M")
             aggregation = AGGREGATIONS.get(row["aggregation_type"], "")
-            if source == "zenodo_salinity_sections_20261129":
-                aggregation = "section_cell"
             if aggregation == "at_07h" and not clock:
                 clock = "07:00"
         observed, reason = observation_date(observed, audits.get((source, line)))
@@ -211,6 +208,10 @@ def build(out_dir: Path) -> dict:
         "time_zone": "Asia/Ho_Chi_Minh", "license": "subject to each upstream source",
         "unit_evidence": "MRC conductivity as supplied. Reported salinity divided by 0.0064 per plan v2.",
         "source_rows": len(all_rows), "normalized_rows": len(kept), "rejected_rows": len(rejected),
+        "separate_sources": {
+            "data/external/zenodo_salinity_sections_20261129/sections_long.csv":
+                "Interpolated transects indexed by depth and distance, not station time series."
+        },
         "duplicate_rows": len(duplicates), "source_counts": dict(Counter(all_rows.source_id)),
         "sha256_inputs": {path.relative_to(ROOT).as_posix(): sha(path) for path in
                           dict.fromkeys([STATIONS, AUDIT, *(p for _, p in inputs)])},
