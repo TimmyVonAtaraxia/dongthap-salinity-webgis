@@ -99,7 +99,7 @@ def calibrate() -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     return config, pairs, metrics
 
 
-def score_fixed_boundary(config: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+def score_fixed_boundary(config: dict, monthly=None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Score the final factors with the same piecewise profile used on the map."""
     stations = pd.read_csv(STATIONS)
     roles = stations.station_role.isin(["bulletin_station", "reported_station"])
@@ -114,7 +114,8 @@ def score_fixed_boundary(config: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
         ("tiengiang_", "odm_", "nchmf_", "new_data_search_"))].copy()
     observed["month_start"] = observed.observation_date.str[:7] + "-01"
     maxima = observed.loc[observed.groupby(["station", "month_start"]).ec_mS_m.idxmax()]
-    monthly = pd.read_csv(MONTHLY).pivot(index="month_start", columns="station", values="conductivity_mS_per_m")
+    if monthly is None:
+        monthly = pd.read_csv(MONTHLY).pivot(index="month_start", columns="station", values="conductivity_mS_per_m")
     pairs = (maxima.join(monthly.reindex(columns=["MYTHO", "TANCHAU", "MYTHUAN"]), on="month_start")
              .dropna(subset=["MYTHO", "TANCHAU"]).rename(columns={"ec_mS_m": "target_ec"}).copy())
     pairs["chainage_km"] = pairs.station.map(chainages)
@@ -138,6 +139,35 @@ def score_fixed_boundary(config: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
                         "n_wet": int((~pd.to_datetime(part.month_start).dt.month.isin(DRY_MONTHS)).sum()),
                         "source_ids": ", ".join(sorted(set(part.source_id))), **grade})
     return pairs.sort_values(["station", "month_start"]), pd.DataFrame(records)
+
+
+def score_map_boundary(config):
+    from backend.services.spatial_inputs import monthly_inputs
+
+    series = pd.DataFrame([{
+        "month_start": month + "-01", "MYTHO": item["my_tho_ec_mS_m"], "TANCHAU": item["tan_chau_ec_mS_m"],
+        "MYTHUAN": item.get("my_thuan_ec_mS_m"), "map_input_regime": item.get("data_regime"),
+    } for month, item in monthly_inputs().items() if month >= "2024-01"]).set_index("month_start")
+    pairs, grades = score_fixed_boundary(config, series)
+    pairs["map_input_regime"] = pairs.month_start.map(series.map_input_regime)
+    pairs.to_csv(OUT / "fixed_v2_webgis_pairs.csv", index=False, lineterminator="\n")
+    grades.to_csv(OUT / "fixed_v2_webgis_metrics.csv", index=False, lineterminator="\n")
+    return grades
+
+
+def write_map_boundary_section(grades):
+    heading = "## Đối chiếu các tháng WebGIS từ 2024"
+    lines = [heading, "", "Dùng đúng hệ số v2 đã chốt. Neo Tân Châu, Mỹ Thuận và Mỹ Tho lấy từ khung tháng WebGIS. "
+             "Sai số gồm sai số của neo EC hồi cứu và phép nội suy đến trạm. "
+             "Các cặp mùa mưa ở bảng này nằm ngoài sáu cặp dùng để fit.", "",
+             "| Trạm | Số cặp | Số cặp mùa mưa | MAE (mS/m) | RMSE (mS/m) | Bias (mS/m) |",
+             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for row in grades.itertuples(index=False):
+        errors = [f"{getattr(row, key):.1f}".replace(".", ",") if row.n else "—" for key in ("mae", "rmse", "bias")]
+        lines.append(f"| {row.station} | {row.n} | {row.n_wet} | {' | '.join(errors)} |")
+    path = OUT / "README.md"
+    preceding = path.read_text(encoding="utf-8").partition(heading)[0].rstrip()
+    path.write_text(preceding + "\n\n" + "\n".join(lines) + "\n", encoding="utf-8")
 
 
 def main() -> None:
@@ -178,8 +208,12 @@ def main() -> None:
     readme += ["", "Số cặp bằng 0 cho biết không có tháng bản tin trùng mẫu EC MRC. "
                "Phiếu WebGIS cần ghi nguồn max kỳ ODM, sáu cặp fit và thiếu cặp mùa mưa khi dùng biên v2."]
     (OUT / "README.md").write_text("\n".join(readme) + "\n", encoding="utf-8")
+    write_map_boundary_section(score_map_boundary(config))
     print(metrics.to_string(index=False))
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--fixed-map-score-only"]:
+        write_map_boundary_section(score_map_boundary(json.loads(CONFIG.read_text(encoding="utf-8"))))
+    else:
+        main()
