@@ -1,0 +1,57 @@
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import pandas as pd
+from fastapi.testclient import TestClient
+
+from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.roles import Role
+from backend.domain.daily_ec import ROOT, DAILY_REGISTRY, load_daily_model
+from backend.main import app
+
+
+class DailyApiTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        self.addCleanup(self.client.close)
+        self.addCleanup(app.dependency_overrides.pop, read_optional_user, None)
+
+    def authenticate(self, role=Role.FIELD_STAFF):
+        app.dependency_overrides[read_optional_user] = lambda: AuthenticatedUser("test", "test", "Test", role)
+
+    def test_catalogue_roles_and_gates(self):
+        self.authenticate()
+        response = self.client.get("/api/v1/daily/catalog")
+        self.assertEqual(response.status_code, 200)
+        stations = {item["station"]: item for item in response.json()["items"]}
+        self.assertEqual(set(stations), {"RACH_MUONG", "VAM_KENH"})
+        self.assertIn("gate", stations["RACH_MUONG"])
+        self.assertEqual(stations["VAM_KENH"]["gate"]["status"], "NOT_APPLICABLE")
+
+    def test_predict_and_missing_features(self):
+        self.authenticate()
+        first = pd.read_csv(ROOT / "runs/daily_ec/rach_muong/20261129T_DAILY_V1/predictions.csv").iloc[0]
+        query = {"station": "RACH_MUONG", "issue_date": first.issue_date, "h": int(first.h)}
+        response = self.client.get("/api/v1/daily/predict", params=query)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertGreaterEqual(response.json()["ec_mS_m"], 0)
+        self.assertEqual(response.json()["target_date"], first.target_date)
+        missing = self.client.get("/api/v1/daily/predict", params={**query, "issue_date": "2000-01-01"})
+        self.assertEqual(missing.status_code, 422)
+        self.assertIn("ec_t", missing.json()["detail"]["missing_features"])
+
+    def test_router_rejects_public_access(self):
+        self.assertEqual(self.client.get("/api/v1/daily/catalog").status_code, 401)
+        self.authenticate(Role.PUBLIC)
+        self.assertEqual(self.client.get("/api/v1/daily/catalog").status_code, 403)
+
+    def test_model_checksum_mismatch_is_rejected(self):
+        registry = json.loads(DAILY_REGISTRY.read_text(encoding="utf-8"))
+        registry["models"]["RACH_MUONG"]["model_sha256"] = "0" * 64
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "registry.json"
+            path.write_text(json.dumps(registry), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "checksum|SHA-256"):
+                load_daily_model("RACH_MUONG", path)
