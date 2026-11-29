@@ -36,7 +36,7 @@ def page_evidence(html: str) -> tuple[str, str]:
     table = re.search(r"<table\b[^>]*>(.*?)</table>", html, re.I | re.S)
     rows = re.findall(r"<tr\b[^>]*>.*?</tr>", table[1], re.I | re.S) if table else []
     title_text = plain(title[1]) if title else ""
-    opening = " ".join(plain(row) for row in rows[:3])
+    opening = " ".join(filter(None, map(plain, rows[:3])))
     return title_text, opening
 
 
