@@ -15,7 +15,10 @@ DATASETS = ["mrc_inventory_20261129", "noaa_psl_indices_20261129", "fes2022b_mou
             "tiengiang_dry_notices_20261129", "zenodo_salinity_sections_20261129",
             "zenodo_salinity_scenarios_20261129", "zenodo_salinity_maps_metadata_20261129",
             "source_verification_20261129", "../derived/ec_unified_20261129"]
-OPTIONAL_DATASETS = ["mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129"]
+OPTIONAL_DATASETS = ["mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129",
+                     "nchmf_salinity_20261129", "tiengiang_2020_attachments_20261129", "gebco_2024_cuatieu_20261129"]
+GRID_DATASETS = ["copernicus_marine_cuatieu_20261129", "era5_hourly_cuatieu_20261129",
+                 "glofas_multipoint_20261129", "gtsm_cuatieu_20261129", "zenodo_salinity_rasters_20261129"]
 
 
 def sha(path: Path) -> str:
@@ -49,7 +52,8 @@ def compare(left: pd.Series, right: pd.Series) -> dict:
 
 def main() -> None:
     results = {"datasets": {}, "cross_checks": {}, "issues": []}
-    locations = DATASETS + [name for name in OPTIONAL_DATASETS if (BASE / name / "manifest.json").is_file()]
+    locations = DATASETS + [name for name in OPTIONAL_DATASETS + GRID_DATASETS
+                            if (BASE / name / "manifest.json").is_file()]
     for location in locations:
         folder = (BASE / location).resolve()
         name = folder.name
@@ -68,6 +72,8 @@ def main() -> None:
             "files_checked": checked, "files_manifested": len(manifest.get("files", [])),
             "errors": len(manifest.get("errors", [])),
             "normalized_rows": manifest.get("normalized_rows", manifest.get("rows"))}
+        if name == "glofas_multipoint_20261129" and manifest.get("kratie_mrc_comparison"):
+            results["cross_checks"]["glofas_vs_mrc_kratie"] = manifest["kratie_mrc_comparison"]
     mrc = pd.read_csv(BASE / "mrc_inventory_20261129/observations.csv")
     preserved = mrc[(mrc.station_id == "MRC_019805") & (mrc.parameter == "Conductivity")
                    & (mrc.observation_time.str.startswith("2020-03-15"))]

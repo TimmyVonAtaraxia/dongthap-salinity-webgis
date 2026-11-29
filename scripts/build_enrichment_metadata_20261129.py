@@ -248,14 +248,22 @@ def catalog() -> pd.DataFrame:
         ("odm_salinity_20261129", "salinity period maxima", "g/L", "REPORTED_BULLETIN", "Open Development Mekong / NCHMF"),
         ("tiengiang_dry_bulletins_20261129", "tidal peak and 07h salinity", "g/L", "REPORTED_BULLETIN", "Thuy loi Tien Giang"),
         ("tiengiang_dry_notices_20261129", "max salinity to morning", "g/L", "REPORTED_BULLETIN", "Thuy loi Tien Giang"),
+        ("nchmf_salinity_20261129", "period maxima and separate forecast peaks", "‰", "REPORTED_BULLETIN;FORECAST", "Đài KTTV Nam Bộ"),
+        ("tiengiang_2020_attachments_20261129", "attachment inventory", "not applicable", "metadata_only", "Thuy loi Tien Giang"),
+        ("gebco_2024_cuatieu_20261129", "15 arc-second elevation subset", "m", "SIMULATED", "GEBCO 2024"),
         ("source_verification_20261129", "source metadata", "not applicable", "metadata_only", "Crossref;Zenodo"),
         ("zenodo_salinity_sections_20261129", "salinity profiles", "PSS", "INTERPOLATED", "Zenodo 4395277"),
         ("zenodo_salinity_scenarios_20261129", "scenario salinity", "source-defined", "SIMULATED", "Zenodo 4772967"),
-        ("zenodo_salinity_maps_metadata_20261129", "map metadata; raster pending", "source-defined", "SIMULATED", "Zenodo 20003854"),
+        ("zenodo_salinity_maps_metadata_20261129", "map metadata", "source-defined", "SIMULATED", "Zenodo 20003854"),
+        ("zenodo_salinity_rasters_20261129", "modelled monthly salinity at station coordinates", "PSU;mS/m", "SIMULATED", "Zenodo 20003854"),
         ("new_data_search_20261029", "reported salinity", "g/L", "REPORTED_BULLETIN", "Thuy loi Tien Giang"),
         ("mrc_vamkenh_wl_2024_2026_20261129", "water level", "m", "OBSERVED", "MRC Time Series Portal"),
         ("openmeteo_cuatieu_daily_20261129", "wind;wind gust;mean sea level pressure", "m/s;degree;hPa",
          "REANALYSIS", "Open-Meteo historical weather"),
+        ("copernicus_marine_cuatieu_20261129", "so;thetao;zos;uo;vo", "native NetCDF", "REANALYSIS;FORECAST", "Copernicus Marine GLORYS12 and analysis/forecast"),
+        ("era5_hourly_cuatieu_20261129", "10 m wind vector;mean sea level pressure", "m/s;Pa", "REANALYSIS", "Copernicus CDS ERA5"),
+        ("glofas_multipoint_20261129", "daily river discharge", "m3/s", "SIMULATED", "Copernicus EWDS GloFAS"),
+        ("gtsm_cuatieu_20261129", "total water level;surge", "m", "REANALYSIS", "Copernicus CDS GTSM"),
     ]
     rows = []
     for folder_name, variables, units, dtype, source in specs:
@@ -273,6 +281,11 @@ def catalog() -> pd.DataFrame:
             starts, ends = ["2015-01-01"], ["2027-12-31"]
         if folder_name == "new_data_search_20261029":
             starts, ends = [manifest["date_start"]], [manifest["date_end"]]
+        if folder_name == "gtsm_cuatieu_20261129" and manifest.get("reanalysis_coverage_end"):
+            ends = [manifest["reanalysis_coverage_end"]]
+        if folder_name == "zenodo_salinity_rasters_20261129" and cover.get("years"):
+            starts = [f"{min(cover['years'])}-01-01"]
+            ends = [f"{max(cover['years'])}-12-31"]
         rows.append({"dataset_id": folder_name, "source": source, "variables": variables, "units": units,
             "data_type": dtype, "time_start": min(starts) if starts else "unknown",
             "time_end": max(ends) if ends else "unknown", "license": str(manifest.get("license", manifest.get("license_status", "unknown"))),
