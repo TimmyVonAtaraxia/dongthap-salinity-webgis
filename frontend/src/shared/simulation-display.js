@@ -22,3 +22,12 @@ export function advisoryColor(gate) {
   return gate.advisory_color === 'green' || gate.simulated_gate_state === 'OPEN_INTAKE' ? '#10b981'
     : gate.advisory_color === 'amber' || gate.simulated_gate_state === 'CAUTION_TRANSITION' ? '#f59e0b' : '#ef4444';
 }
+
+export function estuaryFitNote(frame) {
+  const fit = frame?.assumptions;
+  if (frame?.overlayMetadata || !fit?.estuary_boundary_applied ||
+      fit.estuary_calibration_source !== 'ODM_PERIOD_MAX') return null;
+  const wet = fit.estuary_fit_wet_pairs === 0
+    ? 'Không có cặp mùa mưa để hiệu chuẩn.' : `Có ${fit.estuary_fit_wet_pairs} cặp mùa mưa.`;
+  return `Biên Cửa Tiểu v2 được hiệu chuẩn thử trên ${fit.estuary_fit_pairs} cặp tháng dùng độ mặn max kỳ ODM tại Vàm Kênh. ${wet}`;
+}

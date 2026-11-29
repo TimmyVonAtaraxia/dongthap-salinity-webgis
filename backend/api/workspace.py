@@ -47,6 +47,20 @@ def simulation_frame(
     return spatial_simulation.simulation_frame(year_month, open_below_ec, close_above_ec)
 
 
+@core_router.get('/simulation/daily-dates')
+def simulation_daily_dates():
+    return spatial_simulation.simulation_daily_dates()
+
+
+@core_router.get('/simulation/daily-frame')
+def simulation_daily_frame(
+    date: Annotated[str, Query(pattern=r'^\d{4}-\d{2}-\d{2}$')],
+    open_below_ec: Annotated[float, Query(ge=0, allow_inf_nan=False)] = 120.0,
+    close_above_ec: Annotated[float, Query(gt=0, allow_inf_nan=False)] = 150.0,
+):
+    return spatial_simulation.simulation_daily_frame(date, open_below_ec, close_above_ec)
+
+
 @core_router.get('/database-gates/{gate_code}/candidate-stations')
 def candidate_stations(
     gate_code: str,

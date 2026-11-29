@@ -14,7 +14,7 @@ import { fromLonLat, toLonLat } from 'ol/proj.js';
 import { defaults as controls, ScaleLine } from 'ol/control.js';
 import { mapFeatures } from '../research-utils.js';
 import { ecComparison } from '../shared/ec-scenario.js';
-import { formatWater, advisoryColor } from '../shared/simulation-display.js';
+import { formatWater, advisoryColor, estuaryFitNote } from '../shared/simulation-display.js';
 import { smoothRiverSegments, smoothCoordinates, riverRibbon } from './river-geometry.js';
 import { createMapParticles, mapWindVector } from './map-particles.js';
 import { inspectWaterPoint, validCoordinate } from './point-inspection.js';
@@ -261,7 +261,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     connectors.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: inspectedCoordinate } });
     inspectSource.addFeatures(formatter.readFeatures({ type: 'FeatureCollection', features: connectors }, options));
     const water = add('div', '', 'inspect-water-highlight');
-    const label = document.createElement('small'); label.textContent = `MÔ PHỎNG ĐOẠN SÔNG LÂN CẬN · ${context.yearMonth}`;
+    const label = document.createElement('small'); label.textContent = `MÔ PHỎNG ĐOẠN SÔNG LÂN CẬN · ${frame.observation_date || context.yearMonth}`;
     const value = document.createElement('strong'); value.textContent = `EC ${formatWater(properties.ec_mS_m)}`;
     water.append(label, value);
     add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
@@ -274,6 +274,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     } else add('p', 'Chưa có trạm có tọa độ trong lớp đang hiển thị.');
     add('p', 'Giá trị thuộc đoạn sông lân cận, chưa phải số đo tại điểm chọn. Khoảng cách là đường chim bay; chưa xác lập kết nối thủy lực trạm–cống–ruộng.', 'inspect-context-note');
     add('p', 'EC ở đây được nội suy trên trục sông; kênh sau cống cần số đo riêng.', 'inspect-context-note');
+    const fitNote = estuaryFitNote(frame);
+    if (fitNote) add('p', fitNote, 'inspect-context-note');
     if (river.distanceKm > 12) add('p', 'Điểm chọn cách trục sông trên 12 km. Nước nội đồng còn phụ thuộc kênh nhánh và vận hành cống; cần đo trực tiếp tại vị trí sử dụng.', 'inspect-distance-warning');
     add('h4', 'Đối chiếu ngưỡng EC theo cây trồng');
     const crops = add('div', '', 'inspect-crop-list');
@@ -313,10 +315,12 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const linkedWaterways = (corridor?.corridor?.features || []).filter(feature => gate.canal_ids?.includes(feature.properties?.id)).map(feature => feature.properties.name).filter(Boolean);
     add('p', `${gate.gate_code} · ${gate.waterway_name || gate.waterway || gate.river_name || linkedWaterways.join(', ') || 'Chưa xác minh tên thủy vực'}`);
     add('p', `Lý trình ${Number(gate.chainage_km).toFixed(1)} km · Cách trục sông ${Number(gate.distance_to_axis_km).toFixed(2)} km`);
-    add('p', `Từ sông tới cống · tháng ${frame.year_month}: ${formatWater(gate.simulated_outside_ec_mS_m, displayUnit)}`);
+    add('p', `Từ sông tới cống · ${frame.observation_date || `tháng ${frame.year_month}`}: ${formatWater(gate.simulated_outside_ec_mS_m, displayUnit)}`);
     if (gate.canal_ids?.length) add('p', 'Tuyến màu chỉ kéo từ sông tới cống và dùng EC mô phỏng ngoài cống. Đoạn sau cống không tô màu vì chưa có EC nội kênh.');
     const advisory = add('p', gate.advisory_label_vi || gate.advisory_label || gate.advisory_code || gate.simulated_gate_state, 'simulation-advisory'); advisory.style.color = advisoryColor(gate);
     add('p', 'Giá trị EC được nội suy theo kịch bản ngoài cống; chưa có số đo trong kênh sau cống. Mức cảnh báo dựa trên EC, không suy ra trạng thái đóng hoặc mở thực tế.');
+    const fitNote = estuaryFitNote(frame);
+    if (fitNote) add('p', fitNote, 'inspect-context-note');
   }
   function selectSimulationGate(code, focus = true, interaction) {
     const waterwayPicker = document.getElementById('simulationWaterwayPicker'); if (waterwayPicker) waterwayPicker.value = '';

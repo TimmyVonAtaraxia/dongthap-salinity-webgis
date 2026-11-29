@@ -4,7 +4,10 @@ The axis, estuary boundary, hydraulic links and flow factors are illustrative
 simulation assumptions. No result is written to observations or gate policies.
 """
 from bisect import bisect_right
+from collections import defaultdict
 import csv
+from datetime import date
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -18,6 +21,9 @@ from backend.domain.river_interpolation import (MY_THUAN_KM, MY_THUAN_COORDINATE
 ROOT = Path(__file__).resolve().parents[2]
 CORRIDOR_PATH = ROOT / 'data/biengioi/tien_river_corridor.geojson'
 GATE_CATALOG = ROOT / 'data/8file/03_sluice_gates_190_and_27_verified_gis.csv'
+ESTUARY_CONFIG_PATH = ROOT / 'data/models/estuary_boundary_v2.json'
+DAILY_EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
+STATION_MASTER_PATH = ROOT / 'data/metadata/station_master_v2.csv'
 METHODOLOGY = 'Piecewise 3-Station River-Axis Linear Interpolation & Empirical EC-Salinity Conversion (0.0064 g/L per mS/m)'
 # Axis anchors are orthogonal feet on the cached OSM centerline, not bank pins.
 # Keep the station features themselves at their original catalog coordinates.
@@ -215,14 +221,35 @@ def _month(year_month):
     return result
 
 
-def _anchors(month):
+@lru_cache(maxsize=4)
+def _read_estuary_config(path, size, mtime):
+    try:
+        model = json.loads(path.read_text(encoding='utf-8'))
+        for key in ('dry_factor', 'wet_factor', 'upstream_gradient_factor', 'cap_ec_mS_m'):
+            _nonnegative(model[key], key)
+        if model['chainage_km'] != 175 or not set(model['dry_months']) <= set(range(1, 13)):
+            raise ValueError('Invalid boundary position or season')
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        raise WorkspaceError(503, 'Estuary boundary v2 is unavailable.') from exc
+    return model
+
+
+def estuary_config():
+    try:
+        attributes = ESTUARY_CONFIG_PATH.stat()
+    except OSError as exc:
+        raise WorkspaceError(503, 'Estuary boundary v2 is unavailable.') from exc
+    return _read_estuary_config(ESTUARY_CONFIG_PATH, attributes.st_size, attributes.st_mtime_ns)
+
+
+def _anchors(month, model=None):
+    model = estuary_config() if model is None else model
     upstream = month['tan_chau_ec_mS_m']
     downstream = month['my_tho_ec_mS_m']
-    dry = int(month['year_month'][5:]) in {12, 1, 2, 3, 4}
-    # Explicit uncalibrated estuary scenario: amplify both local EC and the
-    # downstream gradient in dry months. No simulated boundary is an observation.
-    amplification = 6.0 if dry else 1.5
-    estuary = downstream * amplification + max(0, downstream - upstream) * 0.4
+    dry = int(month['year_month'][5:]) in model['dry_months']
+    amplification = model['dry_factor'] if dry else model['wet_factor']
+    gradient = max(0, downstream - upstream) * model['upstream_gradient_factor']
+    estuary = min(model['cap_ec_mS_m'], downstream * amplification + gradient)
     anchors = [(0.0, upstream)]
     middle = month.get('my_thuan_ec_mS_m')
     if middle is not None:
@@ -237,8 +264,9 @@ def _idw(chainage, anchors):
     return interpolate_anchors(chainage, anchors)
 
 
-def _segments(month, axis, threshold):
-    anchors, dry, _ = _anchors(month)
+def _segments(month, axis, threshold, anchors=None, dry=None):
+    if anchors is None:
+        anchors, dry, _ = _anchors(month)
     result = []
     for index in range(35):
         start, end = index * 5.0, (index + 1) * 5.0
@@ -305,6 +333,10 @@ def _isohalines(anchors, axis):
 
 
 def simulation_frame(year_month, open_below_ec=120.0, close_above_ec=150.0):
+    return _simulation_frame(year_month, open_below_ec, close_above_ec)
+
+
+def _simulation_frame(year_month, open_below_ec, close_above_ec, daily=None):
     try:
         gate_state(0, open_below_ec, close_above_ec)
     except (ValueError, TypeError, OverflowError) as exc:
@@ -312,7 +344,15 @@ def simulation_frame(year_month, open_below_ec=120.0, close_above_ec=150.0):
     month = _month(year_month)
     corridor, coordinates = _read_corridor()
     axis = RiverAxis(coordinates)
-    anchors, dry, amplification = _anchors(month)
+    model = estuary_config()
+    anchors, dry, amplification = _anchors(month, model)
+    daily_anchors = {}
+    if daily:
+        for row in daily:
+            distance = row['chainage_km']
+            if distance not in daily_anchors or row['ec_mS_m'] > daily_anchors[distance]['ec_mS_m']:
+                daily_anchors[distance] = row
+        anchors = sorted(anchors[:-1] + [(km, row['ec_mS_m']) for km, row in daily_anchors.items()])
     bundle = load_bundle()
     catalog_gates, catalog = _catalog_gates(bundle, corridor)
     gates = []
@@ -334,20 +374,85 @@ def simulation_frame(year_month, open_below_ec=120.0, close_above_ec=150.0):
     return dict(year_month=year_month, inputs=month,
                 interpolation_mode=month.get('interpolation_mode'),
                 interpolation_fallback_reason=month.get('interpolation_fallback_reason'),
-                river_segments=_segments(month, axis, close_above_ec),
+                river_segments=_segments(month, axis, close_above_ec, anchors, dry),
                 gates=gates, catalog=catalog, isohaline_boundaries=_isohalines(anchors, axis),
                 wind=month['wind'], thresholds=dict(open_below_ec_ms_m=open_below_ec,
                     close_at_or_above_ec_ms_m=close_above_ec),
                 boundary_conditions=[dict(chainage_km=x, coordinate=axis.coordinate(x), ec_mS_m=round(ec, 6),
                     salinity_g_l=ec_to_salinity_g_l(ec),
-                    basis='SIMULATED_ESTUARY_BOUNDARY' if x == 175 else 'MONTHLY_STATION_INPUT') for x, ec in anchors],
+                    basis=('DAILY_REPORTED_STATION' if x in daily_anchors else
+                           'SIMULATED_ESTUARY_BOUNDARY' if x == 175 else 'MONTHLY_STATION_INPUT'),
+                    **({'station': daily_anchors[x]['station'], 'source_id': daily_anchors[x]['source_id']}
+                       if x in daily_anchors else {'source_id': 'estuary_boundary_v2' if x == 175 else 'monthly_station_input'}))
+                    for x, ec in anchors],
                 assumptions=dict(idw_power=None, interpolation_neighbors='ADJACENT_STATION_ANCHORS',
                     interpolation_method='PIECEWISE_LINEAR', my_thuan_chainage_km=MY_THUAN_KM,
                     station_chainage_anchors_km=[x for x, _ in anchors if x <= 125],
-                    chainage_anchors_km=[0, 125, 175], segment_count=35, dry_season=dry,
+                    chainage_anchors_km=[x for x, _ in anchors if x != MY_THUAN_KM], segment_count=35, dry_season=dry,
                     estuary_amplification=amplification,
-                    estuary_formula='my_tho_ec * amplification + max(0, my_tho_ec - tan_chau_ec) * 0.4',
-                    estuary_calibration_status='UNCALIBRATED_SCENARIO',
+                    estuary_formula='min(cap, my_tho_ec * amplification + max(0, my_tho_ec - tan_chau_ec) * gradient)',
+                    estuary_calibration_status='CALIBRATED_VAM_KENH_V2',
+                    estuary_boundary_version=model['version'], estuary_fit_pairs=model['n_pairs'],
+                    estuary_fit_wet_pairs=model['n_wet_pairs'],
+                    estuary_calibration_source=model['calibration_source'],
+                    estuary_boundary_applied=not daily_anchors,
                     geometry_status='REPRESENTATIVE_SCHEMATIC', flow_is_measured=False,
                     salinity_conversion_basis='EMPIRICAL_ESTIMATE_UNKNOWN_EC_TEMPERATURE_BASIS'),
                 **cache_metadata(), **_metadata())
+
+
+@lru_cache(maxsize=2)
+def _load_daily_positions(ec_path, ec_mtime, station_path, station_mtime):
+    positions = {}
+    with station_path.open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            if row['latitude'] and row['longitude']:
+                coords = [float(row['longitude']), float(row['latitude'])]
+                km = float(row['chainage_km']) if row['chainage_km'] else None
+                positions.setdefault(row['canonical_station'], (coords, km, row['axis_class']))
+    by_date = defaultdict(dict)
+    with ec_path.open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            position = positions.get(row['station'])
+            if not position or row['aggregation'] == 'period_max':
+                continue
+            coordinate, km, axis_class = position
+            value = float(row['ec_mS_m'])
+            by_station = by_date[row['observation_date']]
+            existing = by_station.get(row['station'])
+            if not existing or existing['ec_mS_m'] < value:
+                by_station[row['station']] = dict(station=row['station'], ec_mS_m=value,
+                    coordinate=coordinate, chainage_km=km, source_id=row['source_id'],
+                    axis_class=axis_class, observation_time_local=row['observation_time_local'],
+                    aggregation=row['aggregation'])
+    return {day: list(rows.values()) for day, rows in by_date.items()}
+
+
+def _daily_positions():
+    try:
+        return _load_daily_positions(DAILY_EC_PATH, DAILY_EC_PATH.stat().st_mtime_ns,
+                                     STATION_MASTER_PATH, STATION_MASTER_PATH.stat().st_mtime_ns)
+    except (OSError, KeyError, ValueError) as exc:
+        raise WorkspaceError(503, 'Daily station observations are unavailable.') from exc
+
+
+def _candidate_anchors(rows):
+    return [row for row in rows if row['axis_class'] in ('CUA_TIEU_AXIS', 'TIEN_MAIN_AXIS')
+            and row['chainage_km'] is not None and 125 < row['chainage_km'] < 175]
+
+
+def simulation_daily_dates():
+    months = monthly_inputs()
+    return {'items': sorted(day for day, rows in _daily_positions().items()
+                            if day[:7] in months and _candidate_anchors(rows))}
+
+
+def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0):
+    try:
+        if date.fromisoformat(day).isoformat() != day:
+            raise ValueError
+    except (TypeError, ValueError) as exc:
+        raise WorkspaceError(422, 'date must be YYYY-MM-DD with a valid calendar date.') from exc
+    records = _daily_positions().get(day, [])
+    return dict(_simulation_frame(day[:7], open_below_ec, close_above_ec, _candidate_anchors(records)),
+                observation_date=day, daily_station_observations=records)
