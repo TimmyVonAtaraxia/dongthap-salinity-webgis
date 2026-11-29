@@ -2,3 +2,9 @@
 -r requirements-prototype.txt
 httpx>=0.28,<1
 paramiko>=4.0,<5
+# Làm giàu nguồn EC và tải lưới biển, khí tượng, thủy văn.
+gsw>=3.6,<4
+copernicusmarine>=2,<3
+cdsapi>=0.7,<1
+xarray>=2024.1,<2027
+netCDF4>=1.6,<2
