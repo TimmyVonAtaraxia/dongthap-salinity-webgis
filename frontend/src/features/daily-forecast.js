@@ -21,6 +21,16 @@ export function predictionError(error) {
   return error.status === 422 && missing?.length ? `${error.message} Đặc trưng thiếu: ${missing.join(', ')}.` : error.message;
 }
 
+export function prospectiveSummary(summary) {
+  return `${summary.n} đã chấm · MAE phục vụ ${formatWater(summary.mae_mS_m)} vs persistence ${formatWater(summary.persistence_mae_mS_m)}${summary.n < 30 ? ' · chưa đủ mẫu để kết luận' : ''}`;
+}
+
+export function issueCells(row) {
+  return [row.issue_date, String(row.h), row.status, MODEL_LABEL[row.model] || row.model || '—',
+    formatWater(row.ec_mS_m), formatWater(row.observed_ec_mS_m),
+    row.eligible ? formatWater(row.abs_error) : 'Chưa chấm hợp lệ'];
+}
+
 function daysFrom(day, offset) {
   return new Date(Date.parse(`${day}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
 }
@@ -29,10 +39,13 @@ export function createDailyForecast({ onPrediction } = {}) {
   const host = $('daily-forecast'), form = $('dailyForecastForm'), station = $('dailyForecastStation');
   const date = $('dailyForecastDate'), horizon = $('dailyForecastHorizon');
   const status = $('dailyForecastStatus'), chart = $('dailyForecastChart');
-  const catalogRequests = createRequestGate(), dataRequests = createRequestGate();
+  const catalogRequests = createRequestGate(), dataRequests = createRequestGate(), issueRequests = createRequestGate();
   let items = [];
   function clearPrivate() {
     catalogRequests.next(); dataRequests.next();
+    issueRequests.next();
+    $('dailyIssueRows')?.replaceChildren();
+    if ($('dailyIssueSummary')) $('dailyIssueSummary').textContent = '';
     items = [];
     form.hidden = true;
     station.replaceChildren(); horizon.replaceChildren(); chart.replaceChildren();
@@ -65,10 +78,32 @@ export function createDailyForecast({ onPrediction } = {}) {
     const item = items.find(entry => entry.station === station.value);
     status.textContent = item ? GATE_LABEL[item.gate.status] : 'Danh mục dự báo ngày chưa có trạm.';
     if (!item) return;
+    loadIssues();
     for (const h of item.horizons) {
       const selected = typeof item.selected_model === 'object' ? item.selected_model[h] : item.selected_model;
       const option = node('option', `${h} ngày · ${MODEL_LABEL[selected] || selected}`); option.value = h;
       horizon.append(option);
+    }
+  }
+  async function loadIssues() {
+    const req = issueRequests.next();
+    const rows = $('dailyIssueRows'), summary = $('dailyIssueSummary');
+    if (!rows || !summary) return;
+    rows.replaceChildren(); summary.textContent = 'Đang tải sổ triển vọng…';
+    const query = new URLSearchParams({ station: station.value });
+    try {
+      const [log, totals] = await Promise.all([
+        requestJSON(`/daily/issues?${query}`, req), requestJSON(`/daily/prospective-summary?${query}`, req),
+      ]);
+      if (!req.isCurrent()) return;
+      summary.textContent = prospectiveSummary(totals);
+      for (const row of log.items.slice(0, 30)) {
+        const tr = node('tr');
+        for (const cell of issueCells(row)) tr.append(node('td', cell));
+        rows.append(tr);
+      }
+    } catch (error) {
+      if (req.isCurrent()) summary.textContent = error.message;
     }
   }
   station.addEventListener('change', syncStation);

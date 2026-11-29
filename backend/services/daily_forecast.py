@@ -9,6 +9,47 @@ import pandas as pd
 from backend.domain import daily_ec
 
 NAMES = {"RACH_MUONG": "Rạch Mương", "VAM_KENH": "Vàm Kênh", "VAM_GIONG": "Vàm Giồng"}
+ISSUE_LOG = daily_ec.ROOT / 'data/prospective/daily_issue_log.csv'
+ISSUE_SCORES = daily_ec.ROOT / 'data/prospective/scores.csv'
+
+
+def prospective_issues(station=None, start=None, end=None):
+    from scripts.prospective.run_daily_cycle import verify_log
+    from scripts.live.collect_live import read_rows
+    if station is not None and station not in NAMES:
+        raise HTTPException(404, 'Trạm không có trong protocol triển vọng.')
+    if start: iso_day(start)
+    if end: iso_day(end)
+    if start and end and start > end: raise HTTPException(422, 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.')
+    try:
+        rows = verify_log(ISSUE_LOG)
+        scores = {r['issue_id']: r for r in read_rows(ISSUE_SCORES)}
+    except (OSError, ValueError, KeyError) as exc:
+        raise HTTPException(503, 'Không xác minh được sổ dự báo triển vọng.') from exc
+    items = []
+    for row in rows:
+        if station and row['station'] != station: continue
+        if start and row['issue_date'] < start: continue
+        if end and row['issue_date'] > end: continue
+        item = dict(row)
+        score = scores.get(row['issue_id'], {})
+        for key in ('ec_mS_m', 'persistence_ec_mS_m', 'ec_age_days'):
+            item[key] = float(item[key]) if item.get(key) else None
+        for key in ('observed_ec_mS_m', 'abs_error', 'persistence_abs_error'):
+            item[key] = float(score[key]) if score.get(key) else None
+        item['eligible'] = score.get('eligible', '').lower() == 'true'
+        item['h'] = int(item['h'])
+        items.append(item)
+    return {'items': sorted(items, key=lambda r: (r['issue_date'], r['h']), reverse=True)}
+
+
+def prospective_summary(station=None):
+    rows = [r for r in prospective_issues(station)['items'] if r['eligible'] and r['status'] == 'ISSUED']
+    n = len(rows)
+    return {'n': n, 'mae_mS_m': sum(r['abs_error'] for r in rows) / n if n else None,
+            'persistence_mae_mS_m': sum(r['persistence_abs_error'] for r in rows) / n if n else None,
+            'sample_unit': 'station × horizon × target_date',
+            'limitation': 'chưa đủ mẫu để kết luận' if n < 30 else None}
 
 
 def model_for(station):

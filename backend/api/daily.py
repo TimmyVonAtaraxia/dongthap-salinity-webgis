@@ -27,3 +27,15 @@ def observations(station: Station, start: Day, end: Day):
 @router.get("/predict")
 def predict(station: Station, issue_date: Day, h: Literal["1", "3", "7"]):
     return daily_forecast.predict(station, issue_date, int(h))
+
+
+@router.get('/issues')
+def issues(station: Station | None = None,
+           start: Annotated[str | None, Query(alias='from', pattern=r'^\d{4}-\d{2}-\d{2}$')] = None,
+           end: Annotated[str | None, Query(alias='to', pattern=r'^\d{4}-\d{2}-\d{2}$')] = None):
+    return daily_forecast.prospective_issues(station, start, end)
+
+
+@router.get('/prospective-summary')
+def prospective_summary(station: Station | None = None):
+    return daily_forecast.prospective_summary(station)
