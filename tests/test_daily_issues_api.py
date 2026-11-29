@@ -42,3 +42,18 @@ class IssueApiTests(unittest.TestCase):
     def test_issues_require_staff(self):
         app.dependency_overrides.pop(read_optional_user,None)
         self.assertEqual(self.client.get('/api/v1/daily/issues').status_code,401)
+
+    def test_partial_label_reported_separately_from_main_summary(self):
+        log=self.root/'issues.csv';scores=self.root/'scores.csv'
+        append_issue(log,dict(issue_id='partial',protocol_id='PROSPECTIVE_DAILY_2026_27_V2',
+                              issue_date='2026-12-01',station='RACH_MUONG',h=1,target_date='2026-12-02',
+                              status='ISSUED',ec_mS_m=100))
+        write_rows(scores,[dict(issue_id='partial',label_status='PARTIAL',eligible=False,
+                                observed_ec_mS_m=700,abs_error=600,persistence_abs_error=600)],SCORE_COLUMNS)
+        with patch.object(daily_forecast,'ISSUE_LOG',log),patch.object(daily_forecast,'ISSUE_SCORES',scores):
+            summary=self.client.get('/api/v1/daily/prospective-summary').json()
+            self.assertEqual(summary['n'],0)
+            self.assertIsNone(summary['mae_mS_m'])
+            self.assertEqual(summary['n_partial'],1)
+            item=self.client.get('/api/v1/daily/issues').json()['items'][0]
+            self.assertEqual(item['label_status'],'PARTIAL')

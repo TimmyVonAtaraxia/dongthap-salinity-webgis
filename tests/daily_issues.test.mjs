@@ -16,3 +16,9 @@ test('issue row exposes actual prediction, observed label and error', () => {
   assert.equal(cells[0],'2026-12-01'); assert.equal(cells[1],'7');
   assert.ok(cells.some(s=>s.includes('100'))); assert.ok(cells.some(s=>s.includes('110')));
 });
+
+test('partial labels appear separately and are never presented as scored errors', () => {
+  assert.match(prospectiveSummary({ n:0, n_partial:1, n_pending:2, mae_mS_m:null, persistence_mae_mS_m:null }), /1 PARTIAL/);
+  assert.ok(issueCells({ issue_date:'2026-12-01',h:1,status:'ISSUED',label_status:'PARTIAL',ec_mS_m:100,
+    observed_ec_mS_m:700,abs_error:600,eligible:false }).some(cell=>cell.includes('PARTIAL')));
+});

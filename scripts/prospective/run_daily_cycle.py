@@ -16,16 +16,23 @@ from scripts.live.collect_live import LIVE,collect,merge_live,replay_runs,read_r
 from scripts.live.features import build_live_features
 
 PROTOCOL=ROOT/'data/holdout/prospective_2026_27_protocol.json'
+PROTOCOL_V2=ROOT/'data/holdout/prospective_2026_27_protocol_v2.json'
 LOG=ROOT/'data/prospective/daily_issue_log.csv'
 COLUMNS=['issue_id','protocol_id','issued_at_utc','issue_date','station','h','target_date','status','model','ec_mS_m',
          'persistence_ec_mS_m','ec_age_days','fallback_reason','features_json','feature_sources_json','model_sha256',
          'prev_row_sha256','row_sha256']
 
 
-def protocol():
-    p=json.loads(PROTOCOL.read_text(encoding='utf-8'))
-    committed=subprocess.check_output(['git','show','HEAD:'+PROTOCOL.relative_to(ROOT).as_posix()],cwd=ROOT)
-    if committed!=PROTOCOL.read_bytes(): raise ValueError('Protocol must be committed before issuing')
+def protocol_path(issue_date=None):
+    day=issue_date or local_day(utcnow()).isoformat()
+    return PROTOCOL_V2 if day >= '2026-12-01' else PROTOCOL
+
+
+def protocol(issue_date=None):
+    path=protocol_path(issue_date)
+    p=json.loads(path.read_text(encoding='utf-8'))
+    committed=subprocess.check_output(['git','show','HEAD:'+path.relative_to(ROOT).as_posix()],cwd=ROOT)
+    if committed!=path.read_bytes(): raise ValueError('Protocol must be committed before issuing')
     registry=(ROOT/p['registry_path']).read_bytes()
     if hashlib.sha256(registry).hexdigest()!=p['registry_sha256']: raise ValueError('Frozen registry changed')
     for station,entry in json.loads(registry)['models'].items():
@@ -50,7 +57,7 @@ def row_hash(row):
 
 
 def verify_log(path=LOG):
-    previous='';rows=read_rows(path);keys=set()
+    previous='';rows=read_rows(Path(path));keys=set()
     for row in rows:
         if row['prev_row_sha256']!=previous or row_hash(row)!=row['row_sha256']: raise ValueError('Issue log hash chain broken')
         key=(row['protocol_id'],row['issue_date'],row['station'],row['h'])
@@ -65,6 +72,7 @@ def append_issue(path,row):
 
 
 def append_verified(path,row,rows):
+    path=Path(path)
     normalized={key:str(row[key]) if row.get(key) is not None else '' for key in COLUMNS}
     key=tuple(normalized[k] for k in ('protocol_id','issue_date','station','h'))
     if any(tuple(r[k] for k in ('protocol_id','issue_date','station','h'))==key for r in rows): return False
@@ -83,15 +91,16 @@ def append_verified(path,row,rows):
 
 
 def record_missed(path,now):
-    p=json.loads(PROTOCOL.read_text(encoding='utf-8'))
+    p=json.loads(protocol_path(local_day(now).isoformat()).read_text(encoding='utf-8'))
     rows=verify_log(path)
     day=date.fromisoformat(p['season'][0])
     stop=min(local_day(now),date.fromisoformat(p['season'][1])+timedelta(days=1))
-    known={(r['issue_date'],r['station'],int(r['h'])) for r in rows}
+    known={(r['protocol_id'],r['issue_date'],r['station'],int(r['h'])) for r in rows}
     while day<stop:
+        p=json.loads(protocol_path(day.isoformat()).read_text(encoding='utf-8'))
         for station in p['stations']:
             for h in p['horizons']:
-                if (day.isoformat(),station,h) in known: continue
+                if (p['protocol_id'],day.isoformat(),station,h) in known: continue
                 append_verified(path,dict(issue_id=f'{p["protocol_id"]}:{day}:{station}:{h}',protocol_id=p['protocol_id'],
                                       issued_at_utc=stamp(now),issue_date=day.isoformat(),station=station,h=h,
                                       target_date=(day+timedelta(days=h)).isoformat(),status='MISSED_ISSUE'),rows)
@@ -99,8 +108,8 @@ def record_missed(path,now):
 
 
 def make_issue(station,h,now):
-    p=json.loads(PROTOCOL.read_text(encoding='utf-8'))
     day=local_day(now).isoformat(); validate_issue_date(day,now)
+    p=json.loads(protocol_path(day).read_text(encoding='utf-8'))
     features,sources=build_live_features(station,day,h,now)
     row=dict(issue_id=f'{p["protocol_id"]}:{day}:{station}:{h}',protocol_id=p['protocol_id'],issued_at_utc=stamp(now),
              issue_date=day,station=station,h=h,target_date=(local_day(now)+timedelta(days=h)).isoformat(),
@@ -121,7 +130,7 @@ def make_issue(station,h,now):
 def run_daily_cycle(now_utc: datetime) -> dict:
     from scripts.live.sources import SOURCES
     from scripts.prospective.score_issues import score_issues
-    p=protocol()
+    p=protocol(local_day(now_utc).isoformat())
     validate_issue_date(local_day(now_utc).isoformat(),utcnow())
     LOG.parent.mkdir(parents=True,exist_ok=True)
     lock=LOG.parent/'cycle.lock'
@@ -134,12 +143,12 @@ def run_daily_cycle(now_utc: datetime) -> dict:
             folder=collect(source,local_day(now_utc)-timedelta(days=30),utcnow())
             merge_live([folder],LIVE/'ec_live_2026_27.csv');runs.append(str(folder.relative_to(ROOT)))
         write_rows(LIVE/'mrc_ec_new.csv',[r for r in read_rows(LIVE/'ec_live_2026_27.csv') if r['source_id']=='mrc' and r['observation_date']>'2023-12-31'],EC_COLUMNS)
-        now=utcnow();record_missed(LOG,now)
-        existing={(r['issue_date'],r['station'],int(r['h'])) for r in verify_log(LOG)}
+        now=utcnow();p=protocol(local_day(now).isoformat());record_missed(LOG,now)
+        existing={(r['protocol_id'],r['issue_date'],r['station'],int(r['h'])) for r in verify_log(LOG)}
         count=0
         for station in p['stations']:
             for h in p['horizons']:
-                if (local_day(now).isoformat(),station,h) not in existing:
+                if (p['protocol_id'],local_day(now).isoformat(),station,h) not in existing:
                     count+=append_issue(LOG,make_issue(station,h,utcnow()))
         scores=score_issues()
         return {'new_attempts':count,'scores':len(scores),'runs':runs}

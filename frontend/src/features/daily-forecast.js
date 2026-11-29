@@ -22,13 +22,13 @@ export function predictionError(error) {
 }
 
 export function prospectiveSummary(summary) {
-  return `${summary.n} đã chấm · MAE phục vụ ${formatWater(summary.mae_mS_m)} vs persistence ${formatWater(summary.persistence_mae_mS_m)}${summary.n < 30 ? ' · chưa đủ mẫu để kết luận' : ''}`;
+  return `${summary.n} đã chấm · MAE phục vụ ${formatWater(summary.mae_mS_m)} vs persistence ${formatWater(summary.persistence_mae_mS_m)} · ${summary.n_partial || 0} PARTIAL (ngoài điểm chính) · ${summary.n_pending || 0} đang chờ đủ đỉnh${summary.n < 30 ? ' · chưa đủ mẫu để kết luận' : ''}`;
 }
 
 export function issueCells(row) {
   return [row.issue_date, String(row.h), row.status, MODEL_LABEL[row.model] || row.model || '—',
     formatWater(row.ec_mS_m), formatWater(row.observed_ec_mS_m),
-    row.eligible ? formatWater(row.abs_error) : 'Chưa chấm hợp lệ'];
+    row.eligible ? formatWater(row.abs_error) : row.label_status === 'PARTIAL' ? 'PARTIAL · ngoài điểm chính' : row.label_status === 'PENDING' ? 'Đang chờ đủ AM/PM' : 'Chưa chấm hợp lệ'];
 }
 
 function daysFrom(day, offset) {

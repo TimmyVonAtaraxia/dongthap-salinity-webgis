@@ -38,15 +38,20 @@ def prospective_issues(station=None, start=None, end=None):
         for key in ('observed_ec_mS_m', 'abs_error', 'persistence_abs_error'):
             item[key] = float(score[key]) if score.get(key) else None
         item['eligible'] = score.get('eligible', '').lower() == 'true'
+        item['label_status'] = score.get('label_status', '')
         item['h'] = int(item['h'])
         items.append(item)
     return {'items': sorted(items, key=lambda r: (r['issue_date'], r['h']), reverse=True)}
 
 
 def prospective_summary(station=None):
-    rows = [r for r in prospective_issues(station)['items'] if r['eligible'] and r['status'] == 'ISSUED']
+    items = prospective_issues(station)['items']
+    rows = [r for r in items if r['eligible'] and r['status'] == 'ISSUED'
+            and r['label_status'] not in ('PENDING', 'PARTIAL')]
     n = len(rows)
     return {'n': n, 'mae_mS_m': sum(r['abs_error'] for r in rows) / n if n else None,
+            'n_partial': sum(r['label_status'] == 'PARTIAL' for r in items),
+            'n_pending': sum(r['label_status'] == 'PENDING' for r in items),
             'persistence_mae_mS_m': sum(r['persistence_abs_error'] for r in rows) / n if n else None,
             'sample_unit': 'station × horizon × target_date',
             'limitation': 'chưa đủ mẫu để kết luận' if n < 30 else None}
