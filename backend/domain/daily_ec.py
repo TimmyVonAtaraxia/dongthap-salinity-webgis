@@ -21,6 +21,7 @@ HORIZONS = (1, 3, 7)
 FEATURES = ("ec_t", "ec_mean_3d", "tide_range_target", "kratie_q_7d", "tanchau_wl_t1",
             "wind_max_t", "msl_t", "vamkenh_wl_t1", "so_offshore_t1")
 EXTERNAL = ROOT / "data/external"
+TIDE_DAILY = EXTERNAL / "fes2022b_mouths_20261129/cua_tieu_daily_range.csv"
 INPUTS = {
     "tide": EXTERNAL / "fes2022b_mouths_20261129/hourly_tide.csv",
     "kratie": EXTERNAL / "mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv",
@@ -130,14 +131,23 @@ def indexed_values(frame: pd.DataFrame, date_col: str, value_col: str) -> dict:
     return frame.dropna(subset=[value_col]).groupby(date_col)[value_col].mean().astype(float).to_dict()
 
 
+def tide_daily_ranges(path: Path) -> pd.Series:
+    tide = pd.read_csv(path, usecols=["station_id", "observation_time", "value"])
+    tide = tide[tide.station_id.eq("FES_CUA_TIEU")].assign(date_local=lambda f: f.observation_time.str[:10])
+    extents = tide.groupby("date_local").value.agg(["max", "min", "count"])
+    return (extents["max"] - extents["min"]).loc[extents["count"].eq(24)].rename("tide_range_cm")
+
+
 class DailyFeatures:
     def __init__(self, ec: pd.DataFrame):
         self.peaks, publication_paths = published_peaks(ec)
         self.paths = list(dict.fromkeys([EC_FILE, *publication_paths, *(p for p in INPUTS.values() if p.is_file())]))
-        tide = pd.read_csv(INPUTS["tide"], usecols=["station_id", "observation_time", "value"])
-        tide = tide[tide.station_id.eq("FES_CUA_TIEU")].assign(day=lambda f: f.observation_time.str[:10])
-        extents = tide.groupby("day").value.agg(["max", "min", "count"])
-        self.tide = (extents["max"] - extents["min"]).loc[extents["count"].eq(24)].to_dict()
+        if TIDE_DAILY.is_file():
+            self.paths.append(TIDE_DAILY)
+            tide = pd.read_csv(TIDE_DAILY, float_precision="round_trip").set_index("date_local")
+            self.tide = tide.tide_range_cm.to_dict()
+        else:
+            self.tide = tide_daily_ranges(INPUTS["tide"]).to_dict()
         kratie = pd.read_csv(INPUTS["kratie"], usecols=["observed_at", "value"])
         self.kratie = indexed_values(kratie.assign(day=kratie.observed_at.str[:10]), "day", "value")
         levels = pd.read_csv(INPUTS["tanchau"])
