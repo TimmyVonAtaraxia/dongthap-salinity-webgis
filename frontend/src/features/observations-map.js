@@ -21,6 +21,9 @@ import { inspectWaterPoint, validCoordinate } from './point-inspection.js';
 import { cropAdvisories } from '../shared/water-advisory.js';
 import { validPrediction } from '../shared/forecast-contract.js';
 import { ecWarningLevel, splitGatedWaterways } from './gated-waterways.js';
+import { createDailyStationsLayer } from './daily-stations-layer.js';
+import Overlay from 'ol/Overlay.js';
+import { node } from '../shared/ui.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -170,7 +173,35 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       : `Gió vùng ${frame.year_month} đi về ${toward} · ${vector.speed.toFixed(1)} m/s · ERA5 tổng hợp tháng`;
   }
   map.on('movestart', () => particles.setMoving(true)); map.on('moveend', () => particles.setMoving(false));
+  const dailyStations = createDailyStationsLayer(map, warningColors);
+  const rasterSource = new VectorSource();
+  const rasterLayer = new VectorLayer({ source: rasterSource, zIndex: 26, style: new Style({ image: new RegularShape({
+    points: 4, angle: 0, radius: 8, fill: new Fill({ color: '#7c3aed' }), stroke: new Stroke({ color: '#fff', width: 2 }),
+  }) }) });
+  map.addLayer(rasterLayer);
+  const dailyPopup = node('div', undefined, 'daily-station-popup');
+  const dailyOverlay = new Overlay({ element: dailyPopup, positioning: 'bottom-center', offset: [0, -12], autoPan: true });
+  map.addOverlay(dailyOverlay);
   map.on('singleclick', event => {
+    dailyOverlay.setPosition(undefined);
+    const point = map.forEachFeatureAtPixel(event.pixel, feature => feature,
+      { layerFilter: layer => [dailyStations.layer, rasterLayer].includes(layer), hitTolerance: 8 });
+    if (point) {
+      selectSimulationGate(null, false);
+      const raster = point.get('rasterPoint');
+      const row = raster || point.get('dailyObservation');
+      const close = node('button', 'Đóng');
+      close.type = 'button';
+      close.addEventListener('click', () => { dailyOverlay.setPosition(undefined); target.focus({ preventScroll: true }); });
+      dailyPopup.replaceChildren(node('strong', row.station.replaceAll('_', ' ')), close,
+        ...(raster ? [node('div', `${raster.salinity_psu.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} PSU · ${formatWater(row.ec_mS_m)} quy đổi`),
+          node('small', 'Độ mặn mô hình hóa · Zenodo 20003854')]
+          : [node('div', formatWater(row.ec_mS_m, displayUnit)), node('div', `${frame.observation_date}${row.observation_time_local ? ` · ${row.observation_time_local}` : ''}`),
+            node('small', `Nguồn ${row.source_id}`)]));
+      dailyOverlay.setPosition(point.getGeometry().getCoordinates());
+      close.focus({ preventScroll: true });
+      return;
+    }
     const waterwayPicker = document.getElementById('simulationWaterwayPicker'); if (waterwayPicker) waterwayPicker.value = '';
     const found = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === simulationGates, hitTolerance: 10 });
     if (found) { selectSimulationGate(found.get('gate').gate_code, false); return; }
@@ -364,6 +395,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     }
   }
   function setSimulationFrame(value) {
+    dailyOverlay.setPosition(undefined);
+    dailyStations.setFrame(value);
     frame = value; intakeGate = null; hoveredSegment = null; hoveredGate = null; updateRiverTooltip(); riverSource.clear(); simulationGateSource.clear(); isoSource.clear(); isoStyles.clear(); canalLayer.changed();
     updateDirectionStatus();
     const smoothed = smoothRiverSegments(frame?.river_segments || [], riverInterpolation);
@@ -436,6 +469,11 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     setSimulationCorridor,
     setSimulationFrame,
     setDisplayUnit,
+    setRasterPoints(items) {
+      rasterSource.clear();
+      rasterSource.addFeatures(items.filter(row => validCoordinate(row.coordinate)).map(row =>
+        new Feature({ geometry: new Point(fromLonLat(row.coordinate)), rasterPoint: row })));
+    },
     setRiverParticles(value) { riverDirectionVisible = Boolean(value); particles.setVisible({river:riverDirectionVisible}); updateDirectionStatus(); },
     setWindVisible(value) { windDirectionVisible = Boolean(value); particles.setVisible({wind:windDirectionVisible}); updateDirectionStatus(); },
     setMotionEnabled(value) { particles.setMotionEnabled(value); },

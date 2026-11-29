@@ -456,3 +456,15 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0):
     records = _daily_positions().get(day, [])
     return dict(_simulation_frame(day[:7], open_below_ec, close_above_ec, _candidate_anchors(records)),
                 observation_date=day, daily_station_observations=records)
+
+
+def simulation_raster_points(year_month):
+    path = ROOT / 'data/external/zenodo_salinity_rasters_20261129/point_values.csv'
+    items = []
+    if path.is_file():
+        with path.open(encoding='utf-8', newline='') as stream:
+            for row in csv.DictReader(stream):
+                if row['month'] == year_month and row['salinity_PSU'] and row['ec_mS_m']:
+                    items.append({'station': row['station'], 'coordinate': [float(row['longitude']), float(row['latitude'])],
+                                  'salinity_psu': float(row['salinity_PSU']), 'ec_mS_m': float(row['ec_mS_m'])})
+    return {'year_month': year_month, 'source_id': 'zenodo_salinity_rasters_20261129', 'items': items}

@@ -5,6 +5,7 @@ import { $ } from "../shared/ui.js";
 import { workspaceAPI as api } from "../shared/workspace-api.js";
 import { createRequestGate } from "../api.js";
 import { createForecasts } from "../features/forecasts.js";
+import { createDailyForecast } from "../features/daily-forecast.js";
 import { createWeatherEstimates } from "../features/weather-estimates.js";
 import { createGateDossiers } from "../features/gate-dossiers.js";
 import { renderOverview, renderOverviewStations, bindDatabaseCheck, loadDataFreshness } from "../features/overview.js";
@@ -21,6 +22,7 @@ createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
 bindDatabaseCheck();
 const forecasts = createForecasts();
+const dailyForecast = createDailyForecast();
 let multivariate = null;
 let multivariatePromise = null;
 function ensureMultivariate() {
@@ -109,11 +111,12 @@ window.addEventListener('workspace:auth-changed', () => {
   gates.destroy();
   gates = createGateDossiers(mapBridge, role);
   if (role !== ROLE_PUBLIC && !databaseHistory) databaseHistory = createDatabaseHistory();
-  if (role !== ROLE_PUBLIC) { weather?.destroy(); weather = createWeatherEstimates(); weather.load(); }
+  if (role !== ROLE_PUBLIC) { weather?.destroy(); weather = createWeatherEstimates(); weather.load(); dailyForecast.refresh(); }
   else {
     weather?.destroy(); weather = null;
     databaseHistory?.destroy(); databaseHistory = null;
     multivariate?.clearPrivate();
+    dailyForecast.clearPrivate();
     window.dispatchEvent(new CustomEvent('workspace:multivariate-clear'));
   }
   if (role !== ROLE_PUBLIC && multivariate) multivariate.load();

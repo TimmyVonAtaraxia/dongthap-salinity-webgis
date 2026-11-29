@@ -52,6 +52,11 @@ def simulation_daily_dates():
     return spatial_simulation.simulation_daily_dates()
 
 
+@core_router.get('/simulation/raster-points')
+def simulation_raster_points(year_month: Annotated[str, Query(pattern=r'^\d{4}-(0[1-9]|1[0-2])$')]):
+    return spatial_simulation.simulation_raster_points(year_month)
+
+
 @core_router.get('/simulation/daily-frame')
 def simulation_daily_frame(
     date: Annotated[str, Query(pattern=r'^\d{4}-\d{2}-\d{2}$')],

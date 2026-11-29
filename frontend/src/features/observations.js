@@ -38,6 +38,33 @@ export function createObservations({ onForecast } = {}) {
   const profile = createRiverProfile($('simulationRiverProfile'));
   let activeForecast = null, baselineMonth = null;
   const overlayRequests = createRequestGate();
+  const rasterRequests = createRequestGate();
+  const rasterToggle = $('simulationRasterToggle'), rasterStatus = $('simulationRasterStatus');
+  let rasterMonth = null;
+  async function refreshRaster() {
+    const req = rasterRequests.next();
+    const visible = rasterToggle.getAttribute('aria-pressed') === 'true';
+    map.setRasterPoints([]);
+    rasterStatus.hidden = !visible;
+    if (!visible) return;
+    if (!/^(2020|2024)-\d\d$/.test(rasterMonth || '')) {
+      rasterStatus.textContent = 'Chọn tháng năm 2020 hoặc 2024 để xem ước tính Zenodo.';
+      return;
+    }
+    rasterStatus.textContent = 'Đang tải điểm ước tính Zenodo…';
+    try {
+      const { items } = await api(`/simulation/raster-points?${new URLSearchParams({ year_month: rasterMonth })}`, req);
+      if (!req.isCurrent()) return;
+      map.setRasterPoints(items);
+      rasterStatus.textContent = items.length ? `${items.length} điểm tím · Độ mặn mô hình hóa Zenodo ${rasterMonth}. Chọn điểm để xem PSU và EC quy đổi.` : 'Raster Zenodo chưa có giá trị tại các tọa độ trạm của tháng này.';
+    } catch (error) {
+      if (req.isCurrent()) rasterStatus.textContent = error.message;
+    }
+  }
+  rasterToggle.addEventListener('click', () => {
+    rasterToggle.setAttribute('aria-pressed', String(rasterToggle.getAttribute('aria-pressed') !== 'true'));
+    refreshRaster();
+  });
   const bridge = createForecastMapBridge({
     onFrame(frame) {
       window.dispatchEvent(new CustomEvent('workspace:display-simulation-frame', { detail: frame }));
@@ -138,6 +165,8 @@ export function createObservations({ onForecast } = {}) {
   let profileHasFitted = false;
   window.addEventListener('workspace:simulation-frame', event => {
     baselineMonth = event.detail.year_month;
+    rasterMonth = event.detail.observation_date ? null : baselineMonth;
+    refreshRaster();
     bridge.setBaseFrame(event.detail);
     if (!profileHasFitted && !$('observations').hidden) requestAnimationFrame(() => {
       map.refresh();
@@ -147,6 +176,7 @@ export function createObservations({ onForecast } = {}) {
   });
   window.addEventListener('workspace:simulation-loading', () => {
     baselineMonth = null; bridge.setBaseFrame(null);
+    rasterMonth = null; refreshRaster();
   });
   window.addEventListener('workspace:simulation-unit', event => { profile.setUnit(event.detail.unit); polishProfile(); });
   const dockSize = new ResizeObserver(() => {

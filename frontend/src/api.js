@@ -5,10 +5,11 @@ const FLAGS = new Set(['UNVERIFIED', 'VALIDATED', 'SUSPECT', 'INVALID']);
 export const TIME_ZONE = 'Asia/Ho_Chi_Minh';
 
 export class APIError extends Error {
-  constructor(message, status = null) {
+  constructor(message, status = null, detail = null) {
     super(message);
     this.name = 'APIError';
     this.status = status;
+    this.detail = detail;
   }
 }
 let authorizationHeaderProvider = () => ({});
@@ -40,7 +41,7 @@ export async function requestJSON(path, { signal, fetcher = globalThis.fetch, me
     if (!response.ok) {
       if (response.status === 401 && !path.startsWith('/auth/login')) unauthorizedHandler(requestHeaders.Authorization || null);
       const message = typeof body.detail === 'string' ? body.detail : body.detail?.message;
-      throw new APIError(message || `Không đọc được dữ liệu (HTTP ${response.status}).`, response.status);
+      throw new APIError(message || `Không đọc được dữ liệu (HTTP ${response.status}).`, response.status, body.detail);
     }
     return body;
   } catch (error) {

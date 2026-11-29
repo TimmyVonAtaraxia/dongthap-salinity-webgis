@@ -120,6 +120,7 @@
               <span class="hud-divider" aria-hidden="true"></span>
               <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt sáng chuyển động theo hướng mô phỏng của kịch bản EC; không phải hướng hay vận tốc dòng chảy đo thực tế.">Hướng mô phỏng trên sông</button>
               <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng: dữ liệu ERA5 của tháng khi có, hoặc hướng điển hình cùng tháng giai đoạn 2010–2023 cho tháng tương lai; đây là minh họa, không phải dự báo gió vận hành.">Hướng gió</button>
+              <button id="simulationRasterToggle" type="button" class="layer-pill" aria-pressed="false" title="Giá trị mô hình hóa tại tọa độ trạm từ raster Zenodo 20003854, các tháng năm 2020 và 2024.">Ước tính Zenodo</button>
               <button id="simulationMotionToggle" type="button" class="layer-pill" aria-pressed="true" title="Tạm dừng vệt chuyển động để xem ký hiệu hướng tĩnh.">Tạm dừng hoạt ảnh</button>
               <div id="simulationThresholdPopover" class="threshold-popover" hidden>
                 <strong>Ngưỡng kịch bản · mS/m</strong>
@@ -134,6 +135,7 @@
               <div class="map-header-actions"><label class="map-waterway-picker">Kênh có cống<select id="simulationWaterwayPicker" aria-label="Chọn kênh có cống để xem trên bản đồ" disabled><option value="">Đang tải kênh…</option></select></label><button id="toggleStationList" type="button" aria-controls="stationPanel" aria-expanded="false">Hiện danh sách trạm</button><button id="fitMap" class="small-button" title="Về toàn trục Sông Tiền">Toàn cảnh</button><label class="map-basemap-picker"><span class="visually-hidden">Nền bản đồ</span><select id="mapBaseTheme"><option value="light" selected>Bản đồ sáng</option><option value="dark">Nền tối</option><option value="satellite">Ảnh vệ tinh</option></select></label></div>
             </div>
             <div id="researchMap" aria-label="Bản đồ dòng sông, quan trắc và mức cảnh báo EC mô phỏng" tabindex="0"></div>
+            <p id="simulationRasterStatus" class="raster-layer-status" role="status" hidden></p>
               <aside id="mapDirectionStatus" class="map-direction-status" aria-label="Chú giải hướng trên bản đồ" hidden>
                 <p id="mapRiverDirectionStatus" hidden><span class="direction-river-symbol" aria-hidden="true">➤</span><span>Vệt sáng chạy trên sông: hướng lan mặn/nước ngọt theo kịch bản EC; không phải dòng chảy đo thực.</span></p>
                 <p id="mapWindDirectionStatus" hidden><span id="mapWindDirectionArrow" class="direction-wind-symbol" aria-hidden="true" hidden>↑</span><span id="mapWindDirectionText"></span></p>
@@ -234,6 +236,20 @@
       <section data-view="forecasts" id="multivariate-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
         <div class="section-title"><div><h2>Dự báo EC theo trạm.</h2></div><span class="badge">Random Forest · mS/m</span></div>
         <article class="panel"><p class="subtle">Mỹ Tho dùng khí tượng, lưu lượng Kratie và mực nước Tân Châu của tháng t−2 cùng chu kỳ tháng. Mỹ Thuận và Tân Châu dùng mô hình khí tượng riêng. Mỗi dự báo chỉ chạy khi có đủ đầu vào phù hợp.</p><div id="multivariateForecastHost"></div></article>
+      </section>
+      <section data-view="forecasts" id="daily-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+        <div class="section-title"><h2>Dự báo EC ngày tại cửa Tiểu</h2></div>
+        <article class="panel">
+          <p class="subtle">Kiểm chứng hồi cứu trên đỉnh EC ngày từ bản tin. Vàm Kênh là thử nghiệm thăm dò.</p>
+          <form id="dailyForecastForm" class="forecast-controls" hidden>
+            <label>Trạm<select id="dailyForecastStation" required></select></label>
+            <label>Ngày phát hành<input type="date" id="dailyForecastDate" required></label>
+            <label>Tầm dự báo<select id="dailyForecastHorizon" required></select></label>
+            <button type="submit">Tính dự báo ngày</button>
+          </form>
+          <p id="dailyForecastStatus" role="status"></p>
+          <div id="dailyForecastChart" class="daily-forecast-chart"></div>
+        </article>
       </section>
       <section data-view="forecasts" id="forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
         <details class="historical-forecast"><summary>Phụ lục nghiên cứu cũ: mô hình EC trễ và Persistence</summary>
