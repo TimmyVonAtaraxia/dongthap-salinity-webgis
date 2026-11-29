@@ -15,6 +15,7 @@ DATASETS = ["mrc_inventory_20261129", "noaa_psl_indices_20261129", "fes2022b_mou
             "tiengiang_dry_notices_20261129", "zenodo_salinity_sections_20261129",
             "zenodo_salinity_scenarios_20261129", "zenodo_salinity_maps_metadata_20261129",
             "source_verification_20261129", "../derived/ec_unified_20261129"]
+OPTIONAL_DATASETS = ["mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129"]
 
 
 def sha(path: Path) -> str:
@@ -48,7 +49,8 @@ def compare(left: pd.Series, right: pd.Series) -> dict:
 
 def main() -> None:
     results = {"datasets": {}, "cross_checks": {}, "issues": []}
-    for location in DATASETS:
+    locations = DATASETS + [name for name in OPTIONAL_DATASETS if (BASE / name / "manifest.json").is_file()]
+    for location in locations:
         folder = (BASE / location).resolve()
         name = folder.name
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))

@@ -253,6 +253,9 @@ def catalog() -> pd.DataFrame:
         ("zenodo_salinity_scenarios_20261129", "scenario salinity", "source-defined", "SIMULATED", "Zenodo 4772967"),
         ("zenodo_salinity_maps_metadata_20261129", "map metadata; raster pending", "source-defined", "SIMULATED", "Zenodo 20003854"),
         ("new_data_search_20261029", "reported salinity", "g/L", "REPORTED_BULLETIN", "Thuy loi Tien Giang"),
+        ("mrc_vamkenh_wl_2024_2026_20261129", "water level", "m", "OBSERVED", "MRC Time Series Portal"),
+        ("openmeteo_cuatieu_daily_20261129", "wind;wind gust;mean sea level pressure", "m/s;degree;hPa",
+         "REANALYSIS", "Open-Meteo historical weather"),
     ]
     rows = []
     for folder_name, variables, units, dtype, source in specs:
