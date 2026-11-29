@@ -1,7 +1,6 @@
-from pathlib import Path
 import unittest
 
-from scripts.calibrate_estuary_boundary_v2_20261129 import boundary_value, calibrate, DRY_MONTHS
+from scripts.calibrate_estuary_boundary_v2_20261129 import boundary_value, calibrate, DRY_MONTHS, score_fixed_boundary
 
 
 class BoundaryV2Tests(unittest.TestCase):
@@ -22,3 +21,16 @@ class BoundaryV2Tests(unittest.TestCase):
         self.assertEqual(config["n_pairs"], len(pairs[pairs.station.eq("VAM_KENH")]))
         self.assertGreaterEqual(config["n_pairs"], 1)
         self.assertEqual(set(metrics.method), {"current", "son_doc", "vam_kenh_fit"})
+
+    def test_published_v2_is_scored_at_chainage(self):
+        config, _, _ = calibrate()
+        self.assertAlmostEqual(config["dry_factor"], 83.5103715762)
+        self.assertEqual(config["calibration_source"], "ODM_PERIOD_MAX")
+        pairs, scores = score_fixed_boundary(config)
+        hoa_binh = scores.set_index("station").loc["HOA_BINH"]
+        self.assertEqual(hoa_binh.chainage_km, 157)
+        self.assertEqual(hoa_binh.n, 6)
+        for station in ("VAM_GIONG", "LONG_HAI", "DONG_TAM"):
+            self.assertIn(station, set(scores.station))
+        downstream = pairs[pairs.chainage_km.gt(125) & pairs.estuary_v2.gt(pairs.MYTHO)]
+        self.assertTrue((downstream.predicted_v2 < downstream.estuary_v2).all())
