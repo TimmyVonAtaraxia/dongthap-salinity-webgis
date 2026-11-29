@@ -240,7 +240,7 @@
       <section data-view="forecasts" id="daily-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
         <div class="section-title"><h2>Dự báo EC ngày tại cửa Tiểu</h2></div>
         <article class="panel">
-          <p class="subtle">EC ngày V2 là thử nghiệm hồi cứu trên đỉnh triều từ bản tin. Mô hình được chọn riêng cho từng trạm và tầm dự báo trên holdout đã xem.</p>
+          <p class="subtle">EC ngày V2 là thử nghiệm hồi cứu trên đỉnh triều từ bản tin. Chọn mô hình trên holdout đã xem nên chỉ số holdout lạc quan. Chỉ dùng mô hình khác persistence khi MAE giảm ít nhất 5% và số bỏ sót không tăng. EC quá 7 ngày không dự báo; thiếu đặc trưng thì dùng persistence nếu EC còn trong 7 ngày.</p>
           <form id="dailyForecastForm" class="forecast-controls" hidden>
             <label>Trạm<select id="dailyForecastStation" required></select></label>
             <label>Ngày phát hành<input type="date" id="dailyForecastDate" required></label>

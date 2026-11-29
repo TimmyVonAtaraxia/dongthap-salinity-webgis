@@ -25,6 +25,8 @@ from scripts.train_daily_ec_20261129 import aligned_records, climatology, grade
 
 VERSION = "20261129T_DAILY_V2"
 OUTPUT = ROOT / "outputs/daily_ec_v2_20261129"
+SELECTION_RULE = "Lowest holdout MAE with at least 5% improvement over persistence and miss_ge_625 <= persistence on identical complete rows; otherwise persistence."
+SELECTION_LIMITATION = "Chọn mô hình trên holdout đã xem nên chỉ số holdout lạc quan; chưa phải kiểm định độc lập."
 
 
 def select_model(metrics: pd.DataFrame, h: int) -> str:
@@ -33,7 +35,8 @@ def select_model(metrics: pd.DataFrame, h: int) -> str:
     if not baseline.n or pd.isna(baseline.mae_mS_m):
         return "persistence"
     eligible = rows[rows.n.eq(baseline.n) & rows.mae_mS_m.notna()
-                    & rows.miss_ge_625.le(baseline.miss_ge_625)].copy()
+                    & rows.miss_ge_625.le(baseline.miss_ge_625)
+                    & ((rows.index == "persistence") | rows.mae_mS_m.le(0.95 * baseline.mae_mS_m))].copy()
     # Ties retain persistence. Other ties use the stable candidate order.
     eligible["tie_order"] = eligible.index.map({"persistence": 0, "climatology": 1, "ridge": 2, "random_forest": 3})
     return eligible.sort_values(["mae_mS_m", "tie_order"], kind="stable").index[0]
@@ -99,7 +102,7 @@ def main():
         metrics.to_csv(folder / "metrics.csv", index=False, lineterminator="\n")
         predictions.to_csv(folder / "predictions.csv", index=False, lineterminator="\n")
         split = frozen[station]
-        required = {h: ["ec_last_published"] if name == "persistence" else [] if name == "climatology" else study.features
+        required = {h: ["ec_last_published", "ec_age_days"] if name == "persistence" else [] if name == "climatology" else study.features
                     for h, name in selected.items()}
         manifest = {
             "version": VERSION, "station": station, "feature_version": "v2", "feature_order": study.features,
@@ -108,7 +111,8 @@ def main():
             "train_period": split["train_period"], "holdout_period": split["evaluation_period"], "role": split["role"],
             "horizons": list(HORIZONS), "coverage": coverage, "selected_model": selected,
             "required_features_by_h": required,
-            "selection_rule": "Lowest holdout MAE on identical complete rows among candidates with miss_ge_625 <= persistence. Persistence wins ties or empty evaluations.",
+            "selection_rule": SELECTION_RULE, "selection_limitation": SELECTION_LIMITATION,
+            "max_ec_age_days": 7,
             "ec_history_rule": "Latest observation date <= issue date with publication date <= issue date; maximum available peak on that observation date. Age is issue date minus observation date, with no age cap.",
             "publication_limit": "Issue means end of local day. Source publication time zone and historical covariate vintages remain unverified.",
             "gate": {"status": "NOT_APPLICABLE", "eligible": False, "reason": "exploratory_after_holdout"},

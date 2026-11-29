@@ -21,3 +21,21 @@ test('daily forecast lists features from a 422 response', async () => {
   await assert.rejects(fetchDailyPrediction({ station: 'VAM_KENH', issue_date: '2026-02-04', h: 1 }, api),
     error => /ec_t, msl_t/.test(predictionError(error)));
 });
+
+test('daily summary shows fallback and optimistic holdout limitation', () => {
+  const summary = predictionSummary({ target_date: '2026-02-26', ec_mS_m: 150,
+    model: 'persistence', gate_status: 'NOT_APPLICABLE',
+    fallback_reason: 'Thiếu vamkenh_wl_t1; dùng persistence.',
+    selection_limitation: 'Chọn trên holdout nên chỉ số holdout lạc quan.' });
+  assert.match(summary, /Persistence/);
+  assert.match(summary, /Thiếu vamkenh_wl_t1/);
+  assert.match(summary, /holdout lạc quan/);
+});
+
+test('daily forecast displays stale EC 422 message', async () => {
+  const api = path => requestJSON(path, { fetcher: async () => new Response(JSON.stringify({
+    detail: 'EC công bố gần nhất đã cũ 174 ngày',
+  }), { status: 422 }) });
+  await assert.rejects(fetchDailyPrediction({ station: 'RACH_MUONG', issue_date: '2026-11-20', h: 1 }, api),
+    error => predictionError(error) === 'EC công bố gần nhất đã cũ 174 ngày');
+});

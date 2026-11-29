@@ -31,6 +31,7 @@ class DailyApiTests(unittest.TestCase):
         self.assertEqual(stations["VAM_KENH"]["gate"]["status"], "NOT_APPLICABLE")
         self.assertEqual(stations["VAM_GIONG"]["gate"]["status"], "NOT_APPLICABLE")
         self.assertEqual(stations["VAM_KENH"]["selected_model"]["1"], "persistence")
+        self.assertIn("lạc quan", stations["VAM_GIONG"]["selection_limitation"])
 
     def test_predict_and_missing_features(self):
         self.authenticate()
@@ -40,17 +41,34 @@ class DailyApiTests(unittest.TestCase):
                 _, manifest = load_daily_model(station)
                 for h in (1, 3, 7):
                     selected = manifest["selected_model"][str(h)]
-                    first = predictions[predictions.h.eq(h) & predictions.model.eq(selected)].iloc[0]
+                    first = predictions[predictions.h.eq(h) & predictions.model.eq(selected)
+                                        & predictions.ec_age_days.le(7)].iloc[0]
                     query = {"station": station, "issue_date": first.issue_date, "h": h}
                     response = self.client.get("/api/v1/daily/predict", params=query)
                     self.assertEqual(response.status_code, 200, response.text)
                     self.assertEqual(response.json()["model"], selected)
+                    self.assertIsNone(response.json()["fallback_reason"])
                     self.assertAlmostEqual(response.json()["ec_mS_m"], first.predicted, places=7)
                     self.assertEqual(response.json()["target_date"], first.target_date)
                     self.assertEqual(response.json()["protocol"], "exploratory_after_holdout")
         missing = self.client.get("/api/v1/daily/predict", params={"station": "RACH_MUONG", "issue_date": "2000-01-01", "h": 1})
         self.assertEqual(missing.status_code, 422)
         self.assertIn("ec_last_published", missing.json()["detail"]["missing_features"])
+
+    def test_stale_ec_and_real_missing_water_level_fallback(self):
+        self.authenticate()
+        stale = self.client.get("/api/v1/daily/predict", params={
+            "station": "RACH_MUONG", "issue_date": "2026-11-20", "h": 1})
+        self.assertEqual(stale.status_code, 422)
+        self.assertEqual(stale.json()["detail"], "EC công bố gần nhất đã cũ 174 ngày")
+        response = self.client.get("/api/v1/daily/predict", params={
+            "station": "VAM_GIONG", "issue_date": "2026-02-19", "h": 7})
+        self.assertEqual(response.status_code, 200, response.text)
+        result = response.json()
+        self.assertEqual(result["model"], "persistence")
+        self.assertIn("vamkenh_wl_t1", result["fallback_reason"])
+        self.assertLessEqual(result["features"]["ec_age_days"], 7)
+        self.assertEqual(result["ec_mS_m"], result["features"]["ec_last_published"])
 
     def test_router_rejects_public_access(self):
         self.assertEqual(self.client.get("/api/v1/daily/catalog").status_code, 401)

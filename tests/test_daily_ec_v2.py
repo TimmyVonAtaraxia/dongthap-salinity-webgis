@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import pandas as pd
+from fastapi import HTTPException
 
 from backend.domain.daily_ec import PeakHistory, V2_FEATURES
 from backend.services import daily_forecast
@@ -36,6 +37,9 @@ class DailyV2Tests(unittest.TestCase):
         self.assertEqual(select_model(rows, 1), "persistence")
         self.assertEqual(select_model(rows, 3), "ridge")
         self.assertEqual(select_model(rows, 7), "persistence")
+        rows["mae_mS_m"] = rows.mae_mS_m.astype(float)
+        rows.loc[(rows.h == 3) & (rows.model == "ridge"), "mae_mS_m"] = 190.01
+        self.assertEqual(select_model(rows, 3), "persistence")
         rows.loc[rows.h.eq(1), "n"] = 0
         self.assertEqual(select_model(rows, 1), "persistence")
 
@@ -51,3 +55,28 @@ class DailyV2Tests(unittest.TestCase):
         self.assertEqual(result["model"], "persistence")
         self.assertEqual(result["ec_mS_m"], 150)
         self.assertEqual(result["missing_features"], [])
+
+    def test_fallback_requires_fresh_ec_and_reports_missing_features(self):
+        manifest = {"feature_version": "v2", "feature_order": list(V2_FEATURES),
+                    "selected_model": {"7": "ridge"}, "gate": {"status": "NOT_APPLICABLE"},
+                    "protocol": "exploratory_after_holdout"}
+        inputs = dict.fromkeys(V2_FEATURES, 1.)
+        inputs.update(ec_last_published=150, ec_age_days=7, vamkenh_wl_t1=None)
+        with patch.object(daily_forecast, "model_for", return_value=({7: None}, manifest)), \
+                patch.object(daily_forecast.daily_ec, "build_features", return_value=inputs):
+            result = daily_forecast.predict("VAM_GIONG", "2026-02-19", 7)
+            self.assertEqual(result["model"], "persistence")
+            self.assertEqual(result["ec_mS_m"], 150)
+            self.assertEqual(result["missing_features"], ["vamkenh_wl_t1"])
+            self.assertIn("vamkenh_wl_t1", result["fallback_reason"])
+            inputs["ec_age_days"] = 8
+            with self.assertRaises(HTTPException) as caught:
+                daily_forecast.predict("VAM_GIONG", "2026-02-19", 7)
+            self.assertEqual(caught.exception.status_code, 422)
+            self.assertEqual(caught.exception.detail, "EC công bố gần nhất đã cũ 8 ngày")
+
+    def test_real_stale_ec_is_rejected(self):
+        with self.assertRaises(HTTPException) as caught:
+            daily_forecast.predict("RACH_MUONG", "2026-11-20", 1)
+        self.assertEqual(caught.exception.status_code, 422)
+        self.assertEqual(caught.exception.detail, "EC công bố gần nhất đã cũ 174 ngày")

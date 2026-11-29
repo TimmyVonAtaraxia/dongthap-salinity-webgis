@@ -37,6 +37,8 @@ def catalog():
         items.append({"station": station, "name_vi": name, **{
             key: manifest[key] for key in ("horizons", "gate", "feature_order", "train_period",
                                            "holdout_period", "role", "protocol", "selected_model")},
+                      "selection_limitation": manifest.get("selection_limitation"),
+                      "max_ec_age_days": 7,
         })
     return {"items": items}
 
@@ -64,12 +66,21 @@ def predict(station: str, issue_date: str, h: int):
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(503, "Không đọc được dữ liệu đầu vào dự báo ngày.") from exc
     features = {key: inputs.get(key) for key in manifest["feature_order"]}
+    # Fresh EC is mandatory even when the selected model needs no EC feature.
+    ec_missing = [name for name in ("ec_last_published", "ec_age_days")
+                  if inputs.get(name) is None or not math.isfinite(inputs[name])]
+    if ec_missing:
+        raise HTTPException(422, {"message": "Thiếu EC đã công bố theo ngày phát hành.", "missing_features": ec_missing})
+    if inputs["ec_age_days"] > 7:
+        raise HTTPException(422, f"EC công bố gần nhất đã cũ {inputs['ec_age_days']:g} ngày")
     selected = manifest["selected_model"]
     selected = selected[str(h)] if isinstance(selected, dict) else selected
     required = manifest.get("required_features_by_h", {}).get(str(h), manifest["feature_order"])
     missing = [name for name in required if features.get(name) is None or not math.isfinite(features[name])]
+    fallback_reason = None
     if missing:
-        raise HTTPException(422, {"message": "Thiếu dữ liệu đầu vào theo ngày phát hành.", "missing_features": missing})
+        fallback_reason = f"Mô hình {selected} thiếu đặc trưng: {', '.join(missing)}. Dùng persistence với EC không quá 7 ngày."
+        selected = "persistence"
     target_date = (issue + timedelta(days=h)).isoformat()
     if selected == "persistence":
         estimated = features["ec_last_published"]
@@ -82,4 +93,5 @@ def predict(station: str, issue_date: str, h: int):
     return {"station": station, "issue_date": issue_date, "target_date": target_date,
             "h": h, "ec_mS_m": max(0, estimated), "model": selected,
             "gate_status": manifest["gate"]["status"], "features": features,
-            "missing_features": [], "protocol": manifest["protocol"]}
+            "missing_features": missing, "fallback_reason": fallback_reason,
+            "selection_limitation": manifest.get("selection_limitation"), "protocol": manifest["protocol"]}

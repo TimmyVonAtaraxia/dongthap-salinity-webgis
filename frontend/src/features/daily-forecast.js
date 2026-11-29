@@ -13,7 +13,7 @@ export function fetchDailyPrediction({ station, issue_date, h }, api = requestJS
 }
 
 export function predictionSummary(result) {
-  return `${result.target_date} · ${formatWater(result.ec_mS_m)} · ${SALINITY.format(result.ec_mS_m * 0.0064)} g/L quy đổi · ${MODEL_LABEL[result.model] || result.model || 'Chưa rõ mô hình'} · ${GATE_LABEL[result.gate_status]}`;
+  return `${result.target_date} · ${formatWater(result.ec_mS_m)} · ${SALINITY.format(result.ec_mS_m * 0.0064)} g/L quy đổi · ${MODEL_LABEL[result.model] || result.model || 'Chưa rõ mô hình'} · ${GATE_LABEL[result.gate_status]}${result.fallback_reason ? ` · ${result.fallback_reason}` : ''}${result.selection_limitation ? ` · ${result.selection_limitation}` : ''}`;
 }
 
 export function predictionError(error) {
