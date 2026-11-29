@@ -1,9 +1,12 @@
 """Station label selection and frozen evaluation cohorts for daily EC."""
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 import hashlib
+from io import BytesIO
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +16,19 @@ EC_FILE = ROOT / "data/derived/ec_unified_20261129/ec_unified.csv"
 HOLDOUT_FILE = ROOT / "data/holdout/daily_ec_holdout_20261129.json"
 PEAK_AGGREGATIONS = ("tidal_peak_am", "tidal_peak_pm")
 LABEL_COLUMNS = ["station", "observation_date", "ec_mS_m"]
+DAILY_REGISTRY = ROOT / "data/models/daily_registry.json"
+HORIZONS = (1, 3, 7)
+FEATURES = ("ec_t", "ec_mean_3d", "tide_range_target", "kratie_q_7d", "tanchau_wl_t1",
+            "wind_max_t", "msl_t", "vamkenh_wl_t1", "so_offshore_t1")
+EXTERNAL = ROOT / "data/external"
+INPUTS = {
+    "tide": EXTERNAL / "fes2022b_mouths_20261129/hourly_tide.csv",
+    "kratie": EXTERNAL / "mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv",
+    "tanchau": EXTERNAL / "tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a_daily.csv",
+    "weather": EXTERNAL / "openmeteo_cuatieu_daily_20261129/daily.csv",
+    "vamkenh": EXTERNAL / "mrc_vamkenh_wl_2024_2026_20261129/water_level_daily.csv",
+    "sea": EXTERNAL / "copernicus_marine_cuatieu_20261129/daily.csv",
+}
 
 
 @dataclass(frozen=True)
@@ -76,3 +92,124 @@ def check_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE) -> dict:
     if any(frozen.get(key) != value for key, value in current.items()):
         raise ValueError("Daily EC holdout or split differs from the frozen manifest")
     return frozen
+
+
+class PeakHistory:
+    def __init__(self, source: pd.DataFrame):
+        self.by_station_day = {key: tuple(zip(part.available_day, part.ec_mS_m))
+                               for key, part in source.groupby(["station", "observation_date"])}
+
+    def value(self, station: str, observed: str, issue: str) -> float | None:
+        if observed > issue:
+            return None
+        candidates = self.by_station_day.get((station, observed), ())
+        return max((float(value) for available, value in candidates if available and available <= issue), default=None)
+
+
+def published_peaks(frame: pd.DataFrame):
+    peaks = frame[frame.station.isin(STATION_SPLITS) & frame.aggregation.isin(PEAK_AGGREGATIONS)].copy()
+    peaks["available_day"] = ""
+    paths = []
+    for relative, part in peaks.groupby("source_file"):
+        path = (ROOT / relative).resolve()
+        if not path.is_relative_to(EXTERNAL):
+            continue
+        if not path.is_file():
+            continue
+        source = pd.read_csv(path, dtype=str, keep_default_na=False)
+        if "available_at" not in source:
+            continue
+        paths.append(path)
+        lookup = pd.to_datetime(source.available_at.str[:10], format="%Y-%m-%d", errors="coerce")
+        days = lookup.dt.strftime("%Y-%m-%d").fillna("").to_dict()
+        peaks.loc[part.index, "available_day"] = (part.source_row - 2).map(days).fillna("")
+    return PeakHistory(peaks), paths
+
+
+def indexed_values(frame: pd.DataFrame, date_col: str, value_col: str) -> dict:
+    return frame.dropna(subset=[value_col]).groupby(date_col)[value_col].mean().astype(float).to_dict()
+
+
+class DailyFeatures:
+    def __init__(self, ec: pd.DataFrame):
+        self.peaks, publication_paths = published_peaks(ec)
+        self.paths = list(dict.fromkeys([EC_FILE, *publication_paths, *(p for p in INPUTS.values() if p.is_file())]))
+        tide = pd.read_csv(INPUTS["tide"], usecols=["station_id", "observation_time", "value"])
+        tide = tide[tide.station_id.eq("FES_CUA_TIEU")].assign(day=lambda f: f.observation_time.str[:10])
+        extents = tide.groupby("day").value.agg(["max", "min", "count"])
+        self.tide = (extents["max"] - extents["min"]).loc[extents["count"].eq(24)].to_dict()
+        kratie = pd.read_csv(INPUTS["kratie"], usecols=["observed_at", "value"])
+        self.kratie = indexed_values(kratie.assign(day=kratie.observed_at.str[:10]), "day", "value")
+        levels = pd.read_csv(INPUTS["tanchau"])
+        self.tanchau = indexed_values(levels, "date_local", "level_mean_m")
+        weather = pd.read_csv(INPUTS["weather"])
+        self.wind = indexed_values(weather, "date_local", "wind_speed_10m_max")
+        self.pressure = indexed_values(weather, "date_local", "pressure_msl_mean")
+        self.features = list(FEATURES[:7])
+        self.vamkenh, self.sea = {}, {}
+        if INPUTS["vamkenh"].exists():
+            data = pd.read_csv(INPUTS["vamkenh"])
+            self.vamkenh = indexed_values(data, "date_local", "level_mean_m")
+            self.features.append("vamkenh_wl_t1")
+        if INPUTS["sea"].exists():
+            data = pd.read_csv(INPUTS["sea"])
+            data = data[data.point_id.eq("CUA_TIEU") & data.variable.eq("so")]
+            if not data.empty:
+                self.sea = indexed_values(data, "date_local", "value")
+                self.features.append("so_offshore_t1")
+
+    def row(self, station: str, issue: date, h: int) -> dict:
+        day = issue.isoformat()
+        previous = (issue - timedelta(days=1)).isoformat()
+        recent = [self.peaks.value(station, (issue - timedelta(days=i)).isoformat(), day) for i in range(3)]
+        flows = [self.kratie.get((issue - timedelta(days=i)).isoformat()) for i in range(1, 8)]
+        features = {"ec_t": recent[0], "ec_mean_3d": mean_complete(recent),
+                    "tide_range_target": self.tide.get((issue + timedelta(days=h)).isoformat()),
+                    "kratie_q_7d": mean_complete(flows), "tanchau_wl_t1": self.tanchau.get(previous),
+                    "wind_max_t": self.wind.get(day), "msl_t": self.pressure.get(day),
+                    "vamkenh_wl_t1": self.vamkenh.get(previous), "so_offshore_t1": self.sea.get(previous)}
+        return {key: features[key] for key in self.features}
+
+
+def mean_complete(values: list[float | None]) -> float | None:
+    if any(x is None or not math.isfinite(x) for x in values):
+        return None
+    return sum(values) / len(values)
+
+
+@lru_cache(maxsize=1)
+def feature_table() -> DailyFeatures:
+    return DailyFeatures(pd.read_csv(EC_FILE))
+
+
+def build_features(station: str, issue_date: str, h: int) -> dict:
+    if station not in STATION_SPLITS or h not in HORIZONS:
+        raise ValueError("Unknown daily station or forecast horizon")
+    return feature_table().row(station, date.fromisoformat(issue_date), h)
+
+
+def daily_registry(registry_path: Path = DAILY_REGISTRY) -> dict:
+    registry = json.loads(registry_path.read_text(encoding="utf-8"))
+    if registry.get("schema_version") != 1:
+        raise ValueError("Unsupported daily model registry schema")
+    return registry["models"]
+
+
+def checked_artifact(path: Path, expected: str) -> bytes:
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != expected:
+        raise ValueError("Daily artifact SHA-256 mismatch")
+    return payload
+
+
+def load_daily_model(station: str, registry_path: Path | None = None) -> tuple[dict, dict]:
+    import joblib
+    import sklearn
+
+    entry = daily_registry(registry_path or DAILY_REGISTRY)[station]
+    manifest = json.loads(checked_artifact(ROOT / entry["manifest_path"], entry["manifest_sha256"]))
+    if manifest.get("station") != station or manifest.get("sklearn_version") != sklearn.__version__:
+        raise ValueError("Daily model manifest station or scikit-learn version mismatch")
+    if not set(manifest.get("feature_order", ())) <= set(FEATURES):
+        raise ValueError("Daily model feature mismatch")
+    return joblib.load(BytesIO(checked_artifact(ROOT / entry["model_path"], entry["model_sha256"]))), manifest
