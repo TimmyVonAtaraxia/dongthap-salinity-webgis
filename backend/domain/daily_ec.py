@@ -14,6 +14,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[2]
 EC_FILE = ROOT / "data/derived/ec_unified_20261129/ec_unified.csv"
 HOLDOUT_FILE = ROOT / "data/holdout/daily_ec_holdout_20261129.json"
+VAM_GIONG_HOLDOUT_FILE = ROOT / "data/holdout/daily_ec_holdout_vam_giong_20261129.json"
 PEAK_AGGREGATIONS = ("tidal_peak_am", "tidal_peak_pm")
 LABEL_COLUMNS = ["station", "observation_date", "ec_mS_m"]
 DAILY_REGISTRY = ROOT / "data/models/daily_registry.json"
@@ -44,10 +45,14 @@ STATION_SPLITS = {
     "RACH_MUONG": Split(("2025-02-01", "2025-05-31"), ("2025-11-01", "2026-05-31"), "primary", True),
     "VAM_KENH": Split(("2025-11-01", "2025-12-31"), ("2026-01-01", "2026-02-28"), "exploratory", False),
 }
+VAM_GIONG_SPLIT = {
+    "VAM_GIONG": Split(("2025-02-01", "2025-05-31"), ("2025-11-01", "2026-05-31"), "exploratory", False),
+}
+DAILY_STATIONS = set(STATION_SPLITS) | set(VAM_GIONG_SPLIT)
 
 
 def daily_labels(frame: pd.DataFrame) -> pd.DataFrame:
-    chosen = frame[frame.aggregation.isin(PEAK_AGGREGATIONS) & frame.station.isin(STATION_SPLITS)]
+    chosen = frame[frame.aggregation.isin(PEAK_AGGREGATIONS) & frame.station.isin(DAILY_STATIONS)]
     return chosen.groupby(LABEL_COLUMNS[:2], as_index=False, sort=True).ec_mS_m.max()
 
 
@@ -57,12 +62,12 @@ def label_hash(part: pd.DataFrame) -> str:
     return hashlib.sha256(canonical_csv.encode("utf-8")).hexdigest()
 
 
-def snapshot(labels: pd.DataFrame) -> dict:
+def snapshot(labels: pd.DataFrame, splits=STATION_SPLITS) -> dict:
     if labels.duplicated(LABEL_COLUMNS[:2]).any():
         raise ValueError("Duplicate station dates in holdout label table")
     cohorts = {}
     held = []
-    for name, split in STATION_SPLITS.items():
+    for name, split in splits.items():
         station_labels = labels[labels.station.eq(name)]
         train = station_labels[station_labels.observation_date.between(*split.train)]
         evaluation = station_labels[station_labels.observation_date.between(*split.evaluation)]
@@ -78,8 +83,8 @@ def snapshot(labels: pd.DataFrame) -> dict:
             "stations": cohorts, "sha256_all_evaluation_rows": label_hash(pd.concat(held, ignore_index=True))}
 
 
-def freeze_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE) -> dict:
-    manifest = {**snapshot(labels), "frozen_at_utc": datetime.now(timezone.utc).isoformat()}
+def freeze_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE, splits=STATION_SPLITS) -> dict:
+    manifest = {**snapshot(labels, splits), "frozen_at_utc": datetime.now(timezone.utc).isoformat()}
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf-8", newline="\n") as stream:
         json.dump(manifest, stream, ensure_ascii=False, indent=2)
@@ -87,9 +92,9 @@ def freeze_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE) -> dict:
     return manifest
 
 
-def check_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE) -> dict:
+def check_holdout(labels: pd.DataFrame, path: Path = HOLDOUT_FILE, splits=STATION_SPLITS) -> dict:
     frozen = json.loads(path.read_text(encoding="utf-8"))
-    current = snapshot(labels)
+    current = snapshot(labels, splits)
     if any(frozen.get(key) != value for key, value in current.items()):
         raise ValueError("Daily EC holdout or split differs from the frozen manifest")
     return frozen
@@ -108,7 +113,7 @@ class PeakHistory:
 
 
 def published_peaks(frame: pd.DataFrame):
-    peaks = frame[frame.station.isin(STATION_SPLITS) & frame.aggregation.isin(PEAK_AGGREGATIONS)].copy()
+    peaks = frame[frame.station.isin(DAILY_STATIONS) & frame.aggregation.isin(PEAK_AGGREGATIONS)].copy()
     peaks["available_day"] = ""
     paths = []
     for relative, part in peaks.groupby("source_file"):
