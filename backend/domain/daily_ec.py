@@ -229,9 +229,12 @@ def feature_table(version="v1") -> DailyFeatures:
     return DailyFeatures(pd.read_csv(EC_FILE), version)
 
 
-def build_features(station: str, issue_date: str, h: int, version="v1") -> dict:
+def build_features(station: str, issue_date: str, h: int, version="v1", as_of_utc: datetime | None = None) -> dict:
     if station not in DAILY_STATIONS or h not in HORIZONS:
         raise ValueError("Unknown daily station or forecast horizon")
+    if as_of_utc is not None:
+        from scripts.live.features import build_live_features
+        return build_live_features(station, issue_date, h, as_of_utc, version)[0]
     return feature_table(version).row(station, date.fromisoformat(issue_date), h)
 
 

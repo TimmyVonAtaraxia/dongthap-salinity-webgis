@@ -56,13 +56,14 @@ def observations(station: str, start: str, end: str):
     return {"station": station, "items": items.to_dict("records")}
 
 
-def predict(station: str, issue_date: str, h: int):
+def predict(station: str, issue_date: str, h: int, as_of_utc=None):
     issue = iso_day(issue_date)
     models, manifest = model_for(station)
     if h not in daily_ec.HORIZONS:
         raise HTTPException(422, "Tầm dự báo phải là 1, 3 hoặc 7 ngày.")
     try:
-        inputs = daily_ec.build_features(station, issue_date, h, manifest.get("feature_version", "v1"))
+        kwargs = {} if as_of_utc is None else {"as_of_utc": as_of_utc}
+        inputs = daily_ec.build_features(station, issue_date, h, manifest.get("feature_version", "v1"), **kwargs)
     except (OSError, ValueError, KeyError) as exc:
         raise HTTPException(503, "Không đọc được dữ liệu đầu vào dự báo ngày.") from exc
     features = {key: inputs.get(key) for key in manifest["feature_order"]}
