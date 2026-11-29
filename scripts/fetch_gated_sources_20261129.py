@@ -109,11 +109,15 @@ def build_request(source: str, start: str, end: str) -> dict:
             raise ValueError("Unknown source")
         groups = [(first, last, "era5")] if era else [
             (first, min(last, date(2026, 5, 31)), "consolidated"),
-            (max(first, date(2026, 6, 1)), last, "intermediate")]
+            (max(first, date(2026, 6, 1)), last, "intermediate"),
+            # EWDS excludes 2024-12-31 from its consolidated catalogue.
+            (max(first, date(2024, 12, 31)), min(last, date(2024, 12, 31)), "intermediate")]
         for begin, finish, product in groups:
             if begin > finish:
                 continue
             for left, right in yearly_windows(begin, finish):
+                if product == "consolidated" and left == right == date(2024, 12, 31):
+                    continue
                 for idx, dates in enumerate(calendar_query(left, right, months_per_batch=6 if era else 12)):
                     query = {**dates, "data_format": "netcdf", "download_format": "unarchived"}
                     if era:
@@ -379,6 +383,17 @@ def write_daily(source: str, folder: Path, manifest: dict) -> None:
                                       "rows": len(group)} for point, group in daily.groupby("point_id")})
     if source == "glofas":
         manifest["daily_date_basis"] = "Start date of the 24-hour GloFAS interval (NetCDF valid_time minus one day)"
+        expected = pd.date_range(manifest["plan"]["start"], manifest["plan"]["end"], freq="D").strftime("%Y-%m-%d")
+        manifest.pop("coverage_notes", None)
+        for point in POINTS[source]:
+            dates = pd.Index(daily.loc[daily.point_id.eq(point), "date_local"].unique())
+            missing = expected.difference(dates)
+            extra = dates.difference(expected)
+            if len(missing) or len(extra):
+                manifest.setdefault("coverage_notes", {})[point] = {
+                    "missing_days": len(missing), "first_missing_day": missing[0] if len(missing) else None,
+                    "extra_days": len(extra),
+                }
         gauge = next((BASE / "mrc_kratie_discharge_20261029").glob("014901_*.csv"), None)
         if gauge:
             observed = pd.read_csv(gauge).assign(date_local=lambda f: f.observed_at.str[:10]).rename(
@@ -449,12 +464,18 @@ def execute(plan: dict, queue_depth: int = 1) -> int:
     if previous and previous != plan:
         area_upgrade = (source == "era5" and plan.get("delivery") == "AREA_TIMESERIES" and not previous.get("delivery")
                         and all(previous[key] == plan[key] for key in ("start", "end")))
-        if manifest["files"] and not area_upgrade:
+        glofas_supplement = (source == "glofas" and all(previous[key] == plan[key] for key in ("start", "end"))
+                             and plan["requests"] == [*previous["requests"], plan["requests"][-1]]
+                             and plan["requests"][-1]["name"] == "intermediate_2024_1")
+        if manifest["files"] and not (area_upgrade or glofas_supplement):
             raise ValueError("Existing collection uses a different range")
         manifest.setdefault("earlier_attempts", []).append({"plan": previous, "errors": manifest["errors"]})
     if plan.get("delivery") == "AREA_TIMESERIES":
         manifest["source_url"] = f"https://cds.climate.copernicus.eu/datasets/{ERA5_AREA_SERIES}"
         manifest["delivery_equivalence"] = "Same ERA5 variables, six 0.25-degree cells and all hours. Five-day overlap with the standard delivery matched exactly."
+    if source == "glofas" and any(batch["name"] == "intermediate_2024_1" for batch in plan["requests"]):
+        manifest["coverage_repair"] = {"date": "2024-12-31", "product": "intermediate",
+                                       "reason": "EWDS excludes this date from the consolidated catalogue"}
     manifest["plan"] = plan
     manifest["errors"] = []
     manifest["qa_status"] = "DOWNLOADING"

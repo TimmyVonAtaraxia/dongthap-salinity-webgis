@@ -60,6 +60,14 @@ class GatedSourceTests(unittest.TestCase):
         rows = pd.concat(fetch.extract_series(d, "glofas", np, pd))
         self.assertTrue(rows.date_local.eq("1985-01-01").all())
 
+    def test_glofas_requests_the_catalogue_gap_from_intermediate(self):
+        plan = fetch.build_request("glofas", "2024-01-01", "2024-12-31")
+        supplement = plan["requests"][-1]
+        self.assertEqual(supplement["query"]["product_type"], ["intermediate"])
+        self.assertEqual(supplement["query"]["day"], ["31"])
+        self.assertEqual(supplement["query"]["month"], ["12"])
+        self.assertEqual(fetch.build_request("glofas", "2024-12-31", "2024-12-31")["requests"], [supplement])
+
     def test_era5_area_series_keeps_the_same_bbox_and_variables(self):
         plan = fetch.era5_area_plan("2015-01-01", "2026-11-23")
         request, = plan["requests"]
