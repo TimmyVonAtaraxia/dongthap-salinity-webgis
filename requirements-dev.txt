@@ -8,3 +8,5 @@ copernicusmarine>=2,<3
 cdsapi>=0.7,<1
 xarray>=2024.1,<2027
 netCDF4>=1.6,<2
+rasterio>=1.4,<2
+pypdf>=7.2,<8
