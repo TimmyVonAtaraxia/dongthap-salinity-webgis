@@ -33,7 +33,9 @@ def score_issues(issue_log=None,live_store=None,output=None):
         key=issue['station'],issue['target_date']
         if issue['status']!='ISSUED' or key not in labels: continue
         observed,first=labels[key]
-        eligible=instant(issue['issued_at_utc'])<instant(first) and protocol['season'][0]<=issue['target_date']<=protocol['season'][1]
+        eligible=(issue['protocol_id']==protocol['protocol_id'] and instant(issue['issued_at_utc'])<instant(first)
+                  and protocol['season'][0]<=issue['issue_date']<=protocol['season'][1]
+                  and protocol['season'][0]<=issue['target_date']<=protocol['season'][1])
         predicted=float(issue['ec_mS_m']); baseline=float(issue['persistence_ec_mS_m'])
         scores.append(dict(issue_id=issue['issue_id'],station=issue['station'],h=issue['h'],target_date=issue['target_date'],
                            observed_ec_mS_m=observed,observed_first_seen_utc=first,eligible=eligible,

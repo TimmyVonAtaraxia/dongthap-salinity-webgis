@@ -52,6 +52,20 @@ class CycleTests(unittest.TestCase):
                              ec_mS_m=900,first_seen_utc='2026-12-01T01:00:00Z',retrieved_at_utc='2026-12-03T01:00:00Z',revised=True)],EC_COLUMNS)
         self.assertEqual(self.score.score_issues(self.log,live,self.root/'scores.csv')[0]['observed_ec_mS_m'],700)
 
+    def test_preseason_issue_excluded_even_for_in_season_target(self):
+        self.mod.append_issue(self.log,self.issue('2026-11-29'))
+        live=self.root/'live.csv'
+        write_rows(live,[dict(station='RACH_MUONG',observation_date='2026-12-02',aggregation='tidal_peak_am',
+                    ec_mS_m=700,first_seen_utc='2026-12-03T01:00:00Z',retrieved_at_utc='2026-12-03T01:00:00Z',revised=False)],EC_COLUMNS)
+        self.assertFalse(self.score.score_issues(self.log,live,self.root/'scores.csv')[0]['eligible'])
+
+    def test_missed_scan_reads_log_once_and_stops_at_season_end(self):
+        self.mod.append_issue(self.log,self.issue())
+        with patch.object(self.mod,'verify_log',wraps=self.mod.verify_log) as verify:
+            self.mod.record_missed(self.log,at('2027-06-02'))
+        self.assertLessEqual(verify.call_count,2)
+        self.assertFalse(any(r['issue_date']>'2027-05-31' for r in read_rows(self.log)))
+
     def test_stale_rejected(self):
         from fastapi import HTTPException
         with patch.object(self.mod.daily_forecast,'predict',side_effect=HTTPException(422,'EC công bố gần nhất đã cũ 174 ngày')):
@@ -76,3 +90,17 @@ class CycleTests(unittest.TestCase):
             result=build_features('RACH_MUONG','2026-12-01',1,'v2',as_of_utc=at('2026-12-01'))
         self.assertEqual(result['ec_last_published'],100)
         self.assertEqual(result['ec_age_days'],1)
+
+    def test_tan_chau_manual_series_selected_over_later_telemetry(self):
+        mod=importlib.import_module('scripts.live.features')
+        live=self.root/'live';folder=live/'mrc/run';folder.mkdir(parents=True)
+        write_rows(folder/'features.csv',[
+            dict(station='TAN_CHAU',variable='level_m',date_local='2026-11-30',value=1,series_label='Manual',
+                 series_id='manual',source_id='mrc',source_file='raw/manual.json',retrieved_at_utc='2026-12-01T00:00:00Z'),
+            dict(station='TAN_CHAU',variable='level_m',date_local='2026-11-30',value=9,series_label='Telemetry',
+                 series_id='telemetry',source_id='mrc',source_file='raw/telemetry.json',retrieved_at_utc='2026-12-01T01:00:00Z')],
+            ['station','variable','date_local','value','series_label','series_id','source_id','source_file','retrieved_at_utc'])
+        with patch.object(mod,'LIVE',live):
+            result,sources=mod.build_live_features('RACH_MUONG','2026-12-01',1,at('2026-12-01'))
+        self.assertEqual(result['tanchau_wl_t1'],1)
+        self.assertEqual(sources['tanchau_wl_t1']['series_id'],'manual')

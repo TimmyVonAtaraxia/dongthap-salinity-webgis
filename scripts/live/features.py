@@ -47,9 +47,18 @@ def build_live_features(station,issue_date,h,as_of_utc,version='v2'):
         sources['tide_range_target']={'source':'FES2022b_fixed_atlas','file':daily_ec.TIDE_DAILY.relative_to(ROOT).as_posix(),
                                       'sha256':hashlib.sha256(daily_ec.TIDE_DAILY.read_bytes()).hexdigest()}
     snapshots=[]
+    inventory={r['uniqueId']:r for r in json.loads((ROOT/'scripts/live/mrc_series.json').read_text(encoding='utf-8'))}
     for path in LIVE.glob('*/*/features.csv'):
         for row in read_rows(path):
             if row.get('retrieved_at_utc') and instant(row['retrieved_at_utc'])<=as_of_utc:
+                if row.get('source_id')=='mrc':
+                    if not row.get('series_id'):
+                        manifest=json.loads(path.with_name('manifest.json').read_text(encoding='utf-8'))
+                        evidence=next((e for e in manifest['files'] if (path.parent/e['file']).as_posix()==row['source_file']),{})
+                        row['series_id']=evidence.get('url','').split('?')[0].rsplit('/',1)[-1]
+                        row['series_label']=inventory.get(row['series_id'],{}).get('label','UNKNOWN')
+                    wanted='Manual' if row.get('station')=='TAN_CHAU' else 'Telemetry' if row.get('station')=='VAM_KENH' else 'Calculated daily discharge'
+                    if row.get('series_label')!=wanted: continue
                 snapshots.append(row)
     by_key={}
     for row in sorted(snapshots,key=lambda r:instant(r['retrieved_at_utc'])):
@@ -62,7 +71,8 @@ def build_live_features(station,issue_date,h,as_of_utc,version='v2'):
         row=by_key.get(key)
         if row:
             features[feature]=float(row['value'])
-            sources[feature]={'source':row['source_id'],'file':row['source_file'],'retrieved_at_utc':row['retrieved_at_utc'],'date_local':row['date_local']}
+            sources[feature]={'source':row['source_id'],'file':row['source_file'],'retrieved_at_utc':row['retrieved_at_utc'],'date_local':row['date_local'],
+                              'series_id':row.get('series_id'),'series_label':row.get('series_label')}
     flows=[by_key.get(('KRATIE','discharge_m3s',(issue-timedelta(days=i)).isoformat())) for i in range(1,8)]
     if all(flows):
         features['kratie_q_7d']=sum(float(row['value']) for row in flows)/7

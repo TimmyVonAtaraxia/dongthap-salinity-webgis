@@ -6,6 +6,19 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class SchedulerTests(unittest.TestCase):
+    def test_native_info_stderr_does_not_abort_success(self):
+        import sys,tempfile
+        helper=ROOT/'scripts/prospective/invoke_logged_process.ps1'
+        self.assertTrue(helper.exists(), 'Native stderr-safe process helper missing')
+        with tempfile.TemporaryDirectory() as tmp:
+            log=Path(tmp)/'run.log'
+            fixture=Path(tmp)/'child.py'
+            fixture.write_text('import sys\nprint("INFO",file=sys.stderr)\nprint("SUCCESS")\n')
+            command=f"$ErrorActionPreference='Stop'; . '{helper}'; Invoke-LoggedProcess -Executable '{sys.executable}' -Arguments '\"{fixture}\"' -LogPath '{log}'"
+            run=subprocess.run(['powershell','-NoProfile','-Command',command],capture_output=True,text=True)
+            self.assertEqual(run.returncode,0,run.stderr)
+            self.assertIn('SUCCESS',log.read_text(encoding='utf-8-sig'))
+            self.assertIn('INFO',log.read_text(encoding='utf-8-sig'))
     def test_wrapper_dry_run_has_no_side_effects(self):
         script=ROOT/'scripts/prospective/run_cycle.ps1'
         self.assertTrue(script.exists(), 'Scheduler preparation missing')

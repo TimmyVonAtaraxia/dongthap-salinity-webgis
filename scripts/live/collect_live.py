@@ -70,15 +70,13 @@ def collect(source: str, since: date, now_utc: datetime) -> Path:
 
 def merge_live(run_dirs: list[Path], store: Path) -> dict:
     existing=read_rows(store)
-    versions={}
-    first={}
-    for row in existing:
-        key=tuple(row[k] for k in ('station','observation_date','aggregation'))
-        versions.setdefault(key,set()).add(float(row['ec_mS_m']))
-        first.setdefault(key,row['first_seen_utc'])
     incoming=[row for folder in run_dirs for row in read_rows(folder/'normalized.csv')]
-    added=[]
-    for row in sorted(incoming,key=lambda r:r['retrieved_at_utc']):
+    def identity(row):
+        return tuple(str(row.get(k,'')) for k in ('station','observation_date','aggregation','ec_mS_m','retrieved_at_utc','source_file','source_row'))
+    known={identity(row) for row in existing}
+    first={};latest={};added=[]
+    # Replay chronologically, retaining transitions (including 100 -> 200 -> 100).
+    for row in sorted(existing+incoming,key=lambda r:r['retrieved_at_utc']):
         when=row['retrieved_at_utc']
         if not when.endswith('Z'):
             raise ValueError('retrieved_at_utc must end in Z')
@@ -88,11 +86,15 @@ def merge_live(run_dirs: list[Path], store: Path) -> dict:
         import math
         if not math.isfinite(value) or value<0:
             raise ValueError('Invalid live EC')
-        if value in versions.get(key,set()):
+        first.setdefault(key,when)
+        changed=key not in latest or value!=latest[key]
+        revised=key in latest
+        latest[key]=value
+        if identity(row) in known or not changed:
             continue
-        row['revised']=bool(versions.get(key))
-        row['first_seen_utc']=first.setdefault(key,when)
-        versions.setdefault(key,set()).add(value)
+        row['revised']=revised
+        row['first_seen_utc']=first[key]
+        known.add(identity(row))
         added.append(row)
     store.parent.mkdir(parents=True,exist_ok=True)
     with store.open('a',encoding='utf-8',newline='') as stream:
@@ -102,12 +104,18 @@ def merge_live(run_dirs: list[Path], store: Path) -> dict:
     return {'added':len(added),'total':len(existing)+len(added)}
 
 
+def replay_runs(live_root,store):
+    folders=sorted({p.parent for p in live_root.glob('**/normalized.csv') if (p.parent/'manifest.json').exists()})
+    return merge_live(folders,store)
+
+
 def main():
     from scripts.live.sources import SOURCES
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',choices=SOURCES)
     parser.add_argument('--since',type=date.fromisoformat,default=date(2026,11,1))
     args=parser.parse_args()
+    replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
     folder=collect(args.source,args.since,utcnow())
     result=merge_live([folder],LIVE/'ec_live_2026_27.csv')
     # Separate EC sample store for monthly post-2023 checks.

@@ -51,9 +51,10 @@ def tiengiang(since,now,folder,manifest):
     from scripts.normalize_tiengiang_dry_bulletins_20261129 import extract_newer
     raw,_,_=get(SEARCH,folder,manifest,method='POST',data={'keyword':'mặn','dirs':''})
     items=json.loads(raw)['data']
-    history=[]
+    history=[];failed=[]
     for path in (ROOT/'data/live/tiengiang').glob('*/manifest.json'):
-        history.extend(json.loads(path.read_text(encoding='utf-8')).get('article_ids',[]))
+        prior=json.loads(path.read_text(encoding='utf-8'))
+        history.extend(prior.get('article_ids',[]));failed.extend(prior.get('failed_article_ids',[]))
     latest=max(map(int,history),default=0)
     targets=[]
     for item in items:
@@ -61,10 +62,16 @@ def tiengiang(since,now,folder,manifest):
         if not match or 'Báo cáo tình hình mặn' not in item.get('name',''): continue
         day,month,year=map(int,match.groups())
         issued=datetime(year,month,day).date()
-        if issued>=since and (int(item['id'])>=latest): targets.append((item,issued))
+        recent=set(sorted(map(int,history))[-5:])
+        if issued>=since and (int(item['id'])>=latest or int(item['id']) in recent or str(item['id']) in failed): targets.append((item,issued))
     rows=[];manifest['article_ids']=[]
     for item,issued in sorted(targets,key=lambda pair:int(pair[0]['id']))[-60:]:
-        raw,path,when=get(ARTICLE.format(item['id']),folder,manifest)
+        try:
+            raw,path,when=get(ARTICLE.format(item['id']),folder,manifest)
+        except Exception as exc:
+            manifest.setdefault('failed_article_ids',[]).append(str(item['id']))
+            manifest['errors'].append({'article_id':str(item['id']),'error':str(exc)})
+            continue
         report=dict(report_date=issued.isoformat(),createdDate=item.get('createdDate',''),url=ARTICLE.format(item['id']))
         soup=BeautifulSoup(raw,'html.parser')
         extracted=[r for table in soup.find_all('table') for r in extract_newer(table,report)]
@@ -74,7 +81,18 @@ def tiengiang(since,now,folder,manifest):
             rows.append(row(r['station_id'].removeprefix('TG_'),r['observation_time'][:10],agg,
                             float(r['value'])/0.0064,'tiengiang',path,index,when))
         manifest['article_ids'].append(str(item['id']))
+        # Publish normalized successes before advancing the persisted cursor.
+        from scripts.live.collect_live import EC_COLUMNS
+        write_rows(folder/'normalized.csv',rows,EC_COLUMNS)
+        (folder/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     return rows,[]
+
+
+def nambo_links(raw,base):
+    soup=BeautifulSoup(raw,'html.parser')
+    return list(dict.fromkeys(urljoin(base,a['href']) for a in soup.select('a[href]')
+                if ('mặn' in a.get_text(' ',strip=True).lower() or re.search(r'(?:ma-n|man)',a['href'],re.I))
+                and re.search(r'/\d{4,}-',a['href'])))
 
 
 def nambo(since,now,folder,manifest):
@@ -82,9 +100,9 @@ def nambo(since,now,folder,manifest):
     from pypdf import PdfReader
     import io
     raw,_,_=get(SEARCH,folder,manifest,params={'searchword':'xâm nhập mặn','searchphrase':'all','limit':50})
-    soup=BeautifulSoup(raw,'html.parser')
-    links=list(dict.fromkeys(urljoin(SEARCH,a['href']) for a in soup.select('a[href]') if 'man' in a['href'].lower() and re.search(r'/\d{4,}-',a['href'])))[:30]
-    rows=[];forecast=[]
+    links=nambo_links(raw,SEARCH)[:30]
+    rows=[];forecast=[];seen_pdfs=set()
+    manifest['discovered_articles']=len(links)
     for link in links:
         html,_,_=get(link,folder,manifest)
         for a in BeautifulSoup(html,'html.parser').select('a[href]'):
@@ -92,6 +110,8 @@ def nambo(since,now,folder,manifest):
             if not match: continue
             issued=datetime.strptime(match[1],'%Y%m%d').date()
             if issued<since: continue
+            if url in seen_pdfs: continue
+            seen_pdfs.add(url)
             pdf,path,when=get(url,folder,manifest)
             text=unicodedata.normalize('NFC','\n'.join(p.extract_text(extraction_mode='layout') or '' for p in PdfReader(io.BytesIO(pdf)).pages))
             observed,predicted,errors=extract(text,issued,url)
@@ -134,7 +154,7 @@ def mrc(since,now,folder,manifest):
                     rows.append(row(station,day,'spot',float(value)*factor,'mrc',path,i,when))
                 else: daily.setdefault(day,[]).append(float(value))
             for day,values in daily.items():
-                features.append(dict(station=station,date_local=day,variable='discharge_m3s' if parameter=='Discharge' else 'level_m',value=sum(values)/len(values),n=len(values),retrieved_at_utc=when,source_file=path.relative_to(ROOT).as_posix(),source_id='mrc'))
+                features.append(dict(station=station,date_local=day,variable='discharge_m3s' if parameter=='Discharge' else 'level_m',value=sum(values)/len(values),n=len(values),retrieved_at_utc=when,source_file=path.relative_to(ROOT).as_posix(),source_id='mrc',series_id=sensor['uniqueId'],series_label=sensor['label'],unit=sensor['unit']))
         except Exception as exc: manifest['errors'].append({'station':station,'parameter':parameter,'error':str(exc)})
     return rows,features
 

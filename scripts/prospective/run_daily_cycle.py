@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
 from fastapi import HTTPException
 from backend.services import daily_forecast
-from scripts.live.collect_live import LIVE,collect,merge_live,read_rows,stamp,utcnow,write_rows,EC_COLUMNS
+from scripts.live.collect_live import LIVE,collect,merge_live,replay_runs,read_rows,stamp,utcnow,write_rows,EC_COLUMNS
 from scripts.live.features import build_live_features
 
 PROTOCOL=ROOT/'data/holdout/prospective_2026_27_protocol.json'
@@ -61,6 +61,10 @@ def verify_log(path=LOG):
 
 def append_issue(path,row):
     rows=verify_log(path)
+    return append_verified(path,row,rows)
+
+
+def append_verified(path,row,rows):
     normalized={key:str(row[key]) if row.get(key) is not None else '' for key in COLUMNS}
     key=tuple(normalized[k] for k in ('protocol_id','issue_date','station','h'))
     if any(tuple(r[k] for k in ('protocol_id','issue_date','station','h'))==key for r in rows): return False
@@ -74,21 +78,23 @@ def append_issue(path,row):
         stream.flush()
         import os
         os.fsync(stream.fileno())
+    rows.append(normalized)
     return True
 
 
 def record_missed(path,now):
     p=json.loads(PROTOCOL.read_text(encoding='utf-8'))
     rows=verify_log(path)
-    first=date.fromisoformat(p['season'][0])
-    if rows: first=min(first,min(date.fromisoformat(r['issue_date']) for r in rows))
-    day=first
-    while day<local_day(now):
+    day=date.fromisoformat(p['season'][0])
+    stop=min(local_day(now),date.fromisoformat(p['season'][1])+timedelta(days=1))
+    known={(r['issue_date'],r['station'],int(r['h'])) for r in rows}
+    while day<stop:
         for station in p['stations']:
             for h in p['horizons']:
-                append_issue(path,dict(issue_id=f'{p["protocol_id"]}:{day}:{station}:{h}',protocol_id=p['protocol_id'],
+                if (day.isoformat(),station,h) in known: continue
+                append_verified(path,dict(issue_id=f'{p["protocol_id"]}:{day}:{station}:{h}',protocol_id=p['protocol_id'],
                                       issued_at_utc=stamp(now),issue_date=day.isoformat(),station=station,h=h,
-                                      target_date=(day+timedelta(days=h)).isoformat(),status='MISSED_ISSUE'))
+                                      target_date=(day+timedelta(days=h)).isoformat(),status='MISSED_ISSUE'),rows)
         day+=timedelta(days=1)
 
 
@@ -122,6 +128,7 @@ def run_daily_cycle(now_utc: datetime) -> dict:
     with lock.open('x',encoding='utf-8') as stream: stream.write(stamp(utcnow()))
     try:
         verify_log(LOG)
+        replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
         runs=[]
         for source in SOURCES:
             folder=collect(source,local_day(now_utc)-timedelta(days=30),utcnow())
