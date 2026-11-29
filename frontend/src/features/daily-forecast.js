@@ -6,13 +6,14 @@ import { $, node } from '../shared/ui.js';
 const GATE_LABEL = { PASSED: 'Dự báo chính', NOT_PASSED: 'Chưa đạt cổng', NOT_APPLICABLE: 'Thử nghiệm thăm dò' };
 const SALINITY = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tidalPeak = new Set(['tidal_peak_am', 'tidal_peak_pm']);
+const MODEL_LABEL = { persistence: 'Persistence', climatology: 'Khí hậu theo mùa', ridge: 'Ridge', random_forest: 'Random Forest' };
 
 export function fetchDailyPrediction({ station, issue_date, h }, api = requestJSON, options) {
   return api(`/daily/predict?${new URLSearchParams({ station, issue_date, h })}`, options);
 }
 
 export function predictionSummary(result) {
-  return `${result.target_date} · ${formatWater(result.ec_mS_m)} · ${SALINITY.format(result.ec_mS_m * 0.0064)} g/L quy đổi · ${GATE_LABEL[result.gate_status]}`;
+  return `${result.target_date} · ${formatWater(result.ec_mS_m)} · ${SALINITY.format(result.ec_mS_m * 0.0064)} g/L quy đổi · ${MODEL_LABEL[result.model] || result.model || 'Chưa rõ mô hình'} · ${GATE_LABEL[result.gate_status]}`;
 }
 
 export function predictionError(error) {
@@ -65,7 +66,8 @@ export function createDailyForecast({ onPrediction } = {}) {
     status.textContent = item ? GATE_LABEL[item.gate.status] : 'Danh mục dự báo ngày chưa có trạm.';
     if (!item) return;
     for (const h of item.horizons) {
-      const option = node('option', `${h} ngày`); option.value = h;
+      const selected = typeof item.selected_model === 'object' ? item.selected_model[h] : item.selected_model;
+      const option = node('option', `${h} ngày · ${MODEL_LABEL[selected] || selected}`); option.value = h;
       horizon.append(option);
     }
   }

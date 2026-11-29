@@ -30,20 +30,27 @@ class DailyApiTests(unittest.TestCase):
         self.assertIn("gate", stations["RACH_MUONG"])
         self.assertEqual(stations["VAM_KENH"]["gate"]["status"], "NOT_APPLICABLE")
         self.assertEqual(stations["VAM_GIONG"]["gate"]["status"], "NOT_APPLICABLE")
+        self.assertEqual(stations["VAM_KENH"]["selected_model"]["1"], "persistence")
 
     def test_predict_and_missing_features(self):
         self.authenticate()
-        for station in ("RACH_MUONG", "VAM_GIONG"):
+        for station in ("RACH_MUONG", "VAM_KENH", "VAM_GIONG"):
             with self.subTest(station=station):
-                first = pd.read_csv(ROOT / f"runs/daily_ec/{station.lower()}/20261129T_DAILY_V1/predictions.csv").iloc[0]
-                query = {"station": station, "issue_date": first.issue_date, "h": int(first.h)}
-                response = self.client.get("/api/v1/daily/predict", params=query)
-                self.assertEqual(response.status_code, 200, response.text)
-                self.assertGreaterEqual(response.json()["ec_mS_m"], 0)
-                self.assertEqual(response.json()["target_date"], first.target_date)
+                predictions = pd.read_csv(ROOT / f"runs/daily_ec/{station.lower()}/20261129T_DAILY_V2/predictions.csv")
+                _, manifest = load_daily_model(station)
+                for h in (1, 3, 7):
+                    selected = manifest["selected_model"][str(h)]
+                    first = predictions[predictions.h.eq(h) & predictions.model.eq(selected)].iloc[0]
+                    query = {"station": station, "issue_date": first.issue_date, "h": h}
+                    response = self.client.get("/api/v1/daily/predict", params=query)
+                    self.assertEqual(response.status_code, 200, response.text)
+                    self.assertEqual(response.json()["model"], selected)
+                    self.assertAlmostEqual(response.json()["ec_mS_m"], first.predicted, places=7)
+                    self.assertEqual(response.json()["target_date"], first.target_date)
+                    self.assertEqual(response.json()["protocol"], "exploratory_after_holdout")
         missing = self.client.get("/api/v1/daily/predict", params={"station": "RACH_MUONG", "issue_date": "2000-01-01", "h": 1})
         self.assertEqual(missing.status_code, 422)
-        self.assertIn("ec_t", missing.json()["detail"]["missing_features"])
+        self.assertIn("ec_last_published", missing.json()["detail"]["missing_features"])
 
     def test_router_rejects_public_access(self):
         self.assertEqual(self.client.get("/api/v1/daily/catalog").status_code, 401)

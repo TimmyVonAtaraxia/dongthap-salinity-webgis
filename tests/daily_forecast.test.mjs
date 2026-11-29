@@ -6,11 +6,12 @@ import { fetchDailyPrediction, predictionSummary, predictionError } from '../fro
 test('daily forecast sends the selected station, issue date and horizon', async () => {
   const api = path => requestJSON(path, { fetcher: async url => {
     assert.equal(url, '/api/v1/daily/predict?station=RACH_MUONG&issue_date=2026-02-04&h=3');
-    return new Response(JSON.stringify({ ec_mS_m: 625, target_date: '2026-02-07', gate_status: 'NOT_PASSED' }));
+    return new Response(JSON.stringify({ ec_mS_m: 625, target_date: '2026-02-07', model: 'persistence', gate_status: 'NOT_APPLICABLE' }));
   } });
   const result = await fetchDailyPrediction({ station: 'RACH_MUONG', issue_date: '2026-02-04', h: 3 }, api);
   assert.match(predictionSummary(result), /4,00 g\/L/);
-  assert.match(predictionSummary(result), /Chưa đạt cổng/);
+  assert.match(predictionSummary(result), /Persistence/);
+  assert.match(predictionSummary(result), /Thử nghiệm thăm dò/);
 });
 
 test('daily forecast lists features from a 422 response', async () => {

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.domain.daily_ec import (DAILY_REGISTRY, EC_FILE, HOLDOUT_FILE, HORIZONS, VAM_GIONG_HOLDOUT_FILE,
                                     VAM_GIONG_SPLIT, STATION_SPLITS, DailyFeatures, check_holdout,
-                                    daily_labels, daily_registry)
+                                    daily_labels, daily_registry, climatology)
 from scripts.build_ec_unified_20261129 import sha
 
 VERSION = "20261129T_DAILY_V1"
@@ -60,17 +60,6 @@ def gate(metrics: pd.DataFrame, eligible: bool) -> dict:
             passed.append(model)
     return {"status": "PASSED" if passed else "NOT_PASSED", "eligible": True,
             "passed_models": passed, "protocol": "Same rows, h=1 and h=3, 5% lower MAE, no more missed >=625"}
-
-
-def climatology(train: pd.DataFrame, prediction_dates):
-    day_of_year = pd.to_datetime(train.target_date).dt.dayofyear.to_numpy()
-    values = train.actual.to_numpy()
-    result = []
-    for day in pd.to_datetime(prediction_dates).dt.dayofyear:
-        delta = abs(day_of_year - day)
-        indices = np.argsort(np.minimum(delta, 366 - delta), kind="stable")[:14]
-        result.append(float(np.median(values[indices])))
-    return np.asarray(result)
 
 
 def aligned_records(station, h, labels, study: DailyFeatures):

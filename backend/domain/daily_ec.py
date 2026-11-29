@@ -21,6 +21,7 @@ DAILY_REGISTRY = ROOT / "data/models/daily_registry.json"
 HORIZONS = (1, 3, 7)
 FEATURES = ("ec_t", "ec_mean_3d", "tide_range_target", "kratie_q_7d", "tanchau_wl_t1",
             "wind_max_t", "msl_t", "vamkenh_wl_t1", "so_offshore_t1")
+V2_FEATURES = ("ec_last_published", "ec_age_days", *FEATURES[2:])
 EXTERNAL = ROOT / "data/external"
 TIDE_DAILY = EXTERNAL / "fes2022b_mouths_20261129/cua_tieu_daily_range.csv"
 INPUTS = {
@@ -105,6 +106,18 @@ class PeakHistory:
         self.by_station_day = {key: tuple(zip(part.available_day, part.ec_mS_m))
                                for key, part in source.groupby(["station", "observation_date"])}
 
+    def latest(self, station: str, issue: str) -> dict | None:
+        for name, observed in sorted(self.by_station_day, reverse=True):
+            if name == station and observed <= issue:
+                candidates = [(value, available) for available, value in self.by_station_day[(name, observed)]
+                              if available and available <= issue and math.isfinite(value)]
+                if candidates:
+                    value, available = max(candidates)
+                    return {"ec_last_published": float(value), "observation_date": observed,
+                            "available_day": available,
+                            "ec_age_days": (date.fromisoformat(issue) - date.fromisoformat(observed)).days}
+        return None
+
     def value(self, station: str, observed: str, issue: str) -> float | None:
         if observed > issue:
             return None
@@ -144,7 +157,10 @@ def tide_daily_ranges(path: Path) -> pd.Series:
 
 
 class DailyFeatures:
-    def __init__(self, ec: pd.DataFrame):
+    def __init__(self, ec: pd.DataFrame, version: str = "v1"):
+        if version not in ("v1", "v2"):
+            raise ValueError("Unsupported daily feature version")
+        self.version = version
         self.peaks, publication_paths = published_peaks(ec)
         self.paths = list(dict.fromkeys([EC_FILE, *publication_paths, *(p for p in INPUTS.values() if p.is_file())]))
         if TIDE_DAILY.is_file():
@@ -160,7 +176,7 @@ class DailyFeatures:
         weather = pd.read_csv(INPUTS["weather"])
         self.wind = indexed_values(weather, "date_local", "wind_speed_10m_max")
         self.pressure = indexed_values(weather, "date_local", "pressure_msl_mean")
-        self.features = list(FEATURES[:7])
+        self.features = list((V2_FEATURES if version == "v2" else FEATURES)[:7])
         self.vamkenh, self.sea = {}, {}
         if INPUTS["vamkenh"].exists():
             data = pd.read_csv(INPUTS["vamkenh"])
@@ -183,6 +199,9 @@ class DailyFeatures:
                     "kratie_q_7d": mean_complete(flows), "tanchau_wl_t1": self.tanchau.get(previous),
                     "wind_max_t": self.wind.get(day), "msl_t": self.pressure.get(day),
                     "vamkenh_wl_t1": self.vamkenh.get(previous), "so_offshore_t1": self.sea.get(previous)}
+        if self.version == "v2":
+            latest = self.peaks.latest(station, day) or {}
+            features.update({name: latest.get(name) for name in V2_FEATURES[:2]})
         return {key: features[key] for key in self.features}
 
 
@@ -192,15 +211,28 @@ def mean_complete(values: list[float | None]) -> float | None:
     return sum(values) / len(values)
 
 
-@lru_cache(maxsize=1)
-def feature_table() -> DailyFeatures:
-    return DailyFeatures(pd.read_csv(EC_FILE))
+def climatology(train: pd.DataFrame, prediction_dates):
+    import numpy as np
+
+    day_of_year = pd.to_datetime(train.target_date).dt.dayofyear.to_numpy()
+    values = train.actual.to_numpy()
+    result = []
+    for day in pd.to_datetime(prediction_dates).dt.dayofyear:
+        delta = abs(day_of_year - day)
+        indices = np.argsort(np.minimum(delta, 366 - delta), kind="stable")[:14]
+        result.append(float(np.median(values[indices])))
+    return np.asarray(result)
 
 
-def build_features(station: str, issue_date: str, h: int) -> dict:
+@lru_cache(maxsize=2)
+def feature_table(version="v1") -> DailyFeatures:
+    return DailyFeatures(pd.read_csv(EC_FILE), version)
+
+
+def build_features(station: str, issue_date: str, h: int, version="v1") -> dict:
     if station not in DAILY_STATIONS or h not in HORIZONS:
         raise ValueError("Unknown daily station or forecast horizon")
-    return feature_table().row(station, date.fromisoformat(issue_date), h)
+    return feature_table(version).row(station, date.fromisoformat(issue_date), h)
 
 
 def daily_registry(registry_path: Path = DAILY_REGISTRY) -> dict:
@@ -225,6 +257,7 @@ def load_daily_model(station: str, registry_path: Path | None = None) -> tuple[d
     manifest = json.loads(checked_artifact(ROOT / entry["manifest_path"], entry["manifest_sha256"]))
     if manifest.get("station") != station or manifest.get("sklearn_version") != sklearn.__version__:
         raise ValueError("Daily model manifest station or scikit-learn version mismatch")
-    if not set(manifest.get("feature_order", ())) <= set(FEATURES):
+    allowed = V2_FEATURES if manifest.get("feature_version") == "v2" else FEATURES
+    if not set(manifest.get("feature_order", ())) <= set(allowed):
         raise ValueError("Daily model feature mismatch")
     return joblib.load(BytesIO(checked_artifact(ROOT / entry["model_path"], entry["model_sha256"]))), manifest
