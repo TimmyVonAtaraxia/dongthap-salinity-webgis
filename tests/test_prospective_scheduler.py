@@ -25,3 +25,12 @@ class SchedulerTests(unittest.TestCase):
         run=subprocess.run(['powershell','-NoProfile','-File',str(script),'-DryRun'],capture_output=True,text=True)
         self.assertEqual(run.returncode,0,run.stderr)
         self.assertIn('run_daily_cycle.py',run.stdout)
+    def test_register_script_declares_catch_up(self):
+        text=(ROOT/'scripts/prospective/register_task.ps1').read_text(encoding='utf-8')
+        self.assertIn('-StartWhenAvailable',text)
+        self.assertRegex(text,r'-ExecutionTimeLimit\s*\(New-TimeSpan\s+-Hours\s+1\)')
+        self.assertIn('Set-ScheduledTask',text)
+        self.assertIn('Get-ScheduledTask',text)
+        self.assertNotIn('Unregister-ScheduledTask',text)
+        self.assertIn('SupportsShouldProcess',text)
+        self.assertIn('-LogonType Interactive',text)
