@@ -210,7 +210,8 @@ def main():
             cases = build_cases(typ, vals, stations, vpos, euclid, b0map.get, version)
             all_cases += cases
             dens.append(density(cases, vals, vpos, euclid))
-    app = b0.app_comparator(dict(app_comparator=proto["app_comparator"]),
+    b0proto = json.loads(b0.PROTOCOL.read_text(encoding="utf-8"))  # "APP: as B0" -> B0's committed config
+    app = b0.app_comparator(dict(app_comparator=b0proto["app_comparator"]),
                             [dict(c, variant="base") for c in all_cases if c["version"] == "TOPOLOGY"], coords)
     cdf = pd.DataFrame(all_cases)
     cdf["season"] = cdf.date.map(b0.season)
