@@ -21,7 +21,8 @@ import { inspectWaterPoint, validCoordinate } from './point-inspection.js';
 import { cropAdvisories } from '../shared/water-advisory.js';
 import { validPrediction } from '../shared/forecast-contract.js';
 import { ecWarningLevel, splitGatedWaterways } from './gated-waterways.js';
-import { createDailyStationsLayer } from './daily-stations-layer.js';
+import { createDailyStationsLayer, dailyObservationLines } from './daily-stations-layer.js';
+import { createDailyStrictLayer, strictSegmentLabel, gateEstimateText, strictLegendItems, monthlyContextNotes } from './daily-strict-layer.js';
 import Overlay from 'ol/Overlay.js';
 import { node } from '../shared/ui.js';
 
@@ -174,6 +175,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   }
   map.on('movestart', () => particles.setMoving(true)); map.on('moveend', () => particles.setMoving(false));
   const dailyStations = createDailyStationsLayer(map, warningColors);
+  const dailyStrict = createDailyStrictLayer(map, warningColors);
   const rasterSource = new VectorSource();
   const rasterLayer = new VectorLayer({ source: rasterSource, zIndex: 26, style: new Style({ image: new RegularShape({
     points: 4, angle: 0, radius: 8, fill: new Fill({ color: '#7c3aed' }), stroke: new Stroke({ color: '#fff', width: 2 }),
@@ -196,8 +198,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       dailyPopup.replaceChildren(node('strong', row.station.replaceAll('_', ' ')), close,
         ...(raster ? [node('div', `${raster.salinity_psu.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} PSU · ${formatWater(row.ec_mS_m)} quy đổi`),
           node('small', 'Độ mặn mô hình hóa · Zenodo 20003854')]
-          : [node('div', formatWater(row.ec_mS_m, displayUnit)), node('div', `${frame.observation_date}${row.observation_time_local ? ` · ${row.observation_time_local}` : ''}`),
-            node('small', `Nguồn ${row.source_id}`)]));
+          : dailyObservationLines(row, frame, displayUnit).map((text, index) => node(index ? 'small' : 'div', text))));
       dailyOverlay.setPosition(point.getGeometry().getCoordinates());
       close.focus({ preventScroll: true });
       return;
@@ -232,17 +233,22 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const nextHoveredGate = gate?.get('gate').gate_code || null;
     if (hoveredGate !== nextHoveredGate) { hoveredGate = nextHoveredGate; simulationGates.changed(); }
     hoveredSegment = map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === riverLayer, hitTolerance: 8 }) || null; updateRiverTooltip();
+    const strictPiece = frame?.mode === 'DAILY_STRICT' ? map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === dailyStrict.layer, hitTolerance: 8 }) : null;
+    if (strictPiece) {
+      riverTooltip.hidden = false;
+      riverTooltip.textContent = `Quan trắc ngày ${frame.observation_date} · ${strictSegmentLabel(strictPiece.getProperties(), displayUnit)}`;
+    }
     const branch = map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === canalLayer, hitTolerance: 8 });
     if (branch) {
       const gate = frame?.gates?.find(item => item.gate_code === branch.get('gate_code'));
       const inland = branch.get('branch_side') === 'beyond_gate';
       riverTooltip.hidden = false;
-      riverTooltip.textContent = `${branch.get('name') || 'Kênh có cống'} · ${inland ? 'Sau cống: chưa có EC trong kênh' : gate ? `Từ sông tới cống: ${formatWater(gate.simulated_outside_ec_mS_m, displayUnit)} · ${gate.advisory_label_vi || gate.advisory_label || 'Mức cảnh báo theo ngưỡng EC'}` : 'Chưa có EC mô phỏng cho tháng này'}`;
+      riverTooltip.textContent = `${branch.get('name') || 'Kênh có cống'} · ${inland ? 'Sau cống: chưa có EC trong kênh' : gate ? `Từ sông tới cống: ${gateEstimateText(gate, displayUnit)}${gate.simulated_outside_ec_mS_m == null ? '' : ` · ${gate.advisory_label_vi || gate.advisory_label || 'Mức cảnh báo theo ngưỡng EC'}`}` : 'Chưa có EC mô phỏng cho tháng này'}`;
     }
     if (gate) {
       const item = gate.get('gate');
       riverTooltip.hidden = false;
-      riverTooltip.textContent = `${item.gate_name || item.gate_code} · EC mô phỏng ngoài cống ${frame?.year_month || ''}: ${formatWater(item.simulated_outside_ec_mS_m, displayUnit)} · ${item.advisory_label_vi || item.advisory_label || 'Mức cảnh báo EC chưa xác định'}`;
+      riverTooltip.textContent = `${item.gate_name || item.gate_code} · EC ngoài cống ${frame?.observation_date || frame?.year_month || ''}: ${gateEstimateText(item, displayUnit)}${item.simulated_outside_ec_mS_m == null ? '' : ` · ${item.advisory_label_vi || item.advisory_label || 'Mức cảnh báo EC chưa xác định'}`}`;
     }
     const station = map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === stations, hitTolerance: 14 });
     if (station) {
@@ -292,10 +298,12 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     connectors.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: inspectedCoordinate } });
     inspectSource.addFeatures(formatter.readFeatures({ type: 'FeatureCollection', features: connectors }, options));
     const water = add('div', '', 'inspect-water-highlight');
-    const label = document.createElement('small'); label.textContent = `MÔ PHỎNG ĐOẠN SÔNG LÂN CẬN · ${frame.observation_date || context.yearMonth}`;
-    const value = document.createElement('strong'); value.textContent = `EC ${formatWater(properties.ec_mS_m)}`;
+    const strict = frame.mode === 'DAILY_STRICT';
+    const label = document.createElement('small'); label.textContent = `${strict ? 'QUAN TRẮC NGÀY · ĐOẠN TUYẾN LÂN CẬN' : 'BỐI CẢNH THÁNG · ĐOẠN SÔNG LÂN CẬN'} · ${frame.observation_date || context.yearMonth}`;
+    const value = document.createElement('strong'); value.textContent = properties.ec_mS_m == null ? 'Không có giá trị' : `EC ${formatWater(properties.ec_mS_m)}`;
     water.append(label, value);
-    add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
+    if (strict) add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km · ${strictSegmentLabel(properties)}`);
+    else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
     if (gate) add('p', `Cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} · ${gate.distanceKm.toFixed(2)} km`);
     else add('p', 'Chưa có tọa độ cống để đối chiếu.');
     if (station) {
@@ -345,11 +353,13 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     add('h3', gate.gate_name || gate.name || gate.gate_code, 'simulation-gate-heading');
     const linkedWaterways = (corridor?.corridor?.features || []).filter(feature => gate.canal_ids?.includes(feature.properties?.id)).map(feature => feature.properties.name).filter(Boolean);
     add('p', `${gate.gate_code} · ${gate.waterway_name || gate.waterway || gate.river_name || linkedWaterways.join(', ') || 'Chưa xác minh tên thủy vực'}`);
-    add('p', `Lý trình ${Number(gate.chainage_km).toFixed(1)} km · Cách trục sông ${Number(gate.distance_to_axis_km).toFixed(2)} km`);
-    add('p', `Từ sông tới cống · ${frame.observation_date || `tháng ${frame.year_month}`}: ${formatWater(gate.simulated_outside_ec_mS_m, displayUnit)}`);
-    if (gate.canal_ids?.length) add('p', 'Tuyến màu chỉ kéo từ sông tới cống và dùng EC mô phỏng ngoài cống. Đoạn sau cống không tô màu vì chưa có EC nội kênh.');
+    if (Number.isFinite(gate.chainage_km)) add('p', `Vị trí chiếu lên trục sơ đồ tháng: km ${Number(gate.chainage_km).toFixed(1)} · cách trục ${Number(gate.distance_to_axis_km).toFixed(2)} km (chỉ là hình chiếu, không phải bằng chứng liên kết thủy lực)`);
+    if (Number.isFinite(gate.route_chainage_km)) add('p', `Tuyến ${gate.route_id} · km ${Number(gate.route_chainage_km).toFixed(2)} từ cửa biển`);
+    add('p', `Từ sông tới cống · ${frame.observation_date || `tháng ${frame.year_month}`}: ${gateEstimateText(gate, displayUnit)}`);
+    add('p', `Liên kết cống – sông: ${gate.gate_link_status || 'chưa có hồ sơ'} · phía đo: ${gate.gate_measured_side || 'chưa rõ'}${gate.reconciliation?.status === 'PENDING' ? ` · đối soát mã cống: chờ duyệt${gate.reconciliation.proposed_counterpart ? ` (đề xuất ${gate.reconciliation.proposed_counterpart})` : ''}` : ''}`);
+    if (gate.canal_ids?.length) add('p', gate.simulated_outside_ec_mS_m == null ? 'Nhánh kênh không tô màu vì cống chưa có ước tính EC phía sông.' : 'Tuyến màu chỉ kéo từ sông tới cống và dùng EC ước tính ngoài cống. Đoạn sau cống không tô màu vì chưa có EC nội kênh.');
     const advisory = add('p', gate.advisory_label_vi || gate.advisory_label || gate.advisory_code || gate.simulated_gate_state, 'simulation-advisory'); advisory.style.color = advisoryColor(gate);
-    add('p', 'Giá trị EC được nội suy theo kịch bản ngoài cống; chưa có số đo trong kênh sau cống. Mức cảnh báo dựa trên EC, không suy ra trạng thái đóng hoặc mở thực tế.');
+    add('p', 'Giá trị EC ngoài cống chỉ có khi liên kết cống – sông đã được duyệt; chưa có số đo trong kênh sau cống. Mức cảnh báo dựa trên EC, không suy ra trạng thái đóng hoặc mở thực tế và không phát lệnh vận hành.');
     const fitNote = estuaryFitNote(frame);
     if (fitNote) add('p', fitNote, 'inspect-context-note');
   }
@@ -397,6 +407,9 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   function setSimulationFrame(value) {
     dailyOverlay.setPosition(undefined);
     dailyStations.setFrame(value);
+    dailyStrict.setFrame(value);
+    const frameLegend = document.getElementById('simulationFrameLegend');
+    if (frameLegend) frameLegend.replaceChildren(...[...strictLegendItems(value), ...monthlyContextNotes(value)].map(text => node('li', text)));
     frame = value; intakeGate = null; hoveredSegment = null; hoveredGate = null; updateRiverTooltip(); riverSource.clear(); simulationGateSource.clear(); isoSource.clear(); isoStyles.clear(); canalLayer.changed();
     updateDirectionStatus();
     const smoothed = smoothRiverSegments(frame?.river_segments || [], riverInterpolation);
@@ -505,7 +518,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
 export function databaseGateFeatureCollection(items) {
   return {
     type: 'FeatureCollection',
-    features: items.filter(item => item.geometry).map(({ geometry, ...properties }) => ({
+    // Placeholder coordinates (e.g. DTG013-015 sharing one point) stay off the map; records are kept elsewhere.
+    features: items.filter(item => item.geometry && item.map_coordinate_status !== 'PLACEHOLDER').map(({ geometry, ...properties }) => ({
       type: 'Feature', geometry, properties,
     })),
   };

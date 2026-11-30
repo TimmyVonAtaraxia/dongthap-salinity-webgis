@@ -1,0 +1,452 @@
+"""Strict daily observation layer: typed station values, location policy, GRIT routes and route interpolation.
+
+Rules (owner decisions, WP D 01/12/2026):
+- anchors share the same date, the same observation type and the same route; types are never mixed;
+- one distance system per route: km from the route's coastal outlet along the GRIT path;
+- no monthly anchor, no estuary boundary, no value outside the first..last anchor of a route;
+- a route with fewer than two anchors that day gets no value;
+- anchor locations come only from the reviewed station-location file (STRICT or RESEARCH policy).
+Route geometry is read from committed artifacts (data/network/routes_v1); the GRIT GPKG is never read here.
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+from bisect import bisect_right
+from collections import defaultdict
+from pathlib import Path
+
+OBSERVATION_TYPES = {
+    'daily_max_2peaks': ('tidal_peak_am', 'tidal_peak_pm'),
+    'tidal_peak_am': ('tidal_peak_am',),
+    'tidal_peak_pm': ('tidal_peak_pm',),
+    'at_07h': ('at_07h',),
+}
+POLICIES = ('STRICT', 'RESEARCH')
+METHODS = ('LINEAR', 'LOGLINEAR')
+LOG_SCALE_C = 1.0  # mS/m
+CONTRACT_COLUMNS = (
+    'location_id', 'canonical_station', 'scope_source_ids', 'scope_station_ids', 'scope_aggregations', 'lat',
+    'lon', 'location_kind', 'coordinate_quality', 'uncertainty_m', 'uncertainty_basis', 'review_state',
+    'link_status', 'link_evidence', 'anchor_eligibility', 'evidence', 'reason', 'constraints', 'supersedes')
+# Sources whose EC is a direct conductivity record; every other daily source is a g/L report / 0.0064.
+DIRECT_EC_SOURCES = frozenset({'mrc_raw', 'mrc_inventory_20261129'})
+CHAINAGE_BASIS = 'GRIT_ROUTE_KM_FROM_OUTLET'
+
+
+# ---------------- value transforms ----------------
+def _ec(value):
+    if isinstance(value, bool):
+        raise ValueError('EC must be a finite nonnegative number')
+    value = float(value)
+    if not math.isfinite(value) or value < 0:
+        raise ValueError('EC must be a finite nonnegative number')
+    return value
+
+
+def _method(method):
+    if method not in METHODS:
+        raise ValueError(f'Unknown interpolation method {method!r}')
+    return method
+
+
+def to_interpolation_space(ec, method, c=LOG_SCALE_C):
+    """LINEAR: EC; LOGLINEAR: log1p(EC / c). EC = 0 maps to 0; negative EC is rejected."""
+    ec = _ec(ec)
+    return math.log1p(ec / c) if _method(method) == 'LOGLINEAR' else ec
+
+
+def from_interpolation_space(value, method, c=LOG_SCALE_C):
+    value = float(value)
+    if not math.isfinite(value):
+        raise ValueError('Interpolated value must be finite')
+    return c * math.expm1(value) if _method(method) == 'LOGLINEAR' else value
+
+
+def interpolate_pair(x, left, right, method):
+    """Value at chainage x between two anchors (x, EC); never extrapolates."""
+    (xa, va), (xb, vb) = left, right
+    if not (math.isfinite(x) and math.isfinite(xa) and math.isfinite(xb)) or xb <= xa:
+        raise ValueError('Invalid anchor pair')
+    if x < xa or x > xb:
+        raise ValueError('Chainage outside the anchor pair')
+    if x == xa:
+        return _ec(va)
+    if x == xb:
+        return _ec(vb)
+    ya, yb = to_interpolation_space(va, method), to_interpolation_space(vb, method)
+    value = from_interpolation_space(ya + (yb - ya) * (x - xa) / (xb - xa), method)
+    return max(0.0, value)
+
+
+def _anchor_ref(anchor):
+    return dict(station=anchor['station'], chainage_km=anchor['chainage_km'], ec_mS_m=anchor['ec_mS_m'],
+                location_id=anchor.get('location_id'), policy_tier=anchor.get('policy_tier'))
+
+
+def evaluate_on_route(chainage, anchors, method):
+    """Interpolate between the two adjacent anchors of one route; null outside [first, last]."""
+    base = dict(ec_mS_m=None, left=None, right=None, anchor_spacing_km=None)
+    if len(anchors) < 2:
+        return dict(base, status='INSUFFICIENT_ANCHORS')
+    xs = [a['chainage_km'] for a in anchors]
+    if chainage < xs[0] or chainage > xs[-1]:
+        return dict(base, status='OUTSIDE_ANCHOR_DOMAIN')
+    index = min(len(xs) - 2, max(0, bisect_right(xs, chainage) - 1))
+    left, right = anchors[index], anchors[index + 1]
+    value = interpolate_pair(chainage, (left['chainage_km'], left['ec_mS_m']),
+                             (right['chainage_km'], right['ec_mS_m']), method)
+    return dict(ec_mS_m=value, status='INTERPOLATED', left=_anchor_ref(left), right=_anchor_ref(right),
+                anchor_spacing_km=right['chainage_km'] - left['chainage_km'])
+
+
+# ---------------- station location file ----------------
+def _split(value):
+    items = [item.strip() for item in (value or '').replace('|', ';').split(';')]
+    items = [item for item in items if item]
+    return None if not items or '*' in items else set(items)
+
+
+def read_station_locations(path):
+    with Path(path).open(encoding='utf-8-sig', newline='') as stream:
+        reader = csv.DictReader(stream)
+        missing = [c for c in CONTRACT_COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(f'Station location file lacks contract columns: {missing}')
+        rows = []
+        for row in reader:
+            row = {k: (v or '').strip() for k, v in row.items() if k}
+            try:
+                lat, lon = float(row['lat']), float(row['lon'])
+                row['coordinate'] = [lon, lat] if (math.isfinite(lat) and math.isfinite(lon)
+                                                   and -90 <= lat <= 90 and -180 <= lon <= 180) else None
+            except ValueError:
+                row['coordinate'] = None
+            rows.append(row)
+    ids = [r['location_id'] for r in rows]
+    if len(ids) != len(set(ids)):
+        raise ValueError('Duplicate location_id in station location file')
+    return rows
+
+
+def location_policy_tier(row):
+    """'STRICT', 'RESEARCH' or None for one location row (independent of scope)."""
+    if row.get('coordinate') is None or row['review_state'] != 'OWNER_APPROVED' or row['link_status'] != 'VERIFIED':
+        return None
+    quality, eligibility = row['coordinate_quality'], row['anchor_eligibility']
+    if quality == 'VERIFIED' and eligibility == 'STRICT':
+        return 'STRICT'
+    if quality in ('VERIFIED', 'APPROXIMATE') and eligibility in ('STRICT', 'RESEARCH_IF_APPROVED'):
+        return 'RESEARCH'
+    return None
+
+
+def eligible_for_policy(row, policy):
+    tier = location_policy_tier(row)
+    return tier == 'STRICT' if policy == 'STRICT' else tier in ('STRICT', 'RESEARCH')
+
+
+def _in_scope(row, station, source_id, aggregation):
+    stations = _split(row['scope_station_ids'])
+    if row['canonical_station'] != station and (stations is None or station not in stations):
+        return False
+    sources, aggregations = _split(row['scope_source_ids']), _split(row['scope_aggregations'])
+    return (sources is None or source_id in sources) and (aggregations is None or aggregation in aggregations)
+
+
+def select_location(locations, policy, station, source_id, aggregation):
+    """(row, None) for the single eligible location of an observation, else (None, reason code)."""
+    if policy not in POLICIES:
+        raise ValueError(f'Unknown anchor policy {policy!r}')
+    superseded = {item for row in locations for item in (_split(row['supersedes']) or ())}
+    named = [r for r in locations if r['location_id'] not in superseded
+             and (r['canonical_station'] == station or station in (_split(r['scope_station_ids']) or ()))]
+    if not named:
+        return None, 'NO_LOCATION_RECORD'
+    scoped = [r for r in named if _in_scope(r, station, source_id, aggregation)]
+    if not scoped:
+        return None, 'OUT_OF_LOCATION_SCOPE'
+    eligible = [r for r in scoped if eligible_for_policy(r, policy)]
+    if not eligible:
+        return None, 'NOT_ELIGIBLE_FOR_POLICY'
+    if len(eligible) > 1:
+        return None, 'AMBIGUOUS_LOCATION'
+    return eligible[0], None
+
+
+# ---------------- typed daily values ----------------
+def typed_station_values(rows, observation_type):
+    """{date: {station: value record}} for one type; daily_max_2peaks needs both tidal peaks of the day."""
+    if observation_type not in OBSERVATION_TYPES:
+        raise ValueError(f'Unknown observation type {observation_type!r}')
+    allowed = OBSERVATION_TYPES[observation_type]
+    grouped = defaultdict(list)
+    for row in rows:
+        if row['aggregation'] in allowed:
+            grouped[(row['observation_date'], row['station'])].append(row)
+    result = defaultdict(dict)
+    for (day, station), group in grouped.items():
+        aggregations = [r['aggregation'] for r in group]
+        if set(aggregations) != set(allowed):
+            continue
+        best = max(group, key=lambda r: float(r['ec_mS_m']))
+        result[day][station] = dict(
+            station=station, observation_date=day, observation_type=observation_type,
+            ec_mS_m=float(best['ec_mS_m']), aggregations=sorted(set(aggregations)),
+            multi_value_day=len(aggregations) != len(set(aggregations)),
+            value_count=len(group), source_ids=sorted({r['source_id'] for r in group}),
+            source_rows=[dict(source_id=r['source_id'], source_file=r['source_file'], source_row=r['source_row'],
+                              aggregation=r['aggregation'], ec_mS_m=float(r['ec_mS_m']),
+                              observation_time_local=r['observation_time_local']) for r in group],
+            observation_time_local=best['observation_time_local'], value_aggregation=best['aggregation'],
+            converted_from_g_l=all(r['source_id'] not in DIRECT_EC_SOURCES for r in group))
+    return dict(result)
+
+
+# ---------------- GRIT route network (committed artifacts) ----------------
+def _km(lon1, lat1, lon2, lat2):
+    p1, p2, dl, dp = map(math.radians, (lat1, lat2, lon2 - lon1, lat2 - lat1))
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 6371.0088 * 2 * math.asin(min(1, math.sqrt(h)))
+
+
+class RouteNetwork:
+    """GRIT lines with route membership; snapping is identical to the B0 / audit `snap()`."""
+
+    def __init__(self, lines, routes, manifest):
+        self.lines, self.routes, self.manifest = lines, routes, manifest
+        self._positions = {}
+
+    @classmethod
+    def from_dir(cls, directory):
+        directory = Path(directory)
+        network = json.loads((directory / 'network_lines.geojson').read_text(encoding='utf-8'))
+        routes = json.loads((directory / 'routes.geojson').read_text(encoding='utf-8'))
+        manifest = json.loads((directory / 'manifest.json').read_text(encoding='utf-8'))
+        lines = []
+        for feature in network['features']:
+            props = feature['properties']
+            pts = [tuple(p) for p in feature['geometry']['coordinates']]
+            lines.append(dict(gid=props['grit_gid'], name=props['name'], pts=pts, length_km=props['length_km'],
+                              geo_km=props['geo_km'], routes={k: tuple(v) for k, v in props['routes'].items()}))
+        route_info = {f['properties']['route_id']: dict(f['properties'], coordinates=f['geometry']['coordinates'])
+                      for f in routes['features']}
+        return cls(lines, route_info, manifest)
+
+    def snap(self, lon, lat):
+        sx, sy = 111.195 * math.cos(math.radians(lat)), 111.195
+        best = None
+        for li, ln in enumerate(self.lines):
+            pts, acc, geo = ln['pts'], 0.0, ln['geo_km'] or 1e-9
+            for a, b in zip(pts, pts[1:]):
+                ax, ay = (a[0] - lon) * sx, (a[1] - lat) * sy
+                dx, dy = (b[0] - a[0]) * sx, (b[1] - a[1]) * sy
+                den = dx * dx + dy * dy
+                t = 0.0 if den == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / den))
+                d = math.hypot(ax + t * dx, ay + t * dy)
+                seg = _km(*a, *b)
+                if best is None or d < best[0]:
+                    best = (d, li, (acc + t * seg) / geo * ln['length_km'])
+                acc += seg
+        return best
+
+    @staticmethod
+    def chainage(line, route_id, along_km):
+        up_km, down_km = line['routes'][route_id]
+        return up_km + (along_km if down_km >= up_km else -along_km)
+
+    def route_positions(self, lon, lat, max_km):
+        key = (lon, lat, max_km)
+        if key not in self._positions:
+            self._positions[key] = self._route_positions(lon, lat, max_km)
+        return dict(self._positions[key])
+
+    def _route_positions(self, lon, lat, max_km):
+        offset, li, along = self.snap(lon, lat)
+        line = self.lines[li]
+        on_network = offset <= max_km
+        return dict(offset_km=offset, line_index=li, along_km=along, grit_gid=line['gid'], grit_name=line['name'],
+                    within_snap_distance=on_network,
+                    routes={rid: self.chainage(line, rid, along) for rid in line['routes']} if on_network else {})
+
+    def line_vertex_along(self, line):
+        acc, geo, out = 0.0, line['geo_km'] or 1e-9, [0.0]
+        for a, b in zip(line['pts'], line['pts'][1:]):
+            acc += _km(*a, *b)
+            out.append(acc / geo * line['length_km'])
+        return out
+
+    def point_at(self, line, along_km):
+        along = self.line_vertex_along(line)
+        i = min(len(along) - 2, max(0, bisect_right(along, along_km) - 1))
+        span = along[i + 1] - along[i]
+        t = 0.0 if span <= 0 else min(1.0, max(0.0, (along_km - along[i]) / span))
+        a, b = line['pts'][i], line['pts'][i + 1]
+        return [round(a[0] + t * (b[0] - a[0]), 8), round(a[1] + t * (b[1] - a[1]), 8)]
+
+    def piece(self, line, start, end):
+        along = self.line_vertex_along(line)
+        inner = [list(p) for p, a in zip(line['pts'], along) if start < a < end]
+        return [self.point_at(line, start)] + [[round(x, 8), round(y, 8)] for x, y in inner] + [self.point_at(line, end)]
+
+
+# ---------------- strict layer assembly ----------------
+def place_anchors(day_values, locations, policy, network, snap_max_km):
+    """Return (anchors_by_route, observations) for one date and type; every exclusion has a reason code."""
+    anchors = defaultdict(list)
+    observations = []
+    for station, value in sorted(day_values.items()):
+        record = dict(value, is_anchor=False, anchor_exclusion_reason=None, coordinate=None, location_id=None,
+                      coordinate_quality=None, policy_tier=None, routes={}, snap_offset_km=None)
+        chosen, reason = None, None
+        if locations is None:
+            reason = 'LOCATION_FILE_UNAVAILABLE'
+        else:
+            picks = [select_location(locations, policy, station, r['source_id'], r['aggregation'])
+                     for r in value['source_rows']]
+            ids = {row['location_id'] for row, _ in picks if row}
+            failures = [why for row, why in picks if row is None]
+            if failures:
+                reason = failures[0]
+            elif len(ids) != 1:
+                reason = 'INCONSISTENT_LOCATION_FOR_TYPE'
+            else:
+                chosen = picks[0][0]
+        if chosen is not None:
+            position = network.route_positions(chosen['coordinate'][0], chosen['coordinate'][1], snap_max_km)
+            record.update(coordinate=chosen['coordinate'], location_id=chosen['location_id'],
+                          coordinate_quality=chosen['coordinate_quality'], policy_tier=location_policy_tier(chosen),
+                          uncertainty_m=chosen['uncertainty_m'], location_kind=chosen['location_kind'],
+                          snap_offset_km=round(position['offset_km'], 6), grit_gid=position['grit_gid'],
+                          grit_name=position['grit_name'],
+                          routes={k: round(v, 6) for k, v in position['routes'].items()})
+            if not position['within_snap_distance']:
+                reason = 'SNAP_DISTANCE_EXCEEDED'
+            elif not position['routes']:
+                reason = 'NOT_ON_ANY_ROUTE'
+        if reason is None:
+            record['is_anchor'] = True
+            for route_id, chainage in record['routes'].items():
+                anchors[route_id].append(dict(
+                    station=station, route_id=route_id, chainage_km=round(chainage, 6),
+                    chainage_basis=CHAINAGE_BASIS, ec_mS_m=value['ec_mS_m'],
+                    observation_type=value['observation_type'], aggregations=value['aggregations'],
+                    observation_date=value['observation_date'], observation_time_local=value['observation_time_local'],
+                    source_ids=value['source_ids'], source_id=';'.join(value['source_ids']),
+                    multi_value_day=value['multi_value_day'], converted_from_g_l=value['converted_from_g_l'],
+                    location_id=record['location_id'], coordinate=record['coordinate'],
+                    coordinate_quality=record['coordinate_quality'], policy_tier=record['policy_tier'],
+                    snap_offset_km=record['snap_offset_km']))
+        record['anchor_exclusion_reason'] = reason
+        observations.append(record)
+    result = {}
+    for route_id in network.routes:
+        ordered = sorted(anchors.get(route_id, []), key=lambda a: a['chainage_km'])
+        coincident = {a['station'] for a, b in zip(ordered, ordered[1:])
+                      if abs(b['chainage_km'] - a['chainage_km']) < 1e-6} | \
+                     {b['station'] for a, b in zip(ordered, ordered[1:])
+                      if abs(b['chainage_km'] - a['chainage_km']) < 1e-6}
+        result[route_id] = [a for a in ordered if a['station'] not in coincident]
+        for record in observations:
+            if record['station'] in coincident:
+                record['is_anchor'] = False
+                record['anchor_exclusion_reason'] = 'COINCIDENT_ANCHOR_POSITION'
+    return result, observations
+
+
+def route_summary(route_id, network, anchors):
+    spacing = [round(b['chainage_km'] - a['chainage_km'], 6) for a, b in zip(anchors, anchors[1:])]
+    info = network.routes[route_id]
+    return dict(route_id=route_id, label=info['label'], length_km=info['length_km'], n_anchors=len(anchors),
+                anchors=anchors, anchor_spacing_km=spacing,
+                anchor_domain_km=[anchors[0]['chainage_km'], anchors[-1]['chainage_km']] if len(anchors) >= 2 else None,
+                status='INTERPOLATION_AVAILABLE' if len(anchors) >= 2 else 'INSUFFICIENT_ANCHORS')
+
+
+def _merge(evaluations):
+    values = {rid: e for rid, e in evaluations.items() if e['ec_mS_m'] is not None}
+    if len(values) == 1:
+        return next(iter(values.values())), 'INTERPOLATED'
+    if len(values) > 1:
+        numbers = [e['ec_mS_m'] for e in values.values()]
+        if max(numbers) - min(numbers) <= 1e-6:
+            return next(iter(values.values())), 'INTERPOLATED'
+        return None, 'ROUTE_CONFLICT'
+    statuses = {e['status'] for e in evaluations.values()}
+    return None, 'OUTSIDE_ANCHOR_DOMAIN' if 'OUTSIDE_ANCHOR_DOMAIN' in statuses else 'INSUFFICIENT_ANCHORS'
+
+
+def strict_segments(network, anchors_by_route, method, step_km=1.0, extra=None):
+    """Route pieces as GeoJSON features; shared trunk lines appear once with every route's evaluation."""
+    extra = extra or {}
+    features = []
+    for li, line in enumerate(network.lines):
+        if not line['routes']:
+            continue
+        cuts = {0.0, line['length_km']}
+        n = max(1, math.ceil(line['length_km'] / step_km))
+        cuts |= {line['length_km'] * i / n for i in range(1, n)}
+        for route_id in line['routes']:
+            up_km, down_km = line['routes'][route_id]
+            for anchor in anchors_by_route.get(route_id, []):
+                along = (anchor['chainage_km'] - up_km) * (1 if down_km >= up_km else -1)
+                if 0 < along < line['length_km']:
+                    cuts.add(along)
+        cuts = sorted(cuts)
+        for index, (start, end) in enumerate(zip(cuts, cuts[1:])):
+            if end - start < 1e-9:
+                continue
+            middle = (start + end) / 2
+            chainages, evaluations, ends = {}, {}, {}
+            for route_id in line['routes']:
+                a, b = (RouteNetwork.chainage(line, route_id, x) for x in (start, end))
+                chainages[route_id] = [round(a, 6), round(b, 6)]
+                anchors = anchors_by_route.get(route_id, [])
+                evaluation = evaluate_on_route(RouteNetwork.chainage(line, route_id, middle), anchors, method)
+                evaluations[route_id] = evaluation
+                if evaluation['ec_mS_m'] is not None:
+                    ends[route_id] = [evaluate_on_route(x, anchors, method)['ec_mS_m'] for x in (a, b)]
+            chosen, status = _merge(evaluations)
+            chosen_route = next((rid for rid, e in evaluations.items() if e is chosen), None)
+            value = chosen['ec_mS_m'] if chosen else None
+            start_ec, end_ec = ends.get(chosen_route, (None, None)) if chosen else (None, None)
+            features.append(dict(type='Feature', id=f'GRIT_{line["gid"]}_{index:03d}',
+                geometry=dict(type='LineString', coordinates=network.piece(line, start, end)),
+                properties=dict(segment_id=f'GRIT_{line["gid"]}_{index:03d}', grit_gid=line['gid'],
+                    grit_name=line['name'], route_ids=sorted(line['routes']), route_chainage_km=chainages,
+                    route_evaluations={rid: dict(ec_mS_m=None if e['ec_mS_m'] is None else round(e['ec_mS_m'], 6),
+                                                 status=e['status'], left_anchor=e['left'], right_anchor=e['right'],
+                                                 anchor_spacing_km=e['anchor_spacing_km'])
+                                       for rid, e in evaluations.items()},
+                    status=status, value_route_id=chosen_route,
+                    ec_mS_m=None if value is None else round(value, 6),
+                    start_ec_mS_m=None if start_ec is None else round(start_ec, 6),
+                    end_ec_mS_m=None if end_ec is None else round(end_ec, 6),
+                    left_anchor=chosen['left'] if chosen else None, right_anchor=chosen['right'] if chosen else None,
+                    anchor_spacing_km=chosen['anchor_spacing_km'] if chosen else None,
+                    interpolation_method=method, **extra)))
+    return features
+
+
+def gate_daily_estimate(link, anchors_by_route, method):
+    """EC on the river side of a gate whose link is VERIFIED and lies between two anchors of its route."""
+    if link is None:
+        return dict(ec_mS_m=None, reason='GATE_LINK_MISSING')
+    if link.get('link_status') != 'VERIFIED':
+        return dict(ec_mS_m=None, reason='GATE_LINK_NOT_VERIFIED')
+    if link.get('measured_side') != 'RIVER':
+        return dict(ec_mS_m=None, reason='MEASURED_SIDE_UNKNOWN' if link.get('measured_side') in ('', 'UNKNOWN', None)
+                    else 'MEASURED_SIDE_NOT_RIVER')
+    route_id = link.get('route_id')
+    try:
+        chainage = float(link.get('route_chainage_km'))
+    except (TypeError, ValueError):
+        return dict(ec_mS_m=None, reason='GATE_ROUTE_POSITION_MISSING')
+    if route_id not in anchors_by_route or not math.isfinite(chainage):
+        return dict(ec_mS_m=None, reason='GATE_ROUTE_POSITION_MISSING')
+    evaluation = evaluate_on_route(chainage, anchors_by_route[route_id], method)
+    if evaluation['ec_mS_m'] is None:
+        return dict(ec_mS_m=None, reason=evaluation['status'], route_id=route_id, route_chainage_km=chainage)
+    return dict(ec_mS_m=evaluation['ec_mS_m'], reason=None, route_id=route_id, route_chainage_km=chainage,
+                left=evaluation['left'], right=evaluation['right'], anchor_spacing_km=evaluation['anchor_spacing_km'])

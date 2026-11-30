@@ -1,0 +1,2987 @@
+{
+ "created_by": "tests/test_spatial_daily_strict.py snapshot, generated from collectData 76178f8 code BEFORE WP D changes",
+ "months": {
+  "2016-03": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 21.8,
+     "salinity_g_l": 0.14,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 21.4,
+     "salinity_g_l": 0.137,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 385.0,
+     "salinity_g_l": 2.464,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 5468.75,
+     "salinity_g_l": 35.0,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019805",
+      "source_dates": [
+       "2016-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019805"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2016-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2016-03"
+      ],
+      "source_sha256": [
+       "c9ea04a739effaa9587b8f972af07b414d6624eb18c442937bb71b823ec0f90d"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 385.0,
+      "verified_observation": false
+     },
+     "MyThuan": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019804",
+      "source_dates": [
+       "2016-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019804"
+      ],
+      "source_locators": [
+       "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv:row 359"
+      ],
+      "source_months": [
+       "2016-03"
+      ],
+      "source_sha256": [
+       "efc3cd6136024f87708b2834a04dbcd3761f2e156625722a4d2ad71b24120482"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 21.4,
+      "verified_observation": false
+     },
+     "TanChau": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019803",
+      "source_dates": [
+       "2016-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019803"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2016-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2016-03"
+      ],
+      "source_sha256": [
+       "724ded5fe5a622e76b976d3c2722bb789e3a8f1602ca1020698d1e65dca80d25"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 21.8,
+      "verified_observation": false
+     }
+    },
+    "data_kind": "MRC_HISTORICAL_SIMULATION_INPUT",
+    "data_regime": "OBSERVED_MRC",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 385.0,
+    "my_tho_salinity_g_l": 2.464,
+    "my_thuan_ec_mS_m": 21.4,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 0.1,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 21.8,
+    "tan_chau_salinity_g_l": 0.14,
+    "temperature_degC": 27.76451612903226,
+    "weather_by_station": {
+     "MyTho": {
+      "imputed": false,
+      "rainfall_mm": 0.1,
+      "sha256": "70954940bece8bdbbf545ce3b35ccf72eed62ee57a2593505fc4bed08876e515",
+      "source": "data/external/multivariate_weather/era5_MyTho_2015-01-01_2019-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2016-03",
+      "temperature_degC": 27.76451612903226,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 117.32787757218011,
+       "direction_from_degrees": 117.32787757218011,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.7916612863529546,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2016-03-01",
+        "2016-03-31"
+       ],
+       "source_month": "2016-03",
+       "speed_ms": 2.8499999999999996,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2015-01-01_2019-12-31.json",
+       "u10": -2.4800950504327433,
+       "unit": "m/s",
+       "v10": 1.2816010606038226
+      },
+      "wind_speed_ms": 2.8499999999999996,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "imputed": false,
+      "rainfall_mm": 0.0,
+      "sha256": "1ac290c43f162ec81f2a1c5bfe437501d4e3ca1901222421da2c57b8e732f600",
+      "source": "data/external/mythuan_weather_20261104/era5_MyThuan_2015-01-01_2019-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2016-03",
+      "temperature_degC": 28.103225806451615,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 2.8038709677419353,
+       "speed_source": "data/external/mythuan_weather_20261104/era5_MyThuan_2015-01-01_2019-12-31.json",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 2.8038709677419353,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "imputed": false,
+      "rainfall_mm": 0.1,
+      "sha256": "abc00a9db129ea38e4c720ce8a04eb96d18600a10e6be18174d561b17e11ccaf",
+      "source": "data/external/multivariate_weather/era5_TanChau_2015-01-01_2019-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2016-03",
+      "temperature_degC": 29.416129032258063,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 142.95026443726874,
+       "direction_from_degrees": 142.95026443726874,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.2844587918024257,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2016-03-01",
+        "2016-03-31"
+       ],
+       "source_month": "2016-03",
+       "speed_ms": 2.386451612903226,
+       "speed_source": "data/external/multivariate_weather/era5_TanChau_2015-01-01_2019-12-31.json",
+       "u10": -1.3764048150238717,
+       "unit": "m/s",
+       "v10": 1.8232558121729654
+      },
+      "wind_speed_ms": 2.386451612903226,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 31,
+     "direction_degrees": 117.32787757218011,
+     "direction_from_degrees": 117.32787757218011,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.7916612863529546,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2016-03-01",
+      "2016-03-31"
+     ],
+     "source_month": "2016-03",
+     "speed_ms": 2.8499999999999996,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2015-01-01_2019-12-31.json",
+     "u10": -2.4800950504327433,
+     "unit": "m/s",
+     "v10": 1.2816010606038226
+    },
+    "wind_speed_ms": 2.8499999999999996,
+    "year_month": "2016-03"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "7c795c8ecd63ebc54fcce1d55ce96246b98d4ce1cecee81d51171e92c86073a0",
+   "river_segments_sha256": "5bf125343c73d097aad6e3debdda9cb97ed54f193c46e927245a30b831fbd504"
+  },
+  "2020-03": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 25.1,
+     "salinity_g_l": 0.161,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 27.5,
+     "salinity_g_l": 0.176,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 692.0,
+     "salinity_g_l": 4.429,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 5468.75,
+     "salinity_g_l": 35.0,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019805",
+      "source_dates": [
+       "2020-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019805"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2020-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2020-03"
+      ],
+      "source_sha256": [
+       "c9ea04a739effaa9587b8f972af07b414d6624eb18c442937bb71b823ec0f90d"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 692.0,
+      "verified_observation": false
+     },
+     "MyThuan": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019804",
+      "source_dates": [
+       "2020-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019804"
+      ],
+      "source_locators": [
+       "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv:row 407"
+      ],
+      "source_months": [
+       "2020-03"
+      ],
+      "source_sha256": [
+       "efc3cd6136024f87708b2834a04dbcd3761f2e156625722a4d2ad71b24120482"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 27.5,
+      "verified_observation": false
+     },
+     "TanChau": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019803",
+      "source_dates": [
+       "2020-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019803"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2020-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2020-03"
+      ],
+      "source_sha256": [
+       "724ded5fe5a622e76b976d3c2722bb789e3a8f1602ca1020698d1e65dca80d25"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 25.1,
+      "verified_observation": false
+     }
+    },
+    "data_kind": "MRC_HISTORICAL_SIMULATION_INPUT",
+    "data_regime": "OBSERVED_MRC",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 692.0,
+    "my_tho_salinity_g_l": 4.429,
+    "my_thuan_ec_mS_m": 27.5,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 3.3,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 25.1,
+    "tan_chau_salinity_g_l": 0.161,
+    "temperature_degC": 28.08709677419355,
+    "weather_by_station": {
+     "MyTho": {
+      "imputed": false,
+      "rainfall_mm": 3.3,
+      "sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2020-03",
+      "temperature_degC": 28.08709677419355,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 117.60695803753377,
+       "direction_from_degrees": 117.60695803753377,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.743634390297404,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2020-03-01",
+        "2020-03-31"
+       ],
+       "source_month": "2020-03",
+       "speed_ms": 2.8941935483870966,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+       "u10": -2.431264233812441,
+       "unit": "m/s",
+       "v10": 1.2714101985618218
+      },
+      "wind_speed_ms": 2.8941935483870966,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "imputed": false,
+      "rainfall_mm": 1.9,
+      "sha256": "c9075eeccc9f38ff4ff8f22e3d205e6fcd0eb75cd22e830a1a4794fb93e559cc",
+      "source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2020-03",
+      "temperature_degC": 28.33225806451613,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 2.8609677419354838,
+       "speed_source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 2.8609677419354838,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "imputed": false,
+      "rainfall_mm": 0.4,
+      "sha256": "9058526e3833ed8ea53174c4e2ffa3f3edd2e894a36dea815f82e6e0fc56084f",
+      "source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2020-03",
+      "temperature_degC": 29.335483870967742,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 141.83863708237297,
+       "direction_from_degrees": 141.83863708237297,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.2916423552304384,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2020-03-01",
+        "2020-03-31"
+       ],
+       "source_month": "2020-03",
+       "speed_ms": 2.5074193548387096,
+       "speed_source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+       "u10": -1.415956120866328,
+       "unit": "m/s",
+       "v10": 1.80185819310713
+      },
+      "wind_speed_ms": 2.5074193548387096,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 31,
+     "direction_degrees": 117.60695803753377,
+     "direction_from_degrees": 117.60695803753377,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.743634390297404,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2020-03-01",
+      "2020-03-31"
+     ],
+     "source_month": "2020-03",
+     "speed_ms": 2.8941935483870966,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+     "u10": -2.431264233812441,
+     "unit": "m/s",
+     "v10": 1.2714101985618218
+    },
+    "wind_speed_ms": 2.8941935483870966,
+    "year_month": "2020-03"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "53091a39d582b84f3afc3fa7afa34b7c37edb9a2c97918ff2a00094a04fd9f67",
+   "river_segments_sha256": "71b94dd7761c213c4451c15c4441d61b42c840dc1ccf32fdcc57a9b1c7efbdc8"
+  },
+  "2022-03": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 22.9,
+     "salinity_g_l": 0.147,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 22.7,
+     "salinity_g_l": 0.145,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 38.7,
+     "salinity_g_l": 0.248,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 3238.17138,
+     "salinity_g_l": 20.724,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019805",
+      "source_dates": [
+       "2022-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019805"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2022-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2022-03"
+      ],
+      "source_sha256": [
+       "c9ea04a739effaa9587b8f972af07b414d6624eb18c442937bb71b823ec0f90d"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 38.7,
+      "verified_observation": false
+     },
+     "MyThuan": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019804",
+      "source_dates": [
+       "2022-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019804"
+      ],
+      "source_locators": [
+       "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv:row 431"
+      ],
+      "source_months": [
+       "2022-03"
+      ],
+      "source_sha256": [
+       "efc3cd6136024f87708b2834a04dbcd3761f2e156625722a4d2ad71b24120482"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 22.7,
+      "verified_observation": false
+     },
+     "TanChau": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019803",
+      "source_dates": [
+       "2022-03-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019803"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2022-03-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2022-03"
+      ],
+      "source_sha256": [
+       "724ded5fe5a622e76b976d3c2722bb789e3a8f1602ca1020698d1e65dca80d25"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 22.9,
+      "verified_observation": false
+     }
+    },
+    "data_kind": "MRC_HISTORICAL_SIMULATION_INPUT",
+    "data_regime": "OBSERVED_MRC",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 38.7,
+    "my_tho_salinity_g_l": 0.248,
+    "my_thuan_ec_mS_m": 22.7,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 76.1,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 22.9,
+    "tan_chau_salinity_g_l": 0.147,
+    "temperature_degC": 28.093548387096774,
+    "weather_by_station": {
+     "MyTho": {
+      "imputed": false,
+      "rainfall_mm": 76.1,
+      "sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-03",
+      "temperature_degC": 28.093548387096774,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 116.92919689735318,
+       "direction_from_degrees": 116.92919689735318,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.0556264134712126,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2022-03-01",
+        "2022-03-31"
+       ],
+       "source_month": "2022-03",
+       "speed_ms": 2.3306451612903225,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+       "u10": -1.832728389355714,
+       "unit": "m/s",
+       "v10": 0.9309707850465186
+      },
+      "wind_speed_ms": 2.3306451612903225,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "imputed": false,
+      "rainfall_mm": 94.5,
+      "sha256": "c9075eeccc9f38ff4ff8f22e3d205e6fcd0eb75cd22e830a1a4794fb93e559cc",
+      "source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-03",
+      "temperature_degC": 28.322580645161292,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 2.2922580645161292,
+       "speed_source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 2.2922580645161292,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "imputed": false,
+      "rainfall_mm": 74.3,
+      "sha256": "9058526e3833ed8ea53174c4e2ffa3f3edd2e894a36dea815f82e6e0fc56084f",
+      "source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-03",
+      "temperature_degC": 29.135483870967743,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 152.92855639343668,
+       "direction_from_degrees": 152.92855639343668,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 1.5653616499752,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2022-03-01",
+        "2022-03-31"
+       ],
+       "source_month": "2022-03",
+       "speed_ms": 1.9,
+       "speed_source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+       "u10": -0.7123979118980627,
+       "unit": "m/s",
+       "v10": 1.3938602190809382
+      },
+      "wind_speed_ms": 1.9,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 31,
+     "direction_degrees": 116.92919689735318,
+     "direction_from_degrees": 116.92919689735318,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.0556264134712126,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2022-03-01",
+      "2022-03-31"
+     ],
+     "source_month": "2022-03",
+     "speed_ms": 2.3306451612903225,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+     "u10": -1.832728389355714,
+     "unit": "m/s",
+     "v10": 0.9309707850465186
+    },
+    "wind_speed_ms": 2.3306451612903225,
+    "year_month": "2022-03"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "8ce375aca9c2b413b19fb128b2fd44fe2edd13d034895e48515545917ce20b5f",
+   "river_segments_sha256": "b47cf82fbb185502124ba240978098ca3f31a65bdbf17aedbce064d38fa23256"
+  },
+  "2022-10": {
+   "assumptions_sha256": "e66d16f3a76cb9c71fce1690c82088e487492574d1d5432f48a8967a0bad0f7a",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 11.5,
+     "salinity_g_l": 0.074,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 12.35,
+     "salinity_g_l": 0.079,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 13.53,
+     "salinity_g_l": 0.087,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 21.107,
+     "salinity_g_l": 0.135,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019805",
+      "source_dates": [
+       "2022-10-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019805"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2022-10-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2022-10"
+      ],
+      "source_sha256": [
+       "c9ea04a739effaa9587b8f972af07b414d6624eb18c442937bb71b823ec0f90d"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 13.53,
+      "verified_observation": false
+     },
+     "MyThuan": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019804",
+      "source_dates": [
+       "2022-10-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019804"
+      ],
+      "source_locators": [
+       "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv:row 438"
+      ],
+      "source_months": [
+       "2022-10"
+      ],
+      "source_sha256": [
+       "efc3cd6136024f87708b2834a04dbcd3761f2e156625722a4d2ad71b24120482"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 12.35,
+      "verified_observation": false
+     },
+     "TanChau": {
+      "aggregation": "arithmetic mean of available source samples",
+      "dataset_codes": [],
+      "evidence_kind": "SOURCE_SAMPLE_MONTHLY_AGGREGATE",
+      "excluded_invalid_sample_count": 0,
+      "imputed": false,
+      "observed_or_estimated_counts": {
+       "UNKNOWN": 1
+      },
+      "quality_flags": [
+       "UNVERIFIED"
+      ],
+      "sample_count": 1,
+      "site_code": "MRC_VN_019803",
+      "source_dates": [
+       "2022-10-15"
+      ],
+      "source_ids": [
+       "MRC_EC_019803"
+      ],
+      "source_locators": [
+       "MRC corrected data timestamp 2022-10-15T00:00:00+07:00"
+      ],
+      "source_months": [
+       "2022-10"
+      ],
+      "source_sha256": [
+       "724ded5fe5a622e76b976d3c2722bb789e3a8f1602ca1020698d1e65dca80d25"
+      ],
+      "temporal_coverage": "AVAILABLE_SOURCE_SAMPLES_ONLY_NOT_CONTINUOUS_MONTHLY_MEAN",
+      "value": 11.5,
+      "verified_observation": false
+     }
+    },
+    "data_kind": "MRC_HISTORICAL_SIMULATION_INPUT",
+    "data_regime": "OBSERVED_MRC",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 13.53,
+    "my_tho_salinity_g_l": 0.087,
+    "my_thuan_ec_mS_m": 12.35,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 312.2,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 11.5,
+    "tan_chau_salinity_g_l": 0.074,
+    "temperature_degC": 26.93548387096774,
+    "weather_by_station": {
+     "MyTho": {
+      "imputed": false,
+      "rainfall_mm": 312.2,
+      "sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-10",
+      "temperature_degC": 26.93548387096774,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 5.120715905195912,
+       "direction_from_degrees": 5.120715905195912,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 0.31723837708369884,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2022-10-01",
+        "2022-10-31"
+       ],
+       "source_month": "2022-10",
+       "speed_ms": 1.6561290322580646,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+       "u10": -0.02831492747715102,
+       "unit": "m/s",
+       "v10": -0.3159722341862696
+      },
+      "wind_speed_ms": 1.6561290322580646,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "imputed": false,
+      "rainfall_mm": 279.7,
+      "sha256": "c9075eeccc9f38ff4ff8f22e3d205e6fcd0eb75cd22e830a1a4794fb93e559cc",
+      "source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-10",
+      "temperature_degC": 27.11935483870968,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 1.7125806451612904,
+       "speed_source": "data/external/mythuan_weather_20261104/era5_MyThuan_2020-01-01_2024-12-31.json",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 1.7125806451612904,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "imputed": false,
+      "rainfall_mm": 256.6,
+      "sha256": "9058526e3833ed8ea53174c4e2ffa3f3edd2e894a36dea815f82e6e0fc56084f",
+      "source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+      "source_model": "ERA5",
+      "source_month": "2022-10",
+      "temperature_degC": 27.6,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 7.2689283535626705,
+       "direction_from_degrees": 7.2689283535626705,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 1.0034313659459055,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2022-10-01",
+        "2022-10-31"
+       ],
+       "source_month": "2022-10",
+       "speed_ms": 1.8658064516129034,
+       "speed_source": "data/external/multivariate_weather/era5_TanChau_2020-01-01_2024-12-31.json",
+       "u10": -0.12696084242489675,
+       "unit": "m/s",
+       "v10": -0.9953669929502516
+      },
+      "wind_speed_ms": 1.8658064516129034,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 31,
+     "direction_degrees": 5.120715905195912,
+     "direction_from_degrees": 5.120715905195912,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 0.31723837708369884,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2022-10-01",
+      "2022-10-31"
+     ],
+     "source_month": "2022-10",
+     "speed_ms": 1.6561290322580646,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+     "u10": -0.02831492747715102,
+     "unit": "m/s",
+     "v10": -0.3159722341862696
+    },
+    "wind_speed_ms": 1.6561290322580646,
+    "year_month": "2022-10"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "f848e4781df2c83ac48a0390ad6406cdb290464386c8632e9a869a6e4a1e171b",
+   "river_segments_sha256": "1ca5cbaa8ff29d30dd67fa8cad237052a7f5d6ee6419dcf7f224f7bb08844b04"
+  },
+  "2024-04": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 24.250553,
+     "salinity_g_l": 0.155,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 21.105195,
+     "salinity_g_l": 0.135,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 195.726859,
+     "salinity_g_l": 1.253,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 5468.75,
+     "salinity_g_l": 35.0,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "evidence_kind": "ML_FORECAST_ERA5_HYDROLOGY",
+      "hydrology_source_files": {
+       "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2",
+       "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+       "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8"
+      },
+      "hydrology_source_sha256": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2|5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8|f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+      "imputed": false,
+      "input_month": "2024-02",
+      "live_forecast_available": false,
+      "model": "RandomForestRegressor",
+      "model_sha256": "f3bc750b33db5b1de841fce5c2882cf79ce3aba2ea2a81e34a07ef880b1ced0e",
+      "model_version": "20261108T_HYDROLOGY_PRIMARY_V1",
+      "rainfall_mm": 1.3,
+      "sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "site_code": "MRC_VN_019805",
+      "source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+      "source_months": [
+       "2024-02"
+      ],
+      "temperature_degC": 27.74827586206897,
+      "value": 195.72685918970336,
+      "verified_observation": false,
+      "weather_source_sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "wind_speed_ms": 3.1565517241379313
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2024-02",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "8ccf590c40f8ef961b91f3fa549d97019518ebccfb666f27197f8f110cfdd120",
+      "model_version": "20261104T_MYTHUAN_3STATION",
+      "rainfall_mm": 1.5,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019804",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2024-04"
+      ],
+      "temperature_degC": 28.0,
+      "value": 21.105194971452683,
+      "verified_observation": false,
+      "wind_speed_ms": 3.0613793103448277
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2024-02",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "9b01d1232a19b70621594f1fee4baee49bde3b0af6c4899d0aa811e876a00122",
+      "model_version": "20261023T041813Z",
+      "rainfall_mm": 1.3,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019803",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2024-04"
+      ],
+      "temperature_degC": 28.43793103448276,
+      "value": 24.250553345759634,
+      "verified_observation": false,
+      "wind_speed_ms": 2.2617241379310347
+     }
+    },
+    "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+    "data_regime": "ML_FORECAST_ERA5",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 195.72685918970336,
+    "my_tho_salinity_g_l": 1.253,
+    "my_thuan_ec_mS_m": 21.105194971452683,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 1.3,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 24.250553345759634,
+    "tan_chau_salinity_g_l": 0.155,
+    "temperature_degC": 27.74827586206897,
+    "weather_by_station": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "imputed": false,
+      "rainfall_mm": 1.3,
+      "sha256": "44ae7303979eae69a11a4c2dce51391970cb56fe24d8e6266b7f51489bac26b7",
+      "source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+      "source_model": "RandomForestRegressor",
+      "source_month": "2024-02",
+      "temperature_degC": 27.74827586206897,
+      "wind": {
+       "available": true,
+       "daily_count": 30,
+       "direction_degrees": 134.3852613120287,
+       "direction_from_degrees": 134.3852613120287,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.357359479778724,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2024-04-01",
+        "2024-04-30"
+       ],
+       "source_month": "2024-04",
+       "speed_ms": 3.1565517241379313,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+       "u10": -1.6846931672437613,
+       "unit": "m/s",
+       "v10": 1.6489246948071343
+      },
+      "wind_speed_ms": 3.1565517241379313,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 1.5,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2024-02",
+      "temperature_degC": 28.0,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 3.0613793103448277,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 3.0613793103448277,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 1.3,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2024-02",
+      "temperature_degC": 28.43793103448276,
+      "wind": {
+       "available": true,
+       "daily_count": 30,
+       "direction_degrees": 159.83013705792445,
+       "direction_from_degrees": 159.83013705792445,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.3239386258980823,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2024-04-01",
+        "2024-04-30"
+       ],
+       "source_month": "2024-04",
+       "speed_ms": 2.2617241379310347,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": -0.8013045249292577,
+       "unit": "m/s",
+       "v10": 2.181421966348777
+      },
+      "wind_speed_ms": 2.2617241379310347,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 30,
+     "direction_degrees": 134.3852613120287,
+     "direction_from_degrees": 134.3852613120287,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.357359479778724,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2024-04-01",
+      "2024-04-30"
+     ],
+     "source_month": "2024-04",
+     "speed_ms": 3.1565517241379313,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2020-01-01_2024-12-31.json",
+     "u10": -1.6846931672437613,
+     "unit": "m/s",
+     "v10": 1.6489246948071343
+    },
+    "wind_speed_ms": 3.1565517241379313,
+    "year_month": "2024-04"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "b626e1b5724a895f2c93a118c9e2c7bac84056c228072b8e52eaa1b47c38e7c5",
+   "river_segments_sha256": "f56ec4651c2003bc01abd5966b4b516c0947e16366daab95fdc74f8922267ff0"
+  },
+  "2025-03": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 20.089082,
+     "salinity_g_l": 0.129,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 19.158943,
+     "salinity_g_l": 0.123,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 68.184487,
+     "salinity_g_l": 0.436,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 5468.75,
+     "salinity_g_l": 35.0,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "evidence_kind": "ML_FORECAST_ERA5_HYDROLOGY",
+      "hydrology_source_files": {
+       "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2",
+       "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+       "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8"
+      },
+      "hydrology_source_sha256": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2|5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8|f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+      "imputed": false,
+      "input_month": "2025-01",
+      "live_forecast_available": false,
+      "model": "RandomForestRegressor",
+      "model_sha256": "f3bc750b33db5b1de841fce5c2882cf79ce3aba2ea2a81e34a07ef880b1ced0e",
+      "model_version": "20261108T_HYDROLOGY_PRIMARY_V1",
+      "rainfall_mm": 23.6,
+      "sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "site_code": "MRC_VN_019805",
+      "source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+      "source_months": [
+       "2025-01"
+      ],
+      "temperature_degC": 25.687096774193545,
+      "value": 68.18448683125459,
+      "verified_observation": false,
+      "weather_source_sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "wind_speed_ms": 1.6964516129032259
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2025-01",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "8ccf590c40f8ef961b91f3fa549d97019518ebccfb666f27197f8f110cfdd120",
+      "model_version": "20261104T_MYTHUAN_3STATION",
+      "rainfall_mm": 9.7,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019804",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2025-03"
+      ],
+      "temperature_degC": 25.712903225806453,
+      "value": 19.158943086584756,
+      "verified_observation": false,
+      "wind_speed_ms": 1.7751612903225806
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2025-01",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "9b01d1232a19b70621594f1fee4baee49bde3b0af6c4899d0aa811e876a00122",
+      "model_version": "20261023T041813Z",
+      "rainfall_mm": 4.3,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019803",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2025-03"
+      ],
+      "temperature_degC": 26.251612903225805,
+      "value": 20.08908167826709,
+      "verified_observation": false,
+      "wind_speed_ms": 2.450967741935484
+     }
+    },
+    "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+    "data_regime": "ML_FORECAST_ERA5",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 68.18448683125459,
+    "my_tho_salinity_g_l": 0.436,
+    "my_thuan_ec_mS_m": 19.158943086584756,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 23.6,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 20.08908167826709,
+    "tan_chau_salinity_g_l": 0.129,
+    "temperature_degC": 25.687096774193545,
+    "weather_by_station": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "imputed": false,
+      "rainfall_mm": 23.6,
+      "sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+      "source_model": "RandomForestRegressor",
+      "source_month": "2025-01",
+      "temperature_degC": 25.687096774193545,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 110.5536614958664,
+       "direction_from_degrees": 110.5536614958664,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.5006927742772564,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2025-03-01",
+        "2025-03-31"
+       ],
+       "source_month": "2025-03",
+       "speed_ms": 1.6964516129032259,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+       "u10": -2.341508136983146,
+       "unit": "m/s",
+       "v10": 0.8779544383190961
+      },
+      "wind_speed_ms": 1.6964516129032259,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 9.7,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2025-01",
+      "temperature_degC": 25.712903225806453,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 1.7751612903225806,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 1.7751612903225806,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 4.3,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2025-01",
+      "temperature_degC": 26.251612903225805,
+      "wind": {
+       "available": true,
+       "daily_count": 31,
+       "direction_degrees": 123.74110542281537,
+       "direction_from_degrees": 123.74110542281537,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 1.5040498763810441,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2025-03-01",
+        "2025-03-31"
+       ],
+       "source_month": "2025-03",
+       "speed_ms": 2.450967741935484,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": -1.2507014716155191,
+       "unit": "m/s",
+       "v10": 0.835411191893315
+      },
+      "wind_speed_ms": 2.450967741935484,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 31,
+     "direction_degrees": 110.5536614958664,
+     "direction_from_degrees": 110.5536614958664,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.5006927742772564,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2025-03-01",
+      "2025-03-31"
+     ],
+     "source_month": "2025-03",
+     "speed_ms": 1.6964516129032259,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+     "u10": -2.341508136983146,
+     "unit": "m/s",
+     "v10": 0.8779544383190961
+    },
+    "wind_speed_ms": 1.6964516129032259,
+    "year_month": "2025-03"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "ad3eff79feb77b658e10283f89188d5d8529f7460d555d14be91739340448769",
+   "river_segments_sha256": "b4eaa4c6a64c1eee74aae474375c44179249f3400740dc792d0bdd227c1de6b7"
+  },
+  "2026-02": {
+   "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",
+   "boundary_conditions": [
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 0.0,
+     "coordinate": [
+      105.23607136,
+      10.80589425
+     ],
+     "ec_mS_m": 16.485263,
+     "salinity_g_l": 0.106,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 85.217605,
+     "coordinate": [
+      105.92338738,
+      10.28252462
+     ],
+     "ec_mS_m": 16.173129,
+     "salinity_g_l": 0.104,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "MONTHLY_STATION_INPUT",
+     "chainage_km": 125.0,
+     "coordinate": [
+      106.35984003,
+      10.34514228
+     ],
+     "ec_mS_m": 17.779088,
+     "salinity_g_l": 0.114,
+     "source_id": "monthly_station_input"
+    },
+    {
+     "basis": "SIMULATED_ESTUARY_BOUNDARY",
+     "chainage_km": 175.0,
+     "coordinate": [
+      106.7503834,
+      10.2635303
+     ],
+     "ec_mS_m": 1485.255753,
+     "salinity_g_l": 9.506,
+     "source_id": "estuary_boundary_v2"
+    }
+   ],
+   "gate_codes": [
+    "GATE_TG_000",
+    "GATE_TG_001",
+    "GATE_TG_002",
+    "GATE_TG_003",
+    "GATE_TG_004",
+    "GATE_TG_005",
+    "GATE_TG_006",
+    "GATE_TG_008",
+    "GATE_TG_016",
+    "GATE_TG_020",
+    "GATE_TG_021",
+    "GATE_TG_022",
+    "GATE_TG_023",
+    "GATE_TG_024",
+    "GATE_TG_071",
+    "GATE_TG_092",
+    "GATE_TG_093",
+    "GATE_TG_094",
+    "GATE_TG_095",
+    "GATE_TG_097",
+    "GATE_TG_098",
+    "GATE_TG_099",
+    "GATE_TG_101",
+    "GATE_TG_114",
+    "GATE_TG_140",
+    "GATE_TG_157",
+    "GATE_TG_174"
+   ],
+   "gate_projection": {
+    "GATE_TG_000": [
+     118.919626,
+     1.136
+    ],
+    "GATE_TG_001": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_002": [
+     124.061158,
+     3.548
+    ],
+    "GATE_TG_003": [
+     115.328417,
+     0.758
+    ],
+    "GATE_TG_004": [
+     112.377814,
+     1.08
+    ],
+    "GATE_TG_005": [
+     148.492024,
+     0.562
+    ],
+    "GATE_TG_006": [
+     165.597747,
+     10.22
+    ],
+    "GATE_TG_008": [
+     134.494276,
+     2.253
+    ],
+    "GATE_TG_016": [
+     97.518211,
+     4.38
+    ],
+    "GATE_TG_020": [
+     120.851996,
+     0.877
+    ],
+    "GATE_TG_021": [
+     106.466242,
+     2.601
+    ],
+    "GATE_TG_022": [
+     110.872897,
+     1.191
+    ],
+    "GATE_TG_023": [
+     107.765411,
+     2.244
+    ],
+    "GATE_TG_024": [
+     109.606389,
+     1.842
+    ],
+    "GATE_TG_071": [
+     131.811341,
+     8.296
+    ],
+    "GATE_TG_092": [
+     166.95097,
+     3.128
+    ],
+    "GATE_TG_093": [
+     165.79101,
+     15.228
+    ],
+    "GATE_TG_094": [
+     173.011661,
+     0.745
+    ],
+    "GATE_TG_095": [
+     174.100171,
+     10.877
+    ],
+    "GATE_TG_097": [
+     166.272879,
+     16.914
+    ],
+    "GATE_TG_098": [
+     165.353601,
+     12.969
+    ],
+    "GATE_TG_099": [
+     161.831754,
+     0.435
+    ],
+    "GATE_TG_101": [
+     164.942439,
+     2.45
+    ],
+    "GATE_TG_114": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_140": [
+     174.100171,
+     0.704
+    ],
+    "GATE_TG_157": [
+     175.0,
+     4.388
+    ],
+    "GATE_TG_174": [
+     161.905559,
+     2.646
+    ]
+   },
+   "inputs": {
+    "boundary_provenance": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "evidence_kind": "ML_FORECAST_ERA5_HYDROLOGY",
+      "hydrology_source_files": {
+       "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2",
+       "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+       "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv": "5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8"
+      },
+      "hydrology_source_sha256": "3e3e1953614c1e9764bac53722a3e5c07e57229fbc3ed879b4ca34f4a83875c2|5d461321271099559d84e07d73c949171945ffc0e8fa32a813e722026cda72f8|f7ee1fb6fee877373fc341496eee8580502fe56e5e870f501252c0167140aab4",
+      "imputed": false,
+      "input_month": "2025-12",
+      "live_forecast_available": false,
+      "model": "RandomForestRegressor",
+      "model_sha256": "f3bc750b33db5b1de841fce5c2882cf79ce3aba2ea2a81e34a07ef880b1ced0e",
+      "model_version": "20261108T_HYDROLOGY_PRIMARY_V1",
+      "rainfall_mm": 109.2,
+      "sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "site_code": "MRC_VN_019805",
+      "source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+      "source_months": [
+       "2025-12"
+      ],
+      "temperature_degC": 26.906451612903226,
+      "value": 17.779087731838214,
+      "verified_observation": false,
+      "weather_source_sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "wind_speed_ms": 1.5719354838709678
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2025-12",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "8ccf590c40f8ef961b91f3fa549d97019518ebccfb666f27197f8f110cfdd120",
+      "model_version": "20261104T_MYTHUAN_3STATION",
+      "rainfall_mm": 97.4,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019804",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2026-02"
+      ],
+      "temperature_degC": 27.0,
+      "value": 16.1731290288388,
+      "verified_observation": false,
+      "wind_speed_ms": 1.593225806451613
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "evidence_kind": "ML_FORECAST_ERA5",
+      "imputed": false,
+      "input_month": "2025-12",
+      "live_forecast_available": false,
+      "model": "RandomForest_Multivariate_Weather",
+      "model_sha256": "9b01d1232a19b70621594f1fee4baee49bde3b0af6c4899d0aa811e876a00122",
+      "model_version": "20261023T041813Z",
+      "rainfall_mm": 29.6,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "site_code": "MRC_VN_019803",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_months": [
+       "2026-02"
+      ],
+      "temperature_degC": 27.48709677419355,
+      "value": 16.485262953291674,
+      "verified_observation": false,
+      "wind_speed_ms": 2.1954838709677422
+     }
+    },
+    "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+    "data_regime": "ML_FORECAST_ERA5",
+    "deployment_ready": false,
+    "gate_decision_eligible": false,
+    "imputed": false,
+    "interpolation_fallback_reason": null,
+    "interpolation_mode": "PIECEWISE_3_STATION",
+    "live_forecast_available": false,
+    "my_tho_ec_mS_m": 17.779087731838214,
+    "my_tho_salinity_g_l": 0.114,
+    "my_thuan_ec_mS_m": 16.1731290288388,
+    "observation_source": "RESEARCH_SNAPSHOT",
+    "rainfall_mm": 109.2,
+    "salinity_conversion_factor": 0.0064,
+    "simulation_only": true,
+    "storage_mode": "snapshot",
+    "tan_chau_ec_mS_m": 16.485262953291674,
+    "tan_chau_salinity_g_l": 0.106,
+    "temperature_degC": 26.906451612903226,
+    "weather_by_station": {
+     "MyTho": {
+      "data_kind": "MULTIVARIATE_MONTHLY_FORECAST",
+      "imputed": false,
+      "rainfall_mm": 109.2,
+      "sha256": "e1df13d4745072b8f439ccd3fddd8e080b40b7dc2c30292104a1ddcd396067c5",
+      "source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+      "source_model": "RandomForestRegressor",
+      "source_month": "2025-12",
+      "temperature_degC": 26.906451612903226,
+      "wind": {
+       "available": true,
+       "daily_count": 28,
+       "direction_degrees": 107.12602968035428,
+       "direction_from_degrees": 107.12602968035428,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 2.3020139599949396,
+       "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+       "source_dates": [
+        "2026-02-01",
+        "2026-02-28"
+       ],
+       "source_month": "2026-02",
+       "speed_ms": 1.5719354838709678,
+       "speed_source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+       "u10": -2.1999411246060663,
+       "unit": "m/s",
+       "v10": 0.6778844446353524
+      },
+      "wind_speed_ms": 1.5719354838709678,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "MyThuan": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 97.4,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2025-12",
+      "temperature_degC": 27.0,
+      "wind": {
+       "available": false,
+       "direction_degrees": null,
+       "direction_from_degrees": null,
+       "imputed": false,
+       "method": "UNAVAILABLE",
+       "note": "No complete recorded wind direction for this month.",
+       "resultant_speed_ms": null,
+       "speed_ms": 1.593225806451613,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": null,
+       "unit": "m/s",
+       "v10": null
+      },
+      "wind_speed_ms": 1.593225806451613,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     },
+     "TanChau": {
+      "data_kind": "RETROSPECTIVE_WEATHER_ESTIMATE",
+      "imputed": false,
+      "rainfall_mm": 29.6,
+      "sha256": "1fd4f80f6f06d39e4f14fa17157f29260bcf4bf95985369def7a03f29b2cb4d7",
+      "source": "data/models/future_ec_forecast_2024_2026.csv",
+      "source_model": "RandomForest_Multivariate_Weather",
+      "source_month": "2025-12",
+      "temperature_degC": 27.48709677419355,
+      "wind": {
+       "available": true,
+       "daily_count": 28,
+       "direction_degrees": 139.45008767418085,
+       "direction_from_degrees": 139.45008767418085,
+       "imputed": false,
+       "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+       "native_era5_components": false,
+       "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+       "resultant_speed_ms": 1.3698173141806989,
+       "sha256": "4f2aa9ff2a24a7a07c5e431f4e8c153538868d19235a1ab348c29d50a824b538",
+       "source": "data/external/ec_feature_research_20261019/era5_extra_TanChau.json",
+       "source_dates": [
+        "2026-02-01",
+        "2026-02-28"
+       ],
+       "source_month": "2026-02",
+       "speed_ms": 2.1954838709677422,
+       "speed_source": "data/models/future_ec_forecast_2024_2026.csv",
+       "u10": -0.8905322322400218,
+       "unit": "m/s",
+       "v10": 1.0408418792356635
+      },
+      "wind_speed_ms": 2.1954838709677422,
+      "wind_unit": "m/s",
+      "wind_unit_status": "VERIFIED_RESPONSE_UNITS"
+     }
+    },
+    "weather_representative_station": "MyTho",
+    "wind": {
+     "available": true,
+     "daily_count": 28,
+     "direction_degrees": 107.12602968035428,
+     "direction_from_degrees": 107.12602968035428,
+     "imputed": false,
+     "method": "MEAN_DAILY_SPEED_DOMINANT_DIRECTION_COMPONENTS",
+     "native_era5_components": false,
+     "note": "Components derived from recorded daily mean speed and dominant direction; not native hourly ERA5 u10/v10.",
+     "resultant_speed_ms": 2.3020139599949396,
+     "sha256": "ca879c723c61b4fc263eba23200294c59e779fb392534aca53390a894519f3d9",
+     "source": "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+     "source_dates": [
+      "2026-02-01",
+      "2026-02-28"
+     ],
+     "source_month": "2026-02",
+     "speed_ms": 1.5719354838709678,
+     "speed_source": "data/external/multivariate_weather/era5_MyTho_2025-01-01_2026-09-30.json",
+     "u10": -2.1999411246060663,
+     "unit": "m/s",
+     "v10": 0.6778844446353524
+    },
+    "wind_speed_ms": 1.5719354838709678,
+    "year_month": "2026-02"
+   },
+   "interpolation_mode": "PIECEWISE_3_STATION",
+   "isohaline_boundaries_sha256": "8f651428b60da9243b1a48dbad6676c79dd4897fd16e902b3e26cfae3beb7ea0",
+   "river_segments_sha256": "168f13497649b84a219d6c4fc4ffabe775e71657f535ac5cfd1b85edef13aa38"
+  }
+ },
+ "timeline_items_sha256_upto_2026_02": "62a0cda934581cc23370b521b4e463b1b191a47ebb8edf76bba2965d9d2ac4d4"
+}

@@ -7,6 +7,7 @@ import { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 export { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 
 import { ADVISORY_PRESETS } from '../shared/water-advisory.js';
+import { dailyControlsMarkup, strictLegendItems, monthlyContextNotes, OBSERVATION_TYPE_OPTIONS } from './daily-strict-layer.js';
 export { ADVISORY_PRESETS };
 
 export function simulationInputLabel(item) {
@@ -31,7 +32,7 @@ export function createSimulationFrameLoader({ api = workspaceAPI, onFrame, onErr
   return {
     cancel() { requests.next(); },
     setAvailableMonths(months) { availableMonths = [...months]; requests.next(); },
-    async load(period, thresholds, { daily = false } = {}) {
+    async load(period, thresholds, { daily = false, observationType, anchorPolicy } = {}) {
       const req = requests.next();
       let year_month = daily ? period.slice(0, 7) : period;
       if (!daily && availableMonths !== undefined) {
@@ -42,14 +43,17 @@ export function createSimulationFrameLoader({ api = workspaceAPI, onFrame, onErr
       }
       onLoading?.({ year_month, thresholds, ...(daily ? { observation_date: period } : {}) });
       try {
-        const query = new URLSearchParams({ ...(daily ? { date: period } : { year_month }), ...thresholds });
+        const query = new URLSearchParams({ ...(daily ? { date: period } : { year_month }), ...thresholds,
+          ...(daily && observationType ? { observation_type: observationType } : {}),
+          ...(daily && anchorPolicy ? { anchor_policy: anchorPolicy } : {}) });
         const frame = await api(`/simulation/${daily ? 'daily-frame' : 'frame'}?${query}`, { ...req, timeoutMs: 60_000 });
         if (!req.isCurrent()) return null;
         if (frame.year_month !== year_month || frame.simulation_layer !== true ||
             (daily && (frame.observation_date !== period || !Array.isArray(frame.daily_station_observations))) ||
             !Array.isArray(frame.river_segments) || !Array.isArray(frame.gates) ||
             (frame.inputs && frame.inputs.year_month !== year_month) ||
-            (Array.isArray(frame.gates) && frame.gates.some(gate => !gate?.gate_code || !validEc(gate.simulated_outside_ec_mS_m))) ||
+            (Array.isArray(frame.gates) && frame.gates.some(gate => !gate?.gate_code || (gate.simulated_outside_ec_mS_m == null
+              ? gate.ec_status !== 'NO_ESTIMATE' : !validEc(gate.simulated_outside_ec_mS_m)))) ||
             frame.thresholds?.open_below_ec_ms_m !== thresholds.open_below_ec ||
             frame.thresholds?.close_at_or_above_ec_ms_m !== thresholds.close_above_ec) {
           throw new Error('Khung mô phỏng không khớp thời điểm hoặc ngưỡng đang chọn.');
@@ -71,9 +75,14 @@ export function renderSpatialSummary(frame) {
   box.hidden = !frame;
   if (!frame) return;
   const counts = new Map();
-  for (const gate of frame.gates || []) counts.set(gate.simulated_gate_state, (counts.get(gate.simulated_gate_state) || 0) + 1);
+  let noEstimate = 0;
+  for (const gate of frame.gates || []) {
+    if (gate.ec_status === 'NO_ESTIMATE') { noEstimate += 1; continue; }
+    counts.set(gate.simulated_gate_state, (counts.get(gate.simulated_gate_state) || 0) + 1);
+  }
   const group = node('div', undefined, 'spatial-kpi-group');
-  group.append(node('strong', `Mô phỏng · ${(frame.gates || []).length} cống`));
+  const heading = frame.mode === 'DAILY_STRICT' ? 'Quan trắc ngày' : frame.mode === 'MONTHLY_CONTEXT' ? 'Bối cảnh tháng' : 'Mô phỏng';
+  group.append(node('strong', `${heading} · ${(frame.gates || []).length} cống`));
   for (const [code, label, color] of [
     ['OPEN_INTAKE', 'thuận lợi theo ngưỡng', 'safe'],
     ['CAUTION_TRANSITION', 'cần đo kiểm', 'caution'],
@@ -84,6 +93,7 @@ export function renderSpatialSummary(frame) {
   }
   const unknown = [...counts.values()].reduce((sum, count) => sum + count, 0);
   if (unknown) group.append(node('span', `${unknown} chưa xác định`, 'spatial-pill'));
+  if (noEstimate) group.append(node('span', `${noEstimate} chưa có ước tính (liên kết cống – sông chưa duyệt hoặc ngoài miền neo)`, 'spatial-pill'));
   const open = frame.thresholds?.open_below_ec_ms_m;
   const close = frame.thresholds?.close_at_or_above_ec_ms_m;
   const levels = node('div', undefined, 'spatial-kpi-group');
@@ -92,9 +102,13 @@ export function renderSpatialSummary(frame) {
     levels.append(node('span', `EC ${num(open)}–<${num(close)} mS/m: chuyển tiếp`, 'spatial-pill pill-caution'));
     levels.append(node('span', `EC từ ${num(close)} mS/m: đạt ngưỡng ngừng lấy`, 'spatial-pill pill-risk'));
   }
-  const input = frame.observation_date ? `Neo thượng lưu theo tháng ${frame.year_month} và EC hạ lưu ngày ${frame.observation_date}. `
+  const input = frame.mode === 'DAILY_STRICT' ? `Quan trắc ngày ${frame.observation_date} · ${OBSERVATION_TYPE_OPTIONS.find(o => o.value === frame.observation_type)?.label || frame.observation_type} · ${frame.n_anchors ?? 0} neo trên tuyến nhiều neo nhất · chính sách ${frame.anchor_policy}. `
     : frame.inputs ? `Đầu vào ${frame.year_month}: ${simulationInputLabel(frame.inputs)} · ${frame.interpolation_mode === 'PIECEWISE_3_STATION' ? 'Nội suy 3 trạm, 2 chặng qua Mỹ Thuận' : 'Nội suy 2 trạm · khuyết mẫu Mỹ Thuận'}. ` : '';
-  box.append(group, levels, node('small', `${input}Màu theo ngưỡng cảnh báo EC của kịch bản đang chọn. Chọn cống hoặc nhánh để xem chi tiết.`, 'spatial-click-hint'));
+  const notes = [...strictLegendItems(frame), ...monthlyContextNotes(frame)];
+  const details = node('ul', undefined, 'spatial-context-notes');
+  details.setAttribute('aria-label', frame.mode === 'DAILY_STRICT' ? 'Chú giải lớp quan trắc ngày nghiêm ngặt' : 'Nhãn bối cảnh tháng');
+  details.append(...notes.map(text => node('li', text)));
+  box.append(group, levels, node('small', `${input}Màu theo ngưỡng cảnh báo EC của kịch bản đang chọn. Chọn cống hoặc nhánh để xem chi tiết.`, 'spatial-click-hint'), ...(notes.length ? [details] : []));
 }
 
 export function createTimelineScrubber() {
@@ -117,6 +131,7 @@ export function createTimelineScrubber() {
     <button id="simulationModeMonth" type="button" aria-pressed="true">Tháng</button>
     <button id="simulationModeDay" type="button" aria-pressed="false" disabled>Ngày</button>
     <label id="simulationDateControl" hidden>Chọn ngày <select id="simulationDatePicker" disabled></select></label>
+    ${dailyControlsMarkup()}
   </div>${host.innerHTML}`;
   const datePicker = $('simulationDatePicker');
   $('simulationProfileToggle').addEventListener('click', () => {
@@ -151,6 +166,7 @@ export function createTimelineScrubber() {
     $('simulationStatus').classList.toggle('is-error', statusError);
   }
   function frameStatus(frame) {
+    if (frame.mode === 'DAILY_STRICT') return `Đang xem quan trắc ngày ${frame.observation_date} · ${OBSERVATION_TYPE_OPTIONS.find(o => o.value === frame.observation_type)?.label || frame.observation_type} · chỉ nội suy giữa hai neo cùng ngày, cùng kiểu, cùng tuyến · ${frame.anchor_policy}${frame.layer_fully_verified ? '' : ' (lớp nghiên cứu)'} · phương pháp ${frame.interpolation_method}, chờ benchmark. Đoạn nét đứt: ngoài miền nội suy.`;
     if (frame.observation_date) return `Đang xem ${frame.observation_date} · EC hạ lưu theo ngày và neo thượng lưu theo tháng ${frame.year_month}. Chọn điểm trạm để xem EC và nguồn.`;
     return `Đang xem ${frame.year_month} · ${state.unit === 'ec' ? 'EC nội suy (mS/m)' : 'độ mặn quy đổi ước tính (g/L)'} trên trục Sông Tiền và các nhánh có cống · ${simulationInputLabel(frame.inputs)}. Màu cảnh báo theo mốc EC đang chọn; cần đo thực tế tại nơi sử dụng.`;
   }
@@ -236,7 +252,8 @@ export function createTimelineScrubber() {
       status(error.message, true);
       return Promise.resolve(null);
     }
-    return loader.load(mode === 'day' ? selectedDate : state.items[state.index].year_month, { ...state.thresholds }, { daily: mode === 'day' });
+    return loader.load(mode === 'day' ? selectedDate : state.items[state.index].year_month, { ...state.thresholds },
+      { daily: mode === 'day', observationType: $('simulationObservationType').value, anchorPolicy: $('simulationAnchorPolicy').value });
   }
   function renderMode(next) {
     mode = next;
@@ -244,6 +261,8 @@ export function createTimelineScrubber() {
     $('simulationModeMonth').setAttribute('aria-pressed', String(next === 'month'));
     $('simulationModeDay').setAttribute('aria-pressed', String(next === 'day'));
     $('simulationDateControl').hidden = next !== 'day';
+    $('simulationObservationTypeControl').hidden = next !== 'day';
+    $('simulationAnchorPolicyControl').hidden = next !== 'day';
   }
   async function loadDates() {
     const req = dateRequests.next();
@@ -256,11 +275,12 @@ export function createTimelineScrubber() {
     host.dataset.loading = 'true';
     status('Đang tải danh sách ngày quan trắc…');
     try {
-      const { items } = await workspaceAPI('/simulation/daily-dates', req);
+      const query = new URLSearchParams({ observation_type: $('simulationObservationType').value, anchor_policy: $('simulationAnchorPolicy').value });
+      const { items, anchor_counts: anchorCounts = {} } = await workspaceAPI(`/simulation/daily-dates?${query}`, req);
       if (!req.isCurrent()) return;
-      if (!Array.isArray(items) || !items.length) throw new Error('Chưa có ngày quan trắc hạ lưu phù hợp.');
+      if (!Array.isArray(items) || !items.length) throw new Error('Chưa có ngày quan trắc cho kiểu đã chọn.');
       datePicker.replaceChildren(...items.map(day => {
-        const option = node('option', day); option.value = day;
+        const option = node('option', `${day} · ${anchorCounts[day] ?? 0} neo`); option.value = day;
         return option;
       }));
       if (!items.includes(selectedDate)) {
@@ -293,6 +313,7 @@ export function createTimelineScrubber() {
     requestFrame();
   });
   datePicker.addEventListener('change', () => { selectedDate = datePicker.value; requestFrame(); });
+  for (const id of ['simulationObservationType', 'simulationAnchorPolicy']) $(id).addEventListener('change', () => { if (mode === 'day') loadDates(); });
   function chooseIndex(index, debounce = false, source = 'user') {
     if (!state.items.length) return Promise.resolve(null);
     currentFrame = null;

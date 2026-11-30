@@ -27,6 +27,14 @@ EXPECTED_ADVISORIES = {
 }
 
 
+def verified_monthly_links():
+    """Every reviewed gate treated as VERIFIED, river side, on the monthly axis (test-only override)."""
+    links, meta = spatial_simulation._gate_links()
+    verified = {code: dict(row, link_status='VERIFIED', measured_side='RIVER', monthly_axis_eligible='TRUE')
+                for code, row in links.items()}
+    return patch.object(spatial_simulation, '_gate_links', return_value=(verified, meta))
+
+
 class SpatialSimulationTests(unittest.TestCase):
     def setUp(self):
         environment = dict(os.environ, WEBGIS_RESEARCH_MODE='snapshot')
@@ -63,10 +71,16 @@ class SpatialSimulationTests(unittest.TestCase):
 
     def assert_gate_advisory(self, gate, expected_state):
         self.assertEqual(gate['simulated_gate_state'], expected_state)
-        self.assertEqual(
-            (gate['advisory_code'], gate['advisory_color'], gate['advisory_label']),
-            EXPECTED_ADVISORIES[expected_state],
-        )
+        if expected_state is None:
+            # WP D: no river EC at a gate whose river link is not VERIFIED.
+            self.assertIsNone(gate['simulated_outside_ec_mS_m'])
+            self.assertEqual((gate['advisory_code'], gate['advisory_label']), ('NO_ESTIMATE', 'Chưa có ước tính'))
+            self.assertEqual(gate['ec_status'], 'NO_ESTIMATE')
+        else:
+            self.assertEqual(
+                (gate['advisory_code'], gate['advisory_color'], gate['advisory_label']),
+                EXPECTED_ADVISORIES[expected_state],
+            )
         self.assertIs(gate['human_in_the_loop_Required'], True)
         self.assertIs(gate['human_in_the_loop_required'], True)
         self.assertIs(gate['canal_particle_intake_enabled'], False)
@@ -77,7 +91,7 @@ class SpatialSimulationTests(unittest.TestCase):
         cases = [(119.999999, 'OPEN_INTAKE'), (120, 'CAUTION_TRANSITION'),
                  (149.999999, 'CAUTION_TRANSITION'), (150, 'CLOSED_SALINITY_BARRIER')]
         for ec, expected in cases:
-            with self.subTest(ec=ec), patch.object(spatial_simulation, '_idw', return_value=ec):
+            with self.subTest(ec=ec), patch.object(spatial_simulation, '_idw', return_value=ec), verified_monthly_links():
                 frame = self.read('frame', year_month='2024-04')
                 self.assertEqual(len(frame['gates']), 27)
                 for gate in frame['gates']:
@@ -90,10 +104,8 @@ class SpatialSimulationTests(unittest.TestCase):
                 frame = spatial_simulation.simulation_frame(month['year_month'])
                 self.assertTrue(frame['gates'])
                 for gate in frame['gates']:
-                    ec = gate['simulated_outside_ec_mS_m']
-                    expected = ('OPEN_INTAKE' if ec < 120 else
-                                'CLOSED_SALINITY_BARRIER' if ec >= 150 else 'CAUTION_TRANSITION')
-                    self.assert_gate_advisory(gate, expected)
+                    self.assertEqual(gate['gate_link_status'], 'PENDING')
+                    self.assert_gate_advisory(gate, None)
 
     def test_corridor_has_connected_geographic_axis_and_27_gates(self):
         result = self.read('corridor')
@@ -263,6 +275,11 @@ class SpatialSimulationTests(unittest.TestCase):
                     self.assertGreaterEqual(properties['flow_velocity_factor'], 0)
                 self.assertNotEqual(segments[0]['geometry']['coordinates'][0], previous_end)
                 for gate in frame['gates']:
+                    self.assertIsNone(gate['simulated_outside_salinity_g_l'])
+                    self.assert_gate_advisory(gate, None)
+                with verified_monthly_links():
+                    verified = spatial_simulation.simulation_frame(month, 120, 150)
+                for gate in verified['gates']:
                     ec = gate['simulated_outside_ec_mS_m']
                     self.assertEqual(gate['simulated_outside_salinity_g_l'], round(ec * 0.0064, 3))
                     expected = 'OPEN_INTAKE' if ec < 120 else 'CLOSED_SALINITY_BARRIER' if ec >= 150 else 'CAUTION_TRANSITION'

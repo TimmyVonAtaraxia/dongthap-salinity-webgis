@@ -70,7 +70,11 @@ class ThreeStationIntegration(unittest.TestCase):
             self.assertFalse(provenance['verified_observation'])
 
     def test_frame_ribbon_knot_and_gate_projection_share_piecewise_values(self):
-        frame = spatial_simulation.simulation_frame('2022-03')
+        links, meta = spatial_simulation._gate_links()
+        verified = {code: dict(row, link_status='VERIFIED', measured_side='RIVER', monthly_axis_eligible='TRUE')
+                    for code, row in links.items()}
+        with patch.object(spatial_simulation, '_gate_links', return_value=(verified, meta)):
+            frame = spatial_simulation.simulation_frame('2022-03')
         anchors = [(a['chainage_km'],a['ec_mS_m']) for a in frame['boundary_conditions']]
         segment = next(s['properties'] for s in frame['river_segments'] if s['properties']['chainage_start_km'] < MY_THUAN_KM < s['properties']['chainage_end_km'])
         self.assertEqual(len(segment['ec_stops']),3)

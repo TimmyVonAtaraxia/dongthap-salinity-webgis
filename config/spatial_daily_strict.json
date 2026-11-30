@@ -1,0 +1,16 @@
+{
+  "version": "DAILY_STRICT_V1_20261201",
+  "station_location_file": "data/metadata/station_location_v3_20261201/station_location_v3.csv",
+  "station_location_note": "Bản đã được chủ dự án duyệt (WP B, station_location_v3). Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
+  "gate_river_link_file": "data/metadata/gate_river_link_reviewed.csv",
+  "gate_crosswalk_file": "data/metadata/gate_crosswalk_db_catalog.csv",
+  "route_artifact_dir": "data/network/routes_v1",
+  "default_observation_type": "daily_max_2peaks",
+  "default_anchor_policy": "STRICT",
+  "snap_max_km": 2.0,
+  "segment_step_km": 1.0,
+  "interpolation_method": "LINEAR",
+  "interpolation_method_status": "AWAITING_BENCHMARK",
+  "interpolation_method_label": "Tuyến tính theo EC giữa hai neo kề nhau trên cùng tuyến. Phương pháp cuối (tuyến tính hay log-tuyến tính) chờ kết quả benchmark B1; B0 cho thấy tuyến tính có xu hướng ước tính cao ở giữa hai neo.",
+  "loglinear_scale_mS_m": 1.0
+}

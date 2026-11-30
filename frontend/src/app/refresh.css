@@ -142,7 +142,7 @@ th, td { border-bottom:1px solid var(--color-rule); }
 .windy-map-panel .map-water-legend small, .windy-map-panel .map-water-legend #simulationLegendGateThresholds { color:var(--map-ink); font-size:var(--text-xs); }
 .simulation-timeline { background:var(--map-light); color:var(--map-ink); border-top:1px solid var(--map-rule); box-shadow:none; backdrop-filter:none; }
 .timeline-spatial-kpis { border-bottom:1px solid var(--map-rule); }
-.spatial-kpi-group > strong, .spatial-pill, .spatial-click-hint { color:var(--map-ink); }
+.spatial-kpi-group > strong, .spatial-pill, .spatial-click-hint, .spatial-context-notes { color:var(--map-ink); }
 .spatial-pill { border-color:var(--map-rule); background:var(--map-soft); }
 .spatial-pill.pill-safe { color:var(--ec-safe); }
 .spatial-pill.pill-caution { color:var(--ec-caution); }
