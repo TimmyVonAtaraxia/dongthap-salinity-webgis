@@ -51,10 +51,12 @@ def verify_git_blob(directory: Path, revision: str = "HEAD") -> list[str]:
     return errors
 
 
-def verify_input_files(manifest: dict) -> list[str]:
+def verify_input_files(manifest: dict, directory: Path | None = None) -> list[str]:
     errors = []
     for entry in manifest.get("input_files", []):
         path = Path(entry["file"])
+        if not path.is_absolute():
+            path = (directory / path) if directory is not None else path
         if not path.is_file():
             errors.append(f"input_missing:{path}")
             continue
@@ -67,7 +69,8 @@ def verify_input_files(manifest: dict) -> list[str]:
 
 def csv_summary(path: Path) -> dict:
     if not path.exists():
-        return {"rows": 0, "stations": 0, "first": None, "last": None, "ambiguous": 0}
+        return {"rows": 0, "stations": 0, "first": None, "last": None,
+                "ambiguous": 0, "numeric_values": 0, "unique_station_date_value": 0}
     with path.open(encoding="utf-8-sig", newline="") as source:
         rows = list(csv.DictReader(source))
     dates = sorted(row["observation_time"] for row in rows if row.get("observation_time"))
@@ -78,6 +81,7 @@ def csv_summary(path: Path) -> dict:
         "last": dates[-1] if dates else None,
         "ambiguous": sum("OBSERVED_FORECAST_AMBIGUOUS" in row.get("quality_flag", "") for row in rows),
         "numeric_values": sum(bool(row.get("value")) for row in rows),
+        "unique_station_date_value": len({(row.get("station_id", ""), row.get("observation_time", ""), row.get("value", "")) for row in rows}),
     }
 
 
@@ -93,7 +97,7 @@ def main() -> None:
         "scope": "Tasks 1-4; no merge into main checkout",
         "manifests": checked,
         "git_blob_errors": committed,
-        "source_pdf_errors": verify_input_files(ocr_manifest),
+        "source_pdf_errors": verify_input_files(ocr_manifest, directory=ocr),
         "observed": csv_summary(bulletin / "observed_salinity.csv"),
         "forecast": csv_summary(bulletin / "forecast_salinity.csv"),
         "ocr_observed": csv_summary(ocr / "observed_salinity.csv"),

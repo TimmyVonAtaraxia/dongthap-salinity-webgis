@@ -56,6 +56,24 @@ EXPECTED_COLUMNS = [
 ]
 
 HEADERS = {"User-Agent": "TLCN-academic-data-collection/1.0"}
+HISTORICAL_CANDIDATES = {
+    "NCHMF (nchmf.gov.vn)",
+    "Ban Chỉ đạo PCTT / Cục Quản lý đê điều và PCTT",
+    "PCTT Tiền Giang / Cổng TTĐT Tiền Giang / Bến Tre",
+    "Open Development Mekong CKAN salinity search",
+    "World Bank Documents API & Zenodo 18041172",
+}
+
+
+def mark_historical_probes(rows: list[dict]) -> list[dict]:
+    """Make previously reported, unrerun probes explicit in the inventory."""
+    for row in rows:
+        if row.get("candidate") in HISTORICAL_CANDIDATES:
+            row["archived_via"] = "prior_probe_not_rechecked"
+            note = str(row.get("note", ""))
+            if not note.startswith("Prior probe (not rechecked"):
+                row["note"] = f"Prior probe (not rechecked in this run): {note}"
+    return rows
 
 
 def _load_tg_normalizer():
@@ -330,6 +348,10 @@ def parse_siwrr_pdf(pdf_bytes: bytes, pdf_url: str, bulletin_date: str) -> tuple
         lines = [ln.strip() for ln in txt.splitlines() if ln.strip()]
         # Detect month columns header on page (e.g., "12/2019 1/2020 ... 5/2020" or "Tháng 3 Tháng 4 Tháng 5" or "1 2 3 4 5")
         for ln in lines:
+            single_month = re.search(r"Bảng\s+\d+.*Tháng\s+(1[0-2]|[1-9])/(20\d{2})", ln, re.IGNORECASE)
+            if single_month:
+                active_months = [f"{int(single_month.group(2)):04d}-{int(single_month.group(1)):02d}-01"]
+                break
             ym_hits = re.findall(r"\b(1[0-2]|[1-9])/(20\d{2})\b", ln)
             if len(ym_hits) >= 2:
                 active_months = [f"{int(y):04d}-{int(m):02d}-01" for m, y in ym_hits]
@@ -353,18 +375,27 @@ def parse_siwrr_pdf(pdf_bytes: bytes, pdf_url: str, bulletin_date: str) -> tuple
 
         # Collapse wrapped station labels so station + km + values are parsed reliably
         for l_idx, ln in enumerate(lines, 1):
-            # Look for value sequences like "10-12 14-16 17-21 19-22 16-18"
-            m_vals = re.search(
-                r"(\(\d+\)|c\.\s*[A-Za-zÀ-ỹ\s]+|s\.\s*[A-Za-zÀ-ỹ\s]+|K\.\s*[A-Za-zÀ-ỹ\s]+)?\s+"
-                r"((?:\d+(?:[,.]\d+)?-\d+(?:[,.]\d+)?|<\s*\d+(?:[,.]\d+)?)(?:\s+(?:\d+(?:[,.]\d+)?-\d+(?:[,.]\d+)?|<\s*\d+(?:[,.]\d+)?)){1,5})",
-                ln,
-            )
-            if not m_vals:
-                continue
-            tokens = m_vals.group(2).split()
+            if len(active_months) == 1:
+                # Single-month tables have one range and a distance column.
+                # Require the distance marker to avoid narrative ranges.
+                one = re.match(r"^(.*?)\s*\(\d+\)\s+(\d+(?:[,.]\d+)?-\d+(?:[,.]\d+)?)(?:\s|$)", ln)
+                if not one:
+                    continue
+                prefix_text = one.group(1).strip()
+                tokens = [one.group(2)]
+            else:
+                # Look for value sequences like "10-12 14-16 17-21 19-22 16-18"
+                m_vals = re.search(
+                    r"(\(\d+\)|c\.\s*[A-Za-zÀ-ỹ\s]+|s\.\s*[A-Za-zÀ-ỹ\s]+|K\.\s*[A-Za-zÀ-ỹ\s]+)?\s+"
+                    r"((?:\d+(?:[,.]\d+)?-\d+(?:[,.]\d+)?|<\s*\d+(?:[,.]\d+)?)(?:\s+(?:\d+(?:[,.]\d+)?-\d+(?:[,.]\d+)?|<\s*\d+(?:[,.]\d+)?)){1,5})",
+                    ln,
+                )
+                if not m_vals:
+                    continue
+                tokens = m_vals.group(2).split()
+                prefix_text = ln[: m_vals.start()].strip()
             if len(tokens) != len(active_months):
                 continue
-            prefix_text = ln[: m_vals.start()].strip()
             # Backtrack up to 2 previous lines if station name wrapped onto preceding line
             if len(prefix_text) < 3 or prefix_text.startswith("("):
                 prev_parts = []
@@ -641,6 +672,7 @@ def collect_all() -> dict:
         },
     ])
 
+    inventory_rows = mark_historical_probes(inventory_rows)
     inv_path = OUT / "source_inventory.csv"
     inv_fields = ["candidate", "url", "agency", "years", "found", "format", "has_table", "archived_via", "note"]
     with inv_path.open("w", newline="", encoding="utf-8-sig") as f:

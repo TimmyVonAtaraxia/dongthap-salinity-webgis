@@ -12,6 +12,8 @@ from scripts.open_items.collect_bulletins_2016_2020 import (
     split_and_write_salinity_csvs,
     _parse_range_midpoint,
     is_verified_station,
+    parse_siwrr_pdf,
+    mark_historical_probes,
 )
 
 
@@ -177,6 +179,22 @@ class TestOpenItemsBulletins(unittest.TestCase):
         self.assertTrue(is_verified_station("Hòa Bình"))
         self.assertFalse(is_verified_station("xuất hiện nước ngọt đến hết mùa khô. Giao Long"))
         self.assertFalse(is_verified_station("Vàm"))
+
+    def test_single_month_april_bulletin_forecast_is_kept(self) -> None:
+        pdf = Path(__file__).resolve().parents[1] / "data/external/bulletins_2016_2020_20261129/siwrr/raw/siwrr_369.pdf"
+        _, forecasts = parse_siwrr_pdf(pdf.read_bytes(), "https://siwrr.org.vn/source.pdf", "2016-04-25")
+        matches = [row for row in forecasts if row["station_id"] == "BINH_DAI"
+                   and row["observation_time"] == "2016-05-01" and row["raw_cell"] == "22-24"]
+        self.assertEqual(len(matches), 1)
+        self.assertIsNone(matches[0]["value"])
+
+    def test_unchecked_portal_probe_is_marked_historical(self) -> None:
+        rows = [{"candidate": "Open Development Mekong CKAN salinity search",
+                 "found": "2021-2022_only", "archived_via": "live API",
+                 "note": "10 matching packages"}]
+        result = mark_historical_probes(rows)
+        self.assertEqual(result[0]["archived_via"], "prior_probe_not_rechecked")
+        self.assertIn("not rechecked", result[0]["note"])
 
 
 if __name__ == "__main__":

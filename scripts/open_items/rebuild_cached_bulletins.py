@@ -11,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from scripts.open_items.collect_bulletins_2016_2020 import (
-    OUT, SIWRR_TARGETS, _sha256_file, parse_siwrr_pdf,
+    OUT, SIWRR_TARGETS, _sha256_file, mark_historical_probes, parse_siwrr_pdf,
     split_and_write_salinity_csvs,
 )
 
@@ -35,6 +35,7 @@ def main() -> None:
         records.extend(fc)
         mask = inventory["candidate"].str.contains(f"id={aid} ", regex=False)
         inventory.loc[mask, "note"] = f"Extracted {len(obs)} observed station peaks, {len(fc)} conservative forecast table cells."
+    inventory = pd.DataFrame(mark_historical_probes(inventory.to_dict("records")))
     inventory.to_csv(inventory_path, index=False, encoding="utf-8-sig")
     obs_path, fc_path = split_and_write_salinity_csvs(records, OUT)
     obs_df = pd.read_csv(obs_path, dtype=str).fillna("")

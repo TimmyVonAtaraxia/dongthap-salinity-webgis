@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,13 +21,17 @@ def sha(path: Path) -> str:
 def main() -> None:
     parent = json.loads((MAIN / "manifest.json").read_text(encoding="utf-8"))
     source_files = []
+    source_copy_dir = OUT / "source_pdf"
+    source_copy_dir.mkdir(parents=True, exist_ok=True)
     for stem in ("22905", "22844", "19054"):
         name = f"raw/{stem}.pdf"
         entry = next(f for f in parent["files"] if f["file"] == name)
-        source_files.append({"file": str(MAIN / name), "url": entry["url"],
-                             "bytes": (MAIN / name).stat().st_size, "sha256": sha(MAIN / name)})
+        copy = source_copy_dir / f"{stem}.pdf"
+        shutil.copyfile(MAIN / name, copy)
+        source_files.append({"file": copy.relative_to(OUT).as_posix(), "url": entry["url"],
+                             "bytes": copy.stat().st_size, "sha256": sha(copy)})
     page_audit = []
-    files = []
+    files = list(source_files)
     for stem, page in PAGE_SPECS:
         path = OUT / "pages" / f"{stem}_p{page}.png"
         with Image.open(path) as image:
