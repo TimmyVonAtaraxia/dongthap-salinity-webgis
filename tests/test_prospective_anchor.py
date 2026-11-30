@@ -124,3 +124,4 @@ class SnapshotScriptTests(unittest.TestCase):
         self.assertIn('cycle.lock', text)
         self.assertIn('verify_anchors', text)
         self.assertNotRegex(text, r'&\s*git[^\n]*\bpush\b')
+        self.assertIn("-ne 'collectData'", text)

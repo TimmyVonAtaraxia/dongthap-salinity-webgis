@@ -16,6 +16,11 @@ foreach ($window in @(@(525, 585), @(1005, 1065))) {
 if (Test-Path -LiteralPath (Join-Path $RepoRoot 'data\prospective\cycle.lock')) {
     throw 'data\prospective\cycle.lock exists: a cycle is running. Try again later.'
 }
+# The weekly scheduled task runs unattended: commit only on the season branch, never on whatever is checked out.
+$branch = (& git -C $RepoRoot branch --show-current).Trim()
+if ($branch -ne 'collectData') {
+    throw "Checkout is on '$branch', not 'collectData': snapshot skipped. Switch back, then rerun."
+}
 
 $check = "import sys,json;sys.path.insert(0,r'$RepoRoot');" +
          "from scripts.prospective.run_daily_cycle import LOG,ANCHORS,verify_log;" +
