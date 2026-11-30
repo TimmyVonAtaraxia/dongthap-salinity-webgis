@@ -20,6 +20,7 @@ PROTOCOL_V2=ROOT/'data/holdout/prospective_2026_27_protocol_v2.json'
 LOG=ROOT/'data/prospective/daily_issue_log.csv'
 LOCK=LOG.parent/'cycle.lock'
 RUNS_DIR=LOG.parent/'runs'
+ANCHORS=LOG.parent/'log_anchors.csv'
 # The scheduled task runs with ExecutionTimeLimit = 1 hour (scripts/prospective/register_task.ps1), so a lock
 # older than 2 hours cannot belong to a live cycle: it is orphaned (killed process, power loss).
 STALE_LOCK_HOURS=2
@@ -193,7 +194,13 @@ def cycle_body(now_utc):
     """Unchanged cycle steps; runs only while the lock is held."""
     from scripts.live.sources import SOURCES
     from scripts.prospective.score_issues import score_issues
+    from scripts.prospective.anchor_log import AnchorMismatch, verify_anchors, write_anchor
     verify_log(LOG)
+    if ANCHORS.exists():  # first cycle after deployment: no anchor yet, only write one at the end
+        try: verify_anchors(LOG,ANCHORS)
+        except AnchorMismatch as exc:
+            log_event(RUNS_DIR,'ANCHOR_MISMATCH',errors=exc.errors)
+            raise
     replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
     runs=[]
     for source in SOURCES:
@@ -208,7 +215,8 @@ def cycle_body(now_utc):
             if (p['protocol_id'],local_day(now).isoformat(),station,h) not in existing:
                 count+=append_issue(LOG,make_issue(station,h,utcnow()))
     scores=score_issues()
-    return {'new_attempts':count,'scores':len(scores),'runs':runs}
+    anchored=write_anchor(LOG,LIVE/'ec_live_2026_27.csv',ANCHORS,utcnow())
+    return {'new_attempts':count,'scores':len(scores),'runs':runs,'anchor_written':anchored}
 
 
 if __name__=='__main__':
