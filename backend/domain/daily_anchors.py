@@ -132,10 +132,13 @@ def read_station_locations(path):
 
 def location_policy_tier(row):
     """'STRICT', 'RESEARCH' or None for one location row (independent of scope)."""
-    if row.get('coordinate') is None or row['review_state'] != 'OWNER_APPROVED' or row['link_status'] != 'VERIFIED':
+    # Owner decision 01/12: STRICT needs a VERIFIED coordinate AND a VERIFIED river link; RESEARCH accepts a
+    # VERIFIED or owner-approved APPROXIMATE coordinate with a VERIFIED or PROVISIONAL link (never REJECTED/NONE).
+    if (row.get('coordinate') is None or row['review_state'] != 'OWNER_APPROVED'
+            or row['link_status'] not in ('VERIFIED', 'PROVISIONAL')):
         return None
     quality, eligibility = row['coordinate_quality'], row['anchor_eligibility']
-    if quality == 'VERIFIED' and eligibility == 'STRICT':
+    if quality == 'VERIFIED' and eligibility == 'STRICT' and row['link_status'] == 'VERIFIED':
         return 'STRICT'
     if quality in ('VERIFIED', 'APPROXIMATE') and eligibility in ('STRICT', 'RESEARCH_IF_APPROVED'):
         return 'RESEARCH'

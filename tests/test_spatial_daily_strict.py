@@ -144,6 +144,29 @@ class LocationPolicyTests(unittest.TestCase):
         self.assertEqual(da.location_policy_tier(next(r for r in self.locations
                                                       if r['location_id'] == 'TEST_LOC_VAM_KENH')), 'STRICT')
 
+    def test_research_accepts_provisional_link_strict_does_not(self):
+        # Owner decision 01/12: RESEARCH = VERIFIED or owner-approved APPROXIMATE coordinates; a VERIFIED river
+        # link is required only for STRICT. REJECTED / NONE links stay excluded. NOT_PROPOSED / PROPOSED rows stay out.
+        base = dict(coordinate=[106.6, 10.3], review_state='OWNER_APPROVED', coordinate_quality='APPROXIMATE',
+                    anchor_eligibility='RESEARCH_IF_APPROVED', link_status='PROVISIONAL')
+        self.assertEqual(da.location_policy_tier(base), 'RESEARCH')
+        self.assertIsNone(da.location_policy_tier(dict(base, link_status='NONE')))
+        self.assertIsNone(da.location_policy_tier(dict(base, link_status='REJECTED')))
+        self.assertIsNone(da.location_policy_tier(dict(base, review_state='PROPOSED_FOR_OWNER')))
+        verified = dict(base, coordinate_quality='VERIFIED', anchor_eligibility='STRICT')
+        self.assertEqual(da.location_policy_tier(verified), 'RESEARCH')  # provisional link: not STRICT
+        self.assertEqual(da.location_policy_tier(dict(verified, link_status='VERIFIED')), 'STRICT')
+
+    def test_real_v3_file_parses_and_unapproved_rows_give_no_anchor(self):
+        real = Path(r'D:\Study\TLCN-spatial\data\metadata\station_location_v3_20261201\station_location_v3.csv')
+        if not real.exists():
+            self.skipTest('v3 file not present on this machine')
+        rows = da.read_station_locations(real)
+        self.assertEqual(len(rows), 103)
+        self.assertFalse([r['location_id'] for r in rows if da.location_policy_tier(r) == 'STRICT'])
+        self.assertFalse([r['location_id'] for r in rows if r['review_state'] != 'OWNER_APPROVED'
+                          and da.location_policy_tier(r)])
+
 
 class RouteArtifactTests(unittest.TestCase):
     def test_manifest_hashes_and_routes(self):
