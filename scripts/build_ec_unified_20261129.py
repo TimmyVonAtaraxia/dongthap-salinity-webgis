@@ -138,7 +138,9 @@ def read_source(source: str, path: Path, aliases: dict, audits: dict) -> list:
                 clock = "07:00"
         observed, reason = observation_date(observed, audits.get((source, line)))
         raw_cell = row.get("raw_cell", "")
-        if row.get("parameter") == "salinity" and raw_cell and CELL.fullmatch(raw_cell.strip()) is None:
+        if (row.get("parameter") == "salinity" and raw_cell
+                and source != "bulletins_2016_2020_20261129"
+                and CELL.fullmatch(raw_cell.strip()) is None):
             reason = reason or "MISSING_VALUE"
         reason = reason or ("" if aggregation else "AGGREGATION_UNKNOWN")
         station = aliases.get(station_id, "TAN_CHAU" if station_id == "MRC_019803" else station_key(station_id))
@@ -152,11 +154,12 @@ def read_source(source: str, path: Path, aliases: dict, audits: dict) -> list:
     return entries
 
 
-def build(out_dir: Path) -> dict:
+def build(out_dir: Path, inputs: list[tuple[str, Path]] | None = None,
+          source_id: str = "ec_unified_20261129", use_role: str | None = None) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     aliases = {r["source_station_id"]: r["canonical_station"] for _, r in read_rows(STATIONS)}
     audits = {(r["input_dataset"], int(r["source_row"])): r for _, r in read_rows(AUDIT)}
-    inputs = input_files()
+    inputs = input_files() if inputs is None else inputs
     all_rows = pd.DataFrame([row for source, path in inputs for row in read_source(source, path, aliases, audits)])
     accepted_candidates = all_rows[all_rows.reject_reason.eq("")]
     dropped = all_rows[all_rows.reject_reason.ne("")]
@@ -200,7 +203,7 @@ def build(out_dir: Path) -> dict:
              for name, part in kept.groupby("station")}
     output_names = ("ec_unified.csv", "rejected.csv", "duplicates.csv", "sensitivity_pss78.csv")
     manifest = {
-        "source_id": "ec_unified_20261129", "source_url": "project MRC and normalized salinity sources",
+        "source_id": source_id, "source_url": "project MRC and normalized salinity sources",
         "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex",
         "files": [{"file": name, "url": None, "bytes": (out_dir / name).stat().st_size,
                    "sha256": sha(out_dir / name)} for name in output_names],
@@ -217,6 +220,8 @@ def build(out_dir: Path) -> dict:
                           dict.fromkeys([STATIONS, AUDIT, *(p for _, p in inputs)])},
         "source_example_rows": kept[list(FIELDS)].head(3).to_dict("records"), "coverage": cover,
     }
+    if use_role is not None:
+        manifest["use_role"] = use_role
     (out_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return manifest
 
