@@ -41,6 +41,21 @@ def station_key(source_id: str) -> str:
     return key if len(key) <= 60 else key[:47] + "_" + sha256(key.encode()).hexdigest()[:12]
 
 
+def open_items_aliases() -> pd.DataFrame:
+    """Map bulletin IDs to canonical IDs while leaving source CSVs untouched."""
+    rows = []
+    for dataset in ("bulletins_2016_2020_20261129", "nchmf_ocr_20261129"):
+        path = EXTERNAL / dataset / "observed_salinity.csv"
+        if not path.is_file():
+            continue
+        source = pd.read_csv(path, usecols=["station_id", "station_name"], dtype=str)
+        for station_id, part in source.groupby("station_id", sort=True):
+            rows.append({"source_station_id": station_id, "station_id": station_id,
+                         "canonical_station": station_key(station_id),
+                         "original_name": part.station_name.iloc[0]})
+    return pd.DataFrame(rows, columns=["source_station_id", "station_id", "canonical_station", "original_name"])
+
+
 def line_points(geometry: bytes) -> tuple:
     # GeoPackage header followed by an ordinary XY WKB LineString.
     envelopes = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}
@@ -264,10 +279,15 @@ def catalog() -> pd.DataFrame:
         ("era5_hourly_cuatieu_20261129", "10 m wind vector;mean sea level pressure", "m/s;Pa", "REANALYSIS", "Copernicus CDS ERA5"),
         ("glofas_multipoint_20261129", "daily river discharge", "m3/s", "SIMULATED", "Copernicus EWDS GloFAS"),
         ("gtsm_cuatieu_20261129", "total water level;surge", "m", "REANALYSIS", "Copernicus CDS GTSM"),
+        ("bulletins_2016_2020_20261129", "salinity period maxima;forecast ranges", "g/L", "REPORTED_BULLETIN;FORECAST", "SIWRR;KTTV Nam Bo"),
+        ("nchmf_ocr_20261129", "salinity period maxima;forecast peaks", "‰", "REPORTED_BULLETIN;FORECAST", "Dai KTTV Nam Bo"),
+        ("riverbed_bathymetry_20261129", "riverbed source search", "not applicable", "metadata_only", "open catalog search"),
+        ("source_verification_unep_dhi", "project verification", "not applicable", "metadata_only", "UNEP-DHI"),
     ]
     rows = []
     for folder_name, variables, units, dtype, source in specs:
-        folder = EXTERNAL / folder_name
+        folder = (ROOT / "docs/open_items/source_verification_unep_dhi"
+                  if folder_name == "source_verification_unep_dhi" else EXTERNAL / folder_name)
         path = folder / "manifest.json"
         if not path.exists() and folder_name == "new_data_search_20261029":
             path = folder / "official_tiengiang_salinity_manifest.json"
@@ -303,8 +323,9 @@ if __name__ == "__main__":
     catalog_path = META / "data_catalog_20261129.csv"
     station_frame = stations()
     station_frame.to_csv(station_path, index=False, encoding="utf-8-sig")
-    station_frame[["source_station_id", "station_id", "canonical_station", "original_name"]].to_csv(
-        ALIASES, index=False, encoding="utf-8-sig")
+    aliases = pd.concat([station_frame[["source_station_id", "station_id", "canonical_station", "original_name"]],
+                         open_items_aliases()], ignore_index=True).drop_duplicates("source_station_id", keep="first")
+    aliases.to_csv(ALIASES, index=False, encoding="utf-8-sig")
     catalog().to_csv(catalog_path, index=False, encoding="utf-8-sig")
     print(station_path)
     print(catalog_path)
