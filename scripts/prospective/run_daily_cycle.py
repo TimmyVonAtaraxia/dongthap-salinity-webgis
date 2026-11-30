@@ -18,6 +18,11 @@ from scripts.live.features import build_live_features
 PROTOCOL=ROOT/'data/holdout/prospective_2026_27_protocol.json'
 PROTOCOL_V2=ROOT/'data/holdout/prospective_2026_27_protocol_v2.json'
 LOG=ROOT/'data/prospective/daily_issue_log.csv'
+LOCK=LOG.parent/'cycle.lock'
+RUNS_DIR=LOG.parent/'runs'
+# The scheduled task runs with ExecutionTimeLimit = 1 hour (scripts/prospective/register_task.ps1), so a lock
+# older than 2 hours cannot belong to a live cycle: it is orphaned (killed process, power loss).
+STALE_LOCK_HOURS=2
 COLUMNS=['issue_id','protocol_id','issued_at_utc','issue_date','station','h','target_date','status','model','ec_mS_m',
          'persistence_ec_mS_m','ec_age_days','fallback_reason','features_json','feature_sources_json','model_sha256',
          'prev_row_sha256','row_sha256']
@@ -127,32 +132,85 @@ def make_issue(station,h,now):
     return row
 
 
+class CycleLocked(RuntimeError):
+    """Another cycle holds a lock younger than STALE_LOCK_HOURS; nothing is issued or written to the log."""
+
+
+def log_event(runs_dir,event,**fields):
+    runs_dir=Path(runs_dir); runs_dir.mkdir(parents=True,exist_ok=True)
+    record={'event':event,'at_utc':stamp(utcnow()),**fields}
+    with (runs_dir/'lock_events.jsonl').open('a',encoding='utf-8',newline='\n') as stream:
+        stream.write(json.dumps(record,ensure_ascii=False,sort_keys=True)+'\n')
+
+
+def _compact(moment):
+    return moment.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+
+
+def acquire_lock(lock_path,now_utc,runs_dir):
+    """Create the cycle lock, recovering an orphaned one.
+
+    A lock at least STALE_LOCK_HOURS old is orphaned: the scheduled task is limited to 1 hour of run time, so
+    no live cycle can still own it. Such a lock is moved (never deleted) to runs_dir/stale_locks/, the event is
+    logged to runs_dir/lock_events.jsonl and the lock is taken again exactly once. A younger lock raises
+    CycleLocked after logging LOCK_HELD. The lock age comes from its JSON acquired_at_utc, else the file mtime.
+    """
+    import os
+    lock_path=Path(lock_path); runs_dir=Path(runs_dir)
+    lock_path.parent.mkdir(parents=True,exist_ok=True)
+    payload=json.dumps({'acquired_at_utc':stamp(now_utc),'pid':os.getpid()})
+    for attempt in (0,1):
+        try:
+            with lock_path.open('x',encoding='utf-8') as stream: stream.write(payload)
+            return lock_path
+        except FileExistsError:
+            if attempt: raise
+        content=lock_path.read_text(encoding='utf-8',errors='replace')
+        try: acquired=datetime.fromisoformat(json.loads(content)['acquired_at_utc'].replace('Z','+00:00'))
+        except (ValueError,KeyError,TypeError,AttributeError):
+            acquired=datetime.fromtimestamp(lock_path.stat().st_mtime,timezone.utc)
+        age_hours=(now_utc-acquired).total_seconds()/3600
+        if age_hours<STALE_LOCK_HOURS:
+            log_event(runs_dir,'LOCK_HELD',lock_acquired_at_utc=stamp(acquired),age_hours=round(age_hours,3),lock_content=content)
+            raise CycleLocked(f'cycle.lock held since {stamp(acquired)}')
+        stale=runs_dir/'stale_locks'; stale.mkdir(parents=True,exist_ok=True)
+        target=stale/f'cycle.lock.{_compact(acquired)}.{_compact(now_utc)}'
+        lock_path.replace(target)
+        log_event(runs_dir,'STALE_LOCK_RECOVERED',lock_acquired_at_utc=stamp(acquired),age_hours=round(age_hours,3),
+                  lock_content=content,moved_to=str(target))
+
+
 def run_daily_cycle(now_utc: datetime) -> dict:
-    from scripts.live.sources import SOURCES
-    from scripts.prospective.score_issues import score_issues
     p=protocol(local_day(now_utc).isoformat())
     validate_issue_date(local_day(now_utc).isoformat(),utcnow())
-    LOG.parent.mkdir(parents=True,exist_ok=True)
-    lock=LOG.parent/'cycle.lock'
-    with lock.open('x',encoding='utf-8') as stream: stream.write(stamp(utcnow()))
+    acquire_lock(LOCK,utcnow(),RUNS_DIR)
     try:
-        verify_log(LOG)
-        replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
-        runs=[]
-        for source in SOURCES:
-            folder=collect(source,local_day(now_utc)-timedelta(days=30),utcnow())
-            merge_live([folder],LIVE/'ec_live_2026_27.csv');runs.append(str(folder.relative_to(ROOT)))
-        write_rows(LIVE/'mrc_ec_new.csv',[r for r in read_rows(LIVE/'ec_live_2026_27.csv') if r['source_id']=='mrc' and r['observation_date']>'2023-12-31'],EC_COLUMNS)
-        now=utcnow();p=protocol(local_day(now).isoformat());record_missed(LOG,now)
-        existing={(r['protocol_id'],r['issue_date'],r['station'],int(r['h'])) for r in verify_log(LOG)}
-        count=0
-        for station in p['stations']:
-            for h in p['horizons']:
-                if (p['protocol_id'],local_day(now).isoformat(),station,h) not in existing:
-                    count+=append_issue(LOG,make_issue(station,h,utcnow()))
-        scores=score_issues()
-        return {'new_attempts':count,'scores':len(scores),'runs':runs}
-    finally: lock.unlink()
+        return cycle_body(now_utc)
+    finally: LOCK.unlink(missing_ok=True)
 
 
-if __name__=='__main__': print(json.dumps(run_daily_cycle(utcnow()),ensure_ascii=False))
+def cycle_body(now_utc):
+    """Unchanged cycle steps; runs only while the lock is held."""
+    from scripts.live.sources import SOURCES
+    from scripts.prospective.score_issues import score_issues
+    verify_log(LOG)
+    replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
+    runs=[]
+    for source in SOURCES:
+        folder=collect(source,local_day(now_utc)-timedelta(days=30),utcnow())
+        merge_live([folder],LIVE/'ec_live_2026_27.csv');runs.append(str(folder.relative_to(ROOT)))
+    write_rows(LIVE/'mrc_ec_new.csv',[r for r in read_rows(LIVE/'ec_live_2026_27.csv') if r['source_id']=='mrc' and r['observation_date']>'2023-12-31'],EC_COLUMNS)
+    now=utcnow();p=protocol(local_day(now).isoformat());record_missed(LOG,now)
+    existing={(r['protocol_id'],r['issue_date'],r['station'],int(r['h'])) for r in verify_log(LOG)}
+    count=0
+    for station in p['stations']:
+        for h in p['horizons']:
+            if (p['protocol_id'],local_day(now).isoformat(),station,h) not in existing:
+                count+=append_issue(LOG,make_issue(station,h,utcnow()))
+    scores=score_issues()
+    return {'new_attempts':count,'scores':len(scores),'runs':runs}
+
+
+if __name__=='__main__':
+    try: print(json.dumps(run_daily_cycle(utcnow()),ensure_ascii=False))
+    except CycleLocked: print(json.dumps({'status':'LOCK_HELD'}))
