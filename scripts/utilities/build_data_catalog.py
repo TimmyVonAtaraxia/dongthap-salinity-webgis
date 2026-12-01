@@ -1,66 +1,203 @@
-"""Build DATA_CATALOG.csv: one row per dataset unit in the main checkout (and the V4/V5 shadow stores).
+"""Build docs/DATA_CATALOG.csv: one row per data asset unit (folder or file) of the main checkout,
+plus the V4/V5 shadow stores. Read-only over data; writes only the output CSV.
 
-Read-only over data; writes only the output CSV. Run from the repository root:
-  .venv\\Scripts\\python.exe -I -B scripts\\utilities\\build_data_catalog.py --out docs/DATA_CATALOG.csv
+  .venv\\Scripts\\python.exe -I -B scripts\\utilities\\build_data_catalog.py
 
 Do not run inside 08:45-09:45 or 16:45-17:45 Asia/Ho_Chi_Minh (scheduler windows).
-Columns that need human judgement (role, status, source of truth) come from RULES below;
-the rest (size, file count, rows, formats, manifest, references, git tracking) is measured.
+
+A row is an ASSET UNIT (a dataset folder, a registry, a model run folder, a log), not an independent
+observation dataset. Counting rules:
+- artifact_row_count = data lines of every CSV in the unit (all roles mixed: observations, rejects,
+  duplicates, metrics...). It is a size indicator only.
+- observation_row_count = rows of the canonical observation file only, and only where KNOWN below
+  (otherwise NOT_APPLICABLE for non-observation assets, NOT_VERIFIED for observation assets).
+Status vocabulary for judgement fields: VERIFIED, NOT_VERIFIED, UNKNOWN, NOT_APPLICABLE.
+Consumers are classified by where a reference is found (git grep of the unit path or a distinctive
+file name): runtime_web (backend/, run_webgis.py, frontend/src), runtime_scheduler (scripts/prospective,
+scripts/live, V4/V5 task scripts), research (other scripts/, tools/, *.py under data/ or outputs/),
+test (tests/), docs (Markdown). A string hit is a reference, not proof of a read; KNOWN overrides
+record verified reads.
 """
 import argparse
 import csv
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EXTRA_ROOTS = {"TLCN-v4": Path(r"D:\Study\TLCN-v4"), "TLCN-v5": Path(r"D:\Study\TLCN-v5")}
-CODE_DIRS = ["backend", "scripts", "tools", "tests", "frontend/src", "run_webgis.py", "start.ps1"]
+NA, NV, UNK, VER = "NOT_APPLICABLE", "NOT_VERIFIED", "UNKNOWN", "VERIFIED"
 
-# (relative path prefix, layer, role, status, notes). First match wins; order = most specific first.
+# (prefix, kind, status, role). kind: raw_observation | derived_observation | simulated | forecast |
+# metadata | registry | model_artifact | protocol | issue_log | live_store | gis | research_output |
+# config | legacy | staging. status: SERVING | FROZEN_SERVING | SERVING_INPUT | LIVE_APPEND | FROZEN |
+# ACCEPTANCE | RESEARCH | REFERENCE | RAW_SOURCE | LEGACY | HISTORICAL_COPY | TEMP_OR_REBUILDABLE.
 RULES = [
-    ("data/derived/ec_unified_20261129", "derived", "Bộ EC hợp nhất phục vụ dự báo ngày và bản đồ ngày", "FROZEN_SERVING", "Bản chính thức; thuộc 90 tài sản khóa"),
-    ("data/derived/ec_unified_20261130", "derived", "Bộ EC hợp nhất bản nghiên cứu 30/11 (13.838 hàng)", "RESEARCH", "Không được backend đọc; bản 20261129 là bản phục vụ"),
-    ("data/derived/ec_peak_events_20261201", "derived", "Sự kiện đỉnh triều và đỉnh sửa (WP C)", "ACCEPTANCE", "Nạp vào dongthap_gis_acc; backend daily_anchors đọc"),
-    ("data/live", "live", "Kho dữ liệu sống mùa 2026-27, có retrieved_at_utc", "LIVE_APPEND", "Scheduler TLCN_DailyEC ghi; không sửa tay"),
-    ("data/prospective", "prospective", "Sổ phát hành V2, neo hash, điểm chấm, log chu kỳ", "LIVE_APPEND", "Append-only; hash chain + anchor"),
-    ("data/holdout", "frozen", "Protocol kiểm định và tập holdout đóng băng", "FROZEN", "Không sửa; protocol V1/V2"),
-    ("data/models/daily_registry.json", "model", "Registry mô hình EC ngày đang phục vụ", "FROZEN_SERVING", "Thuộc 90 tài sản khóa"),
-    ("data/models/multivariate_registry.json", "model", "Registry mô hình EC tháng 3 trạm", "FROZEN_SERVING", "Thuộc 90 tài sản khóa"),
-    ("data/models/estuary_boundary_v2.json", "model", "Hệ số biên cửa sông V2", "SERVING", "spatial_simulation đọc"),
-    ("data/models/future_ec_forecast_2024_2026", "model", "Dự báo EC nghiên cứu cũ 2024-2026", "LEGACY", "Không phải đầu ra mô hình Mỹ Tho hiện hành"),
-    ("data/models", "model", "Tệp mô hình/đánh giá phụ", "RESEARCH", ""),
-    ("data/research/mrc_ec_monthly_samples.csv", "derived", "1.378 mẫu EC tháng MRC 3 trạm (nhãn mô hình tháng)", "SERVING", "Nguồn nhãn của mô hình tháng"),
-    ("data/research/workspace.json", "derived", "Snapshot workspace (chế độ snapshot)", "SERVING", "Có workspace_manifest.json checksum"),
-    ("data/research", "derived", "Dữ liệu nghiên cứu workspace", "SERVING", ""),
-    ("data/metadata/station_master_v2.csv", "metadata", "Danh mục trạm chuẩn v2", "FROZEN_SERVING", "Thuộc 90 tài sản khóa"),
-    ("data/metadata/station_location_v", "metadata", "Vị trí trạm các phiên bản v3-v5 (WP C/D)", "ACCEPTANCE", "v4 nạp vào dongthap_gis_acc"),
-    ("data/metadata", "metadata", "Danh mục, từ điển, crosswalk", "REFERENCE", ""),
-    ("data/raw/ec/mrc", "raw", "EC MRC gốc 3 trạm", "RAW_SOURCE", "Bản gốc chính thức của EC tháng"),
-    ("data/raw", "raw", "Dữ liệu gốc", "RAW_SOURCE", ""),
-    ("data/external/multivariate_weather", "raw", "Khí tượng ERA5 tháng cho mô hình tháng", "SERVING_INPUT", "multivariate_inputs đọc"),
-    ("data/external/mrc_kratie_discharge_20261029", "raw", "Lưu lượng Kratie MRC", "SERVING_INPUT", "hydrology_inputs đọc"),
-    ("data/external/tien_manual_long_20261029", "raw", "Mực nước Tân Châu dài hạn", "SERVING_INPUT", "hydrology_inputs đọc"),
-    ("data/external/tien_manual_2024_2026_20261029", "raw", "Mực nước Tân Châu 2024-2026", "SERVING_INPUT", "hydrology_inputs đọc"),
-    ("data/external", "raw", "Nguồn ngoài đã tải, có manifest", "RAW_SOURCE", ""),
-    ("data/8file", "raw", "Bộ 8 tệp người dùng cung cấp (cống, trạm, quy tắc)", "REFERENCE", ""),
-    ("data/biengioi", "gis", "Ranh giới hành chính và hành lang sông Tiền", "SERVING", "Bản đồ"),
-    ("data/network", "gis", "Mạng tuyến sông routes_v1", "ACCEPTANCE", ""),
-    ("data/processed", "derived", "Dữ liệu đã xử lý (GIS, EC, GloFAS)", "REFERENCE", ""),
-    ("data/staging", "staging", "Dữ liệu trung gian", "TEMP_OR_REBUILDABLE", ""),
-    ("data/features", "derived", "Bảng đặc trưng tháng v2", "RESEARCH", ""),
-    ("data/contracts", "config", "Hợp đồng dữ liệu cống", "SERVING", ""),
-    ("data/archive", "legacy", "Dữ liệu cũ, DO_NOT_USE", "LEGACY", "Giữ để truy vết"),
-    ("data/irrigation_gates_template.csv", "config", "Mẫu nhập cống", "REFERENCE", ""),
-    ("runs/daily_ec", "model", "Artifact mô hình EC ngày V1/V2", "FROZEN_SERVING", "Thuộc 90 tài sản khóa"),
-    ("runs/multivariate_ec", "model", "Artifact mô hình EC tháng 3 trạm", "FROZEN_SERVING", "Hash trong multivariate_registry"),
-    ("runs", "model", "Artifact thí nghiệm cũ", "RESEARCH", ""),
-    ("TLCN-v4:data/prospective_v4", "prospective", "Sổ chạy bóng V4, neo, log tác vụ", "LIVE_APPEND", "Scheduler TLCN_V4Shadow ghi"),
-    ("TLCN-v4:data/live_v4", "live", "Kho dữ liệu sống V4 (ECMWF, telemetry)", "LIVE_APPEND", "Scheduler TLCN_V4Collect ghi"),
-    ("TLCN-v5:data/prospective_v4", "prospective", "Bản sao sổ V4 nằm trong nhánh V5 (kế thừa khi tách nhánh)", "HISTORICAL_COPY", "Scheduler không ghi vào đây; bản thật ở TLCN-v4"),
-    ("TLCN-v5:data/prospective_v5", "prospective", "Sổ chạy bóng V5, neo, sự kiện", "LIVE_APPEND", "Scheduler TLCN_V5Shadow ghi"),
-    ("TLCN-v5:runs/daily_ec_v5_candidates", "model", "Artifact ứng viên V5", "FROZEN", "Thuộc 90 tài sản khóa"),
+    ("data/derived/ec_unified_20261129", "derived_observation", "FROZEN_SERVING", "Bộ EC hợp nhất phục vụ dự báo ngày và bản đồ ngày"),
+    ("data/derived/ec_unified_20261130", "derived_observation", "RESEARCH", "Bộ EC hợp nhất bản nghiên cứu 30/11"),
+    ("data/derived/ec_peak_events_20261201", "derived_observation", "ACCEPTANCE", "Sự kiện đỉnh triều, lần xuất hiện, bản sửa, nhãn ngày đã sửa (WP C)"),
+    ("data/live", "live_store", "LIVE_APPEND", "Kho dữ liệu sống mùa 2026-27"),
+    ("data/prospective_v3", "protocol", "RESEARCH", "Bản nháp protocol chạy bóng V3 (chưa từng đăng ký scheduler)"),
+    ("data/prospective", "issue_log", "LIVE_APPEND", "Sổ phát hành V2, neo hash, điểm chấm, log chu kỳ"),
+    ("data/holdout/prospective", "protocol", "FROZEN", "Protocol kiểm định triển vọng (V1 lưu vết, V2 hiệu lực)"),
+    ("data/holdout", "protocol", "FROZEN", "Tập holdout đóng băng của mô hình ngày V1/V2"),
+    ("data/models/daily_registry.json", "registry", "FROZEN_SERVING", "Registry mô hình EC ngày"),
+    ("data/models/multivariate_registry.json", "registry", "FROZEN_SERVING", "Registry mô hình EC tháng 3 trạm"),
+    ("data/models/estuary_boundary_v2.json", "model_artifact", "SERVING", "Hệ số biên cửa sông V2"),
+    ("data/models/future_ec_forecast_2024_2026", "forecast", "LEGACY", "Dự báo EC nghiên cứu cũ 2024-2026"),
+    ("data/models", "research_output", "RESEARCH", "Tệp mô hình/đánh giá phụ"),
+    ("data/research/mrc_ec_monthly_samples.csv", "derived_observation", "SERVING", "Mẫu EC tháng MRC 3 trạm (nhãn mô hình tháng)"),
+    ("data/research/workspace", "derived_observation", "SERVING", "Snapshot workspace cho chế độ snapshot"),
+    ("data/research/experiment_registry.json", "registry", "SERVING", "Registry thí nghiệm hồi cứu hiển thị trên web"),
+    ("data/research", "research_output", "REFERENCE", "Dữ liệu nghiên cứu workspace"),
+    ("data/metadata/station_master_v2.csv", "metadata", "FROZEN_SERVING", "Danh mục trạm chuẩn v2"),
+    ("data/metadata/station_location_v5", "metadata", "ACCEPTANCE", "Vị trí trạm v5: bản nạp dongthap_gis_acc (103 dòng)"),
+    ("data/metadata/station_location_v4", "metadata", "ACCEPTANCE", "Vị trí trạm v4: dùng ở lần nạp thử cụm riêng và test"),
+    ("data/metadata/station_location_v3", "metadata", "REFERENCE", "Vị trí trạm v3: hợp đồng cột và lịch sử quyết định"),
+    ("data/metadata", "metadata", "REFERENCE", "Danh mục, từ điển, crosswalk"),
+    ("data/raw/ec/mrc", "raw_observation", "RAW_SOURCE", "EC MRC gốc Tân Châu, Mỹ Tho"),
+    ("data/raw/tide", "simulated", "RAW_SOURCE", "Triều thiên văn/mực nước gốc"),
+    ("data/raw", "raw_observation", "RAW_SOURCE", "Dữ liệu gốc"),
+    ("data/external/multivariate_weather", "raw_observation", "SERVING_INPUT", "Khí tượng ERA5 tháng"),
+    ("data/external/mrc_kratie_discharge_20261029", "raw_observation", "SERVING_INPUT", "Lưu lượng Kratie MRC"),
+    ("data/external/tien_manual_long_20261029", "raw_observation", "SERVING_INPUT", "Mực nước Tân Châu dài hạn"),
+    ("data/external/tien_manual_2024_2026_20261029", "raw_observation", "SERVING_INPUT", "Mực nước Tân Châu 2024-2026"),
+    ("data/external/zenodo_salinity", "simulated", "RAW_SOURCE", "Bản đồ/mặt cắt độ mặn mô hình hóa (Zenodo)"),
+    ("data/external/fes2022b", "simulated", "RAW_SOURCE", "Triều thiên văn FES2022b tại cửa sông"),
+    ("data/external/gtsm", "simulated", "RAW_SOURCE", "Mực nước tái phân tích GTSM"),
+    ("data/external/glofas", "simulated", "RAW_SOURCE", "Lưu lượng tái phân tích GloFAS"),
+    ("data/external/era5", "simulated", "RAW_SOURCE", "Tái phân tích ERA5 theo giờ"),
+    ("data/external/copernicus", "simulated", "RAW_SOURCE", "Hải dương Copernicus (analysis)"),
+    ("data/external/source_", "metadata", "REFERENCE", "Hồ sơ kiểm chứng nguồn"),
+    ("data/external", "raw_observation", "RAW_SOURCE", "Nguồn ngoài đã tải"),
+    ("data/8file", "metadata", "REFERENCE", "Bộ 8 tệp người dùng cung cấp (cống, trạm, quy tắc, quan trắc)"),
+    ("data/biengioi", "gis", "SERVING", "Ranh giới hành chính và hành lang sông Tiền"),
+    ("data/network", "gis", "ACCEPTANCE", "Tuyến sông routes_v1 (Cửa Tiểu, Cửa Đại)"),
+    ("data/processed", "derived_observation", "REFERENCE", "Dữ liệu đã xử lý (GIS, EC, GloFAS)"),
+    ("data/staging", "staging", "TEMP_OR_REBUILDABLE", "Dữ liệu trung gian"),
+    ("data/features", "derived_observation", "RESEARCH", "Bảng đặc trưng tháng v2"),
+    ("data/contracts", "config", "SERVING", "Hợp đồng dữ liệu cống"),
+    ("data/archive", "legacy", "LEGACY", "Dữ liệu cũ DO_NOT_USE"),
+    ("data/irrigation_gates_template.csv", "config", "REFERENCE", "Mẫu nhập cống"),
+    ("runs/daily_ec_v3_candidates", "model_artifact", "RESEARCH", "Ứng viên mô hình ngày V3 (chỉ thực nghiệm)"),
+    ("runs/daily_ec", "model_artifact", "FROZEN_SERVING", "Artifact mô hình EC ngày V1/V2"),
+    ("runs/multivariate_ec", "model_artifact", "FROZEN_SERVING", "Artifact mô hình EC tháng 3 trạm"),
+    ("runs", "research_output", "RESEARCH", "Artifact thí nghiệm cũ"),
+    ("TLCN-v4:data/prospective_v4", "issue_log", "LIVE_APPEND", "Sổ chạy bóng V4, neo, log tác vụ"),
+    ("TLCN-v4:data/live_v4", "live_store", "LIVE_APPEND", "Kho dữ liệu sống V4 (ECMWF single runs, telemetry Tân Châu)"),
+    ("TLCN-v5:data/prospective_v4", "issue_log", "HISTORICAL_COPY", "Bản sao sổ V4 kế thừa khi tách nhánh V5; không được ghi"),
+    ("TLCN-v5:data/prospective_v5", "issue_log", "LIVE_APPEND", "Sổ chạy bóng V5, neo, sự kiện"),
+    ("TLCN-v5:runs/daily_ec_v5_candidates", "model_artifact", "FROZEN", "Artifact ứng viên V5 (đang chạy bóng)"),
 ]
+
+# Facts verified by reading code, manifests or the acceptance report (01/12/2026).
+KNOWN = {
+    "data/derived/ec_unified_20261129": dict(
+        canonical_path="data/derived/ec_unified_20261129/ec_unified.csv", observation_row_count=13769,
+        parameter="EC", unit="mS/m (bulletin g/L ÷ 0.0064)", temporal_resolution="sample / tidal peak / 07h / period max",
+        aggregation_type="per row: tidal_peak_am, tidal_peak_pm, at_07h, max_to_morning, sample, period_max",
+        coordinate_status="NOT_APPLICABLE (station names only; coordinates in station_location_*)",
+        producer="enrichment pipeline 29/11 (outputs/enrichment_execution_20261129)",
+        consumers_verified="backend/domain/daily_ec.py EC_FILE; backend/services/spatial_simulation.py DAILY_EC_PATH",
+        runtime_dependency="YES (web)", version="20261129 (frozen, 90 locked assets)", source_of_truth="YES",
+        notes="Rows also keep source_id, source_file, source_row. duplicates.csv/rejected.csv are not observations."),
+    "data/derived/ec_unified_20261130": dict(
+        canonical_path="data/derived/ec_unified_20261130/ec_unified.csv", observation_row_count=13838,
+        parameter="EC", unit="mS/m", runtime_dependency="NO", version="20261130 research", source_of_truth="NO (research variant)"),
+    "data/research/mrc_ec_monthly_samples.csv": dict(
+        canonical_path="data/research/mrc_ec_monthly_samples.csv", observation_row_count=1378, parameter="Conductivity",
+        unit="mS/m", temporal_resolution="one sample per month", aggregation_type="sample (not monthly mean)",
+        coordinate_status="VERIFIED (3 MRC stations)", producer="scripts/build_research_workspace.py",
+        consumers_verified="monthly model labels; spatial_inputs monthly anchors", runtime_dependency="YES (web)",
+        source_of_truth="YES (monthly labels)"),
+    "data/raw/ec/mrc": dict(canonical_path="data/raw/ec/mrc", parameter="Conductivity", unit="mS/m",
+        temporal_resolution="sample", aggregation_type="sample", coordinate_status="VERIFIED (MRC station metadata)",
+        producer="MRC portal download", source_of_truth="YES (original MRC EC)", redistribution_status="MRC Non-commercial Data Use License"),
+    "data/live": dict(canonical_path="data/live/ec_live_2026_27.csv", parameter="EC peaks AM/PM, 07h (bulletins); MRC, Open-Meteo, CMEMS snapshots",
+        unit="mS/m", temporal_resolution="per retrieval (09:00, 17:00)", producer="scripts/prospective/run_daily_cycle.py (TLCN_DailyEC)",
+        consumers_verified="run_daily_cycle.py; TLCN-v4 run_shadow_v4.py; TLCN-v5 run_shadow_v5.py (read only)",
+        runtime_dependency="YES (scheduler)", source_of_truth="YES (as-of live store)", notes="Append only; retrieved_at_utc per row."),
+    "data/prospective": dict(canonical_path="data/prospective/daily_issue_log.csv", producer="TLCN_DailyEC",
+        consumers_verified="run_daily_cycle.py; backend/services/daily_forecast.py (/daily/issues, /prospective-summary); commit_snapshot.ps1",
+        runtime_dependency="YES (scheduler, web)", source_of_truth="YES (V2 issue log)", coordinate_status=NA),
+    "data/holdout/prospective_2026_27_protocol_v2.json": dict(runtime_dependency="YES (scheduler)", version="V2 (4474c16)", source_of_truth="YES"),
+    "data/models/daily_registry.json": dict(runtime_dependency="YES (web, scheduler)", source_of_truth="YES",
+        consumers_verified="backend/services/daily_forecast.py; scripts/prospective/run_daily_cycle.py"),
+    "data/models/multivariate_registry.json": dict(runtime_dependency="YES (web)", source_of_truth="YES",
+        consumers_verified="backend/domain/multivariate_ec.py load_model()"),
+    "data/models/estuary_boundary_v2.json": dict(runtime_dependency="YES (web)", source_of_truth="YES",
+        consumers_verified="backend/services/spatial_simulation.py estuary_config()"),
+    "runs/daily_ec": dict(runtime_dependency="YES (web, scheduler)", source_of_truth="YES", version="20261129T_DAILY_V2_SERVING_5PCT (serving)"),
+    "runs/multivariate_ec": dict(runtime_dependency="YES (web)", source_of_truth="YES",
+        version="MYTHO 20261108T_HYDROLOGY_PRIMARY_V1; MYTHUAN 20261104T_MYTHUAN_3STATION; TANCHAU 20261023T041813Z"),
+    "data/metadata/station_master_v2.csv": dict(coordinate_status="NOT_VERIFIED per station (see station_location_v5)", source_of_truth="YES (station identity)"),
+    "data/metadata/station_location_v5_20261201": dict(canonical_path="data/metadata/station_location_v5_20261201/station_location_v5.csv",
+        coordinate_status="VERIFIED/APPROXIMATE/PENDING per row (review_state)", runtime_dependency="YES (web 8000 CSV daily layer; acceptance 8016 via dongthap_gis_acc)",
+        source_of_truth="YES (current station coordinates)", notes="Default in config/spatial_daily_strict.json; loaded into dongthap_gis_acc (integration acceptance 01/12: 103 rows, 5 RESEARCH anchors, STRICT 0)."),
+    "data/metadata/station_location_v4_20261201": dict(coordinate_status="per row", source_of_truth="NO (superseded by v5)",
+        notes="Used by the private-cluster trial load and tests/test_daily_acceptance_source.py; not the loaded version."),
+    "data/metadata/station_location_v3_20261201": dict(coordinate_status="per row", source_of_truth="NO (contract and history)",
+        notes="Manifest records original worktree paths (TLCN-spatial) as provenance."),
+    "data/external/multivariate_weather": dict(parameter="precipitation, temperature, wind (ERA5 monthly)", runtime_dependency="YES (web)",
+        consumers_verified="backend/repositories/multivariate_inputs.py"),
+    "data/external/mrc_kratie_discharge_20261029": dict(parameter="discharge", unit="m3/s", runtime_dependency="YES (web)",
+        consumers_verified="backend/repositories/hydrology_inputs.py"),
+    "data/external/tien_manual_long_20261029": dict(parameter="water level Tan Chau", runtime_dependency="YES (web)",
+        consumers_verified="backend/repositories/hydrology_inputs.py"),
+    "data/external/tien_manual_2024_2026_20261029": dict(parameter="water level Tan Chau", runtime_dependency="YES (web)",
+        consumers_verified="backend/repositories/hydrology_inputs.py"),
+    "data/biengioi": dict(coordinate_status=VER, runtime_dependency="YES (web)", consumers_verified="backend/main.py corridor; spatial_simulation"),
+    "TLCN-v4:data/prospective_v4": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES (V4 shadow log)"),
+    "TLCN-v4:data/live_v4": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
+    "TLCN-v5:data/prospective_v5": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES (V5 shadow log)"),
+    "TLCN-v5:runs/daily_ec_v5_candidates": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
+}
+
+# Web runtime reads verified line by line (01/12/2026). Units with a web-code string hit that are NOT listed
+# here (e.g. a source id constant or a docstring) stay "REFERENCED (web code; verify)" or NO.
+WEB_READS = {
+    "data/external/copernicus_marine_cuatieu_20261129": "backend/domain/daily_ec.py (sea feature daily.csv)",
+    "data/external/ec_feature_research_20261019": "backend/services/spatial_inputs.py (era5_extra_<station>.json)",
+    "data/external/fes2022b_mouths_20261129": "backend/domain/daily_ec.py TIDE_DAILY, hourly_tide.csv",
+    "data/external/mrc_vamkenh_wl_2024_2026_20261129": "backend/domain/daily_ec.py (water_level_daily.csv)",
+    "data/external/mythuan_weather_20261104": "backend/repositories/multivariate_inputs.py MYTHUAN_EXTERNAL",
+    "data/external/openmeteo_cuatieu_daily_20261129": "backend/domain/daily_ec.py (weather daily.csv)",
+    "data/external/user_v3_review_20261015": "backend/intake.py INTAKE (Chất lượng dữ liệu tab)",
+    "data/external/zenodo_salinity_rasters_20261129": "backend/services/spatial_simulation.py point_values.csv",
+    "data/derived/ec_peak_events_20261201": "config/spatial_daily_strict.json peak_event_dir (CORRECTED label rule)",
+    "data/metadata/route_decision_20261201": "config/spatial_daily_strict.json route_decision_file",
+    "data/metadata/station_location_v5_20261201": "config/spatial_daily_strict.json station_location_file (daily strict layer, port 8000 CSV mode)",
+    "data/metadata/gate_river_link_reviewed.csv": "config/spatial_daily_strict.json gate_river_link_file",
+    "data/metadata/gate_crosswalk_db_catalog.csv": "config/spatial_daily_strict.json gate_crosswalk_file",
+    "data/network": "config/spatial_daily_strict.json route_artifact_dir routes_v1",
+    "data/models/frozen_ec_gap_evaluation.json": "backend/domain/ec_gap_evaluation.py INDEX",
+    "data/models/future_ec_forecast_2024_2026.csv": "backend/repositories/workspace.py estimate_rows() (legacy estimates tab)",
+    "data/research/workspace.json": "backend/repositories/workspace.py load_bundle() (snapshot mode; RIA2 in postgres mode)",
+    "data/research/workspace_manifest.json": "backend/repositories/workspace.py checksum",
+    "data/holdout/daily_ec_holdout_20261129.json": "backend/domain/daily_ec.py HOLDOUT_FILE",
+    "data/holdout/daily_ec_holdout_vam_giong_20261129.json": "backend/domain/daily_ec.py VAM_GIONG_HOLDOUT_FILE",
+    "data/raw/gates/dongthap_gate_catalog_2025.pdf": "backend/api/workspace.py (file download)",
+    "data/raw/meteorology/openmeteo": "backend/repositories/multivariate_inputs.py CANONICAL",
+    "data/8file": "backend/services/spatial_simulation.py GATE_CATALOG",
+    "data/contracts": "backend/services/workspace.py read_json(data/contracts/*)",
+    "runs/local_ec_backtest": "backend/services/workspace.py (experiment runs shown on web)",
+}
+NOT_WEB_READ = {
+    "data/external/mrc_inventory_20261129": "source id constant in backend/domain/daily_anchors.py; no file read",
+    "data/raw/tide/fes2022": "string match inside fes2022b_mouths path; no read",
+    "data/raw/tide/fes2022b": "string match inside fes2022b_mouths path; atlas used offline to build data/external/fes2022b_mouths_20261129",
+}
+
+CONSUMER_SCOPES = {
+    "runtime_web": ["backend", "run_webgis.py", "frontend/src"],
+    "runtime_scheduler": ["scripts/prospective", "scripts/live"],
+    "research": ["scripts", "tools", "data/*.py", "outputs/*.py"],
+    "test": ["tests"],
+    "docs": ["*.md"],
+}
+SCHEDULER_UNITS = ("data/live", "data/prospective", "data/holdout/prospective_2026_27_protocol_v2.json",
+                   "data/models/daily_registry.json", "runs/daily_ec")
 
 
 def units():
@@ -72,18 +209,19 @@ def units():
     out += children("data/models") + children("data/research") + children("data/holdout")
     out += [f"data/raw/{a.name}/{b.name}" for a in sorted((ROOT / "data/raw").iterdir()) if a.is_dir()
             for b in sorted(a.iterdir())]
-    out += ["data/live", "data/prospective", "data/8file", "data/biengioi", "data/network", "data/processed",
-            "data/staging", "data/features", "data/contracts", "data/archive", "data/irrigation_gates_template.csv"]
+    out += ["data/live", "data/prospective", "data/prospective_v3", "data/8file", "data/biengioi", "data/network",
+            "data/processed", "data/staging", "data/features", "data/contracts", "data/archive",
+            "data/irrigation_gates_template.csv"]
     out += children("runs")
     for tag, base in EXTRA_ROOTS.items():
         for rel in ("data/prospective_v4", "data/live_v4", "data/prospective_v5", "runs/daily_ec_v5_candidates"):
             if (base / rel).exists():
                 out.append(f"{tag}:{rel}")
-    return out
+    return [u for u in out if (resolve(u)[0] / resolve(u)[1]).exists()]
 
 
 def resolve(unit):
-    if ":" in unit and not unit[1:3] == ":\\":
+    if ":" in unit:
         tag, rel = unit.split(":", 1)
         return EXTRA_ROOTS[tag], rel
     return ROOT, unit
@@ -93,7 +231,7 @@ def rule_for(unit):
     for prefix, *rest in RULES:
         if unit.startswith(prefix):
             return rest
-    return ["other", "", "UNCLASSIFIED", ""]
+    return ["research_output", "UNCLASSIFIED", ""]
 
 
 def scan(path):
@@ -108,28 +246,54 @@ def scan(path):
     return files, size, exts, rows
 
 
-def manifest_info(path):
+def storage_type(exts, tracked, nfiles):
+    kinds = {".csv": "CSV", ".json": "JSON", ".geojson": "GeoJSON", ".nc": "NetCDF", ".tif": "GeoTIFF",
+             ".tiff": "GeoTIFF", ".gpkg": "GeoPackage", ".joblib": "joblib model", ".pdf": "PDF", ".html": "HTML",
+             ".xlsx": "XLSX", ".zip": "ZIP", ".md": "Markdown", ".jsonl": "JSONL", ".log": "log", ".txt": "text"}
+    fmt = ";".join(sorted({kinds.get(e, e) for e in exts}))
+    where = "Git" if tracked == nfiles and nfiles else ("local only (not in Git)" if tracked == 0 else "partly in Git")
+    return f"file: {fmt} [{where}]"
+
+
+def manifest(path):
     m = path / "manifest.json" if path.is_dir() else None
     if not m or not m.is_file():
-        return "", "", ""
+        return None
     try:
         d = json.loads(m.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
     except Exception:
-        return "manifest.json", "", ""
-    if not isinstance(d, dict):
-        return "manifest.json", "", ""
-    t0 = d.get("time_start") or d.get("start") or ""
-    t1 = d.get("time_end") or d.get("end") or ""
-    return "manifest.json", str(t0)[:25], str(t1)[:25]
+        return {}
 
 
-def refs(name, base):
+def grep_hits(needles, scopes, base):
     if base != ROOT:
-        return "Windows Task Scheduler (xem OPERATIONS_GUIDE)"
-    res = subprocess.run(["git", "grep", "-l", "-I", "--fixed-strings", name, "--"] + CODE_DIRS,
-                         cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
-    hits = [h for h in res.stdout.split("\n") if h]
-    return ";".join(hits[:6]) + (f";(+{len(hits) - 6})" if len(hits) > 6 else "")
+        return []
+    hits = set()
+    for n in needles:
+        res = subprocess.run(["git", "grep", "-l", "-I", "--fixed-strings", n, "--"] + scopes, cwd=ROOT,
+                             capture_output=True, text=True, encoding="utf-8")
+        hits |= {h for h in res.stdout.split("\n") if h}
+    return sorted(hits)
+
+
+def consumers(unit, rel, base):
+    if base != ROOT:
+        return {"runtime_scheduler": "Windows Task Scheduler TLCN_V4*/V5* (see docs/OPERATIONS_GUIDE.md)"}
+    name = Path(rel).name
+    needles = [rel]
+    if len(name) >= 15 or any(c.isdigit() for c in name):
+        needles.append(name)
+    out = {}
+    taken = set()
+    for kind, scopes in CONSUMER_SCOPES.items():
+        hits = [h for h in grep_hits(needles, scopes, base) if h not in taken and not h.startswith(rel)]
+        if kind == "research":
+            hits = [h for h in hits if not h.startswith(("scripts/prospective", "scripts/live"))]
+        taken |= set(hits)
+        if hits:
+            out[kind] = ";".join(hits[:4]) + (f";(+{len(hits) - 4})" if len(hits) > 4 else "")
+    return out
 
 
 def tracked(rel, base):
@@ -145,34 +309,77 @@ def old_catalog():
         return {r["dataset_id"]: r for r in csv.DictReader(s)}
 
 
+def first(*vals, default=UNK):
+    for v in vals:
+        if v not in (None, "", [], {}):
+            return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)[:160]
+    return default
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="docs/DATA_CATALOG.csv")
+    ap.add_argument("--out", default=str(ROOT / "docs/DATA_CATALOG.csv"))
     args = ap.parse_args()
     old = old_catalog()
-    cols = ["dataset", "layer", "role", "status", "relative_path", "absolute_path", "formats", "size_mb", "files",
-            "csv_rows", "time_start", "time_end", "manifest", "license", "git_tracked_files", "used_by", "notes"]
-    out = []
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    cols = ["asset_id", "kind", "status", "role", "source_of_truth", "relative_path", "canonical_path", "absolute_path",
+            "storage_type", "size_mb", "files", "artifact_row_count", "observation_row_count", "parameter", "unit",
+            "temporal_resolution", "aggregation_type", "time_start", "time_end", "coordinate_status", "producer",
+            "consumer_runtime_web", "consumer_runtime_scheduler", "consumer_research", "consumer_test",
+            "consumer_docs", "consumers_verified", "runtime_dependency", "version", "manifest", "retrieved_at",
+            "redistribution_status", "git_tracked_files", "scanned_at", "notes"]
+    rows = []
     for unit in units():
         base, rel = resolve(unit)
         path = base / rel
-        if not path.exists():
-            continue
-        layer, role, status, notes = rule_for(unit)
-        files, size, exts, rows = scan(path)
-        man, t0, t1 = manifest_info(path)
-        name = Path(rel).name if base == ROOT else f"{base.name}:{Path(rel).name}"
+        kind, status, role = rule_for(unit)
+        files, size, exts, nrows = scan(path)
+        man = manifest(path)
+        name = Path(rel).name
         prev = old.get(name, {})
-        out.append(dict(dataset=name, layer=layer, role=role, status=status, relative_path=rel,
-                        absolute_path=str(path), formats=";".join(exts), size_mb=round(size / 1e6, 2),
-                        files=len(files), csv_rows=rows, time_start=t0 or prev.get("time_start", ""),
-                        time_end=t1 or prev.get("time_end", ""), manifest=man, license=prev.get("license", ""),
-                        git_tracked_files=tracked(rel, base), used_by=refs(name, base), notes=notes))
+        k = KNOWN.get(unit, {})
+        cons = consumers(unit, rel, base)
+        n_tracked = tracked(rel, base)
+        is_obs = kind in ("raw_observation", "derived_observation")
+        if unit in WEB_READS:
+            runtime = k.get("runtime_dependency") or "YES (web)"
+            k = dict(k, consumers_verified="; ".join(x for x in (k.get("consumers_verified"), WEB_READS[unit]) if x))
+        elif unit in NOT_WEB_READ:
+            runtime, k = "NO", dict(k, notes=(k.get("notes", "") + " " + NOT_WEB_READ[unit]).strip())
+        else:
+            runtime = k.get("runtime_dependency") or ("YES (scheduler)" if unit.startswith(SCHEDULER_UNITS) else
+                                                      "REFERENCED (web code; verify)" if cons.get("runtime_web") else "NO")
+        lic = first(k.get("redistribution_status"), (man or {}).get("license"), prev.get("license"))
+        rows.append(dict(
+            asset_id=unit, kind=kind, status=status, role=role,
+            source_of_truth=k.get("source_of_truth", "YES" if status in ("FROZEN_SERVING", "SERVING", "SERVING_INPUT",
+                                                                         "LIVE_APPEND", "RAW_SOURCE") else "NO"),
+            relative_path=rel, canonical_path=k.get("canonical_path", rel), absolute_path=str(path),
+            storage_type=storage_type(exts, n_tracked, len(files)), size_mb=round(size / 1e6, 2), files=len(files),
+            artifact_row_count=nrows,
+            observation_row_count=k.get("observation_row_count", NV if is_obs else NA),
+            parameter=first(k.get("parameter"), (man or {}).get("parameters"), (man or {}).get("variables"),
+                            prev.get("variables"), default=NV if is_obs else NA),
+            unit=first(k.get("unit"), (man or {}).get("units"), prev.get("units"), default=NV if is_obs else NA),
+            temporal_resolution=k.get("temporal_resolution", NV if is_obs else NA),
+            aggregation_type=k.get("aggregation_type", NV if is_obs else NA),
+            time_start=first(k.get("time_start"), (man or {}).get("time_start"), prev.get("time_start"), default=NV if is_obs else NA),
+            time_end=first(k.get("time_end"), (man or {}).get("time_end"), prev.get("time_end"), default=NV if is_obs else NA),
+            coordinate_status=k.get("coordinate_status", UNK if is_obs else NA),
+            producer=first(k.get("producer"), (man or {}).get("retrieved_by") and f"download by {(man or {}).get('retrieved_by')}",
+                           (man or {}).get("script")),
+            consumer_runtime_web=cons.get("runtime_web", ""), consumer_runtime_scheduler=cons.get("runtime_scheduler", ""),
+            consumer_research=cons.get("research", ""), consumer_test=cons.get("test", ""),
+            consumer_docs=cons.get("docs", ""), consumers_verified=k.get("consumers_verified", NV),
+            runtime_dependency=runtime, version=k.get("version", name),
+            manifest="manifest.json" if man is not None else "none",
+            retrieved_at=first((man or {}).get("retrieved_at_utc"), (man or {}).get("created_at_utc"), default=NA if man is None else UNK),
+            redistribution_status=lic, git_tracked_files=n_tracked, scanned_at=now, notes=k.get("notes", "")))
     with open(args.out, "w", encoding="utf-8-sig", newline="") as s:
         w = csv.DictWriter(s, fieldnames=cols)
         w.writeheader()
-        w.writerows(out)
-    print(f"{len(out)} dataset units -> {args.out}")
+        w.writerows(rows)
+    print(f"{len(rows)} asset units -> {args.out}")
 
 
 if __name__ == "__main__":
