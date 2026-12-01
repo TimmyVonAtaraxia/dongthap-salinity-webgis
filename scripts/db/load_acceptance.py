@@ -707,6 +707,68 @@ def route_review_status(route_code: str, location: dict) -> str:
     return "OWNER_ROUTE_CONDITION" if route_code in tokens else "NOT_REVIEWED"
 
 
+ROUTE_DECISION_FILE = "data/metadata/route_decision_20261201/route_decision.csv"
+
+
+def read_route_decisions(path, route_data: dict, locations: list) -> dict:
+    """Owner route decisions (BRAID_PARALLEL research members) checked against the topology review.
+
+    Each decision must name a location of the location file with research_use DAILY_ANCHOR_RESEARCH, a
+    route on which the topology review lists the location as BRAID, the reviewed braid (nodes and GRIT
+    lines), the GRIT line the location snaps to, and the same projected chainage (+/- 0.001 km)."""
+    path = Path(path)
+    by_location = {r["location_id"]: r for r in locations}
+    membership = {m["location_id"]: m for m in route_data["memberships"]}
+    braids = {(b["route"], b["from_node"], b["to_node"]): b for b in route_data["braids"]}
+    out = []
+    for r in _read_dicts(path):
+        loc, m = by_location.get(r["location_id"]), membership.get(r["location_id"])
+        where = f"route decision {r['decision_id']}"
+        if loc is None or loc.get("research_use") != "DAILY_ANCHOR_RESEARCH":
+            raise ValueError(f"{where}: location is not a DAILY_ANCHOR_RESEARCH row of the location file")
+        if m is None or (r["route_id"], "BRAID") not in m["routes"]:
+            raise ValueError(f"{where}: topology review does not list the location as BRAID on {r['route_id']}")
+        braid = braids.get((r["route_id"], int(r["braid_from_node"]), int(r["braid_to_node"])))
+        channel = [int(g) for g in r["channel_grit_ids"].split(";")]
+        if braid is None or braid["gids"] != channel:
+            raise ValueError(f"{where}: braid nodes or channel lines differ from the topology review")
+        if m["grit_id"] not in channel:
+            raise ValueError(f"{where}: the location snaps to GRIT {m['grit_id']}, not to the braid channel")
+        chainage = float(r["projected_chainage_km"])
+        if abs(chainage - (m["chainage"].get(r["route_id"]) or float("nan"))) > 0.001:
+            raise ValueError(f"{where}: projected chainage differs from the topology review")
+        if (r["membership"], r["status"]) != ("BRAID_PARALLEL", "OWNER_APPROVED_RESEARCH"):
+            raise ValueError(f"{where}: unsupported membership or status")
+        out.append(dict(r, braid_from_node=int(r["braid_from_node"]), braid_to_node=int(r["braid_to_node"]),
+                        channel=channel, chainage=chainage, span_low=float(r["span_low_km"]),
+                        span_high=float(r["span_high_km"])))
+    keys = [(d["location_id"], d["route_id"]) for d in out]
+    if len(keys) != len(set(keys)):
+        raise ValueError("Duplicate route decision for one location and route")
+    return dict(path=path, sha256=sha256_file(path), decisions=out)
+
+
+def topology_location_ok(location_path: Path, location_sha: str, topology_location_sha: str) -> dict:
+    """The topology review may be built on this file or on the file it was derived from without moving a point.
+
+    A derived file is accepted only when its sibling manifest.json names its own checksum, the parent
+    checksum the review used, and changes that do not touch lat, lon or the location scope."""
+    if location_sha == topology_location_sha:
+        return dict(ok=True, basis="SAME_FILE")
+    manifest_path = Path(location_path).with_name("manifest.json")
+    if not manifest_path.is_file():
+        return dict(ok=False, basis="NO_MANIFEST")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    outputs = set(manifest.get("outputs", {}).values())
+    parent = (manifest.get("derived_from") or {}).get("sha256")
+    fields = {f for change in manifest.get("changes", []) for f in change.get("fields", {})}
+    moved = fields & {"lat", "lon", "location_id", "canonical_station", "scope_source_ids", "scope_station_ids",
+                      "scope_aggregations"}
+    ok = location_sha in outputs and parent == topology_location_sha and bool(fields) and not moved
+    return dict(ok=ok, basis="DERIVED_WITHOUT_MOVING_POINTS" if ok else "NOT_DERIVED_FROM_REVIEWED_FILE",
+                parent_sha256=parent, changed_fields=sorted(fields))
+
+
 def derive_branches(routes: dict, braids: list, system: str) -> list:
     """Partition the route segments into SHARED_TRUNK, <ROUTE>_ONLY and BRAID_<from>_<to> branches."""
     codes = sorted(routes)
@@ -737,7 +799,7 @@ def derive_branches(routes: dict, braids: list, system: str) -> list:
     return branches
 
 
-def read_routes(routes_dir: Path, topology_dir: Path, network_sha256, location_sha256) -> dict:
+def read_routes(routes_dir: Path, topology_dir: Path, network_sha256, location_sha256, location_path=None) -> dict:
     """routes_v1 artifact + topology review; both must be built on the given network and location file."""
     routes_dir, topology_dir = Path(routes_dir), Path(topology_dir)
     manifest_path = routes_dir / "manifest.json"
@@ -748,7 +810,8 @@ def read_routes(routes_dir: Path, topology_dir: Path, network_sha256, location_s
     summary = json.loads((topology_dir / "summary.json").read_text(encoding="utf-8"))
     if network_sha256 and summary["gpkg_sha256"] != network_sha256:
         raise ValueError("Topology review was built on a different GRIT network file")
-    if location_sha256 and summary["location_file_sha256"] != location_sha256:
+    if location_sha256 and not topology_location_ok(location_path, location_sha256,
+                                                    summary["location_file_sha256"])["ok"]:
         raise ValueError("Topology review was built on a different station location file")
     geo = json.loads((routes_dir / "routes.geojson").read_text(encoding="utf-8"))
     routes = {}
@@ -1167,8 +1230,13 @@ def load_routes(cur, plan_routes: dict, net_id, declared: dict) -> dict:
     current = {r[0]: dict(version=r[1], station_id=r[2], review_state=r[3], route_condition=r[4])
                for r in cur.fetchall()}
     systems = {route_code: code for route_code in data["routes"]}
-    member_rows = assoc_rows = 0
+    member_rows = assoc_rows = decision_rows = 0
     evidence_file = f"{data['membership_path']} (sha256 {data['membership_sha256']})"
+    decision_data = data.get("decisions") or dict(path=None, sha256=None, decisions=[])
+    decision_file, decision_sha = decision_data["path"], decision_data["sha256"]
+    decisions = {}
+    for d in decision_data["decisions"]:
+        decisions.setdefault(d["location_id"], []).append(d)
     for m in data["memberships"]:
         loc = current.get(m["location_id"])
         if loc is None:
@@ -1191,7 +1259,32 @@ def load_routes(cur, plan_routes: dict, net_id, declared: dict) -> dict:
             member_rows += cur.rowcount
         resolved = resolve_association(m["routes"], m["within_snap"], systems)
         main_statuses = [s for k, s in statuses if k == "MAIN"]
-        if any(s == "PENDING_OWNER" for _, s in statuses):
+        decided = decisions.get(m["location_id"], [])
+        if decided:
+            if resolved["connectivity_status"] != "ON_BRAID":
+                raise ValueError(f"Route decision for {m['location_id']}, which is not only on a braid")
+            resolved = dict(resolved, resolved_route_code=";".join(sorted(d["route_id"] for d in decided)),
+                            connectivity_status="ON_BRAID_APPROVED")
+            statuses = [(k, "OWNER_ROUTE_CONDITION") for k, _ in statuses]
+            for d in decided:
+                cur.execute("""INSERT INTO dss_reference.station_route_decision(decision_id, location_id,
+                               location_version, station_id, network_version_id, route_id, route_code, membership,
+                               braid_from_node, braid_to_node, span_low_km, span_high_km, projected_chainage_km,
+                               projection_method, channel_grit_ids, connection_path, interpolation_rule,
+                               hydraulic_connectivity, status, decided_by, decided_at, evidence, evidence_file,
+                               evidence_sha256)
+                               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                               ON CONFLICT (decision_id) DO NOTHING""",
+                            (d["decision_id"], m["location_id"], loc["version"], loc["station_id"], net_id,
+                             route_ids[d["route_id"]], d["route_id"], d["membership"], d["braid_from_node"],
+                             d["braid_to_node"], d["span_low"], d["span_high"], d["chainage"],
+                             d["projection_method"], d["channel"], d["connection_path"], d["interpolation_rule"],
+                             d["hydraulic_connectivity"], d["status"], d["decided_by"], d["decided_at_local"],
+                             d["evidence"], str(decision_file), decision_sha))
+                decision_rows += cur.rowcount
+        if decided:
+            route_review = "OWNER_ROUTE_CONDITION"
+        elif any(s == "PENDING_OWNER" for _, s in statuses):
             route_review = "PENDING_OWNER"
         elif main_statuses and all(s == "OWNER_ROUTE_CONDITION" for s in main_statuses):
             route_review = "OWNER_ROUTE_CONDITION"
@@ -1206,9 +1299,12 @@ def load_routes(cur, plan_routes: dict, net_id, declared: dict) -> dict:
                     (m["location_id"], loc["version"], loc["station_id"], net_id, resolved["river_system_code"],
                      axis, "data/metadata/station_master_v2.csv axis_class" if axis else None,
                      resolved["resolved_route_code"], resolved["connectivity_status"], route_review,
-                     f"routes_v1 MAIN membership only resolves a route; {evidence_file}"))
+                     (f"owner route decision {', '.join(d['decision_id'] for d in decided)} in {decision_file} "
+                      f"(sha256 {decision_sha}); hydraulic connectivity NOT_CONFIRMED; {evidence_file}")
+                     if decided else f"routes_v1 MAIN membership only resolves a route; {evidence_file}"))
         assoc_rows += cur.rowcount
     out["station_route_membership"], out["station_river_association"] = member_rows, assoc_rows
+    out["station_route_decision"] = decision_rows
     return out
 
 
@@ -1295,6 +1391,14 @@ def reconcile_db(cur) -> dict:
         daily_anchor_research=[r["location_id"] for r in rows(
             """SELECT location_id FROM dss_reference.v_station_location_current_v4
                WHERE research_use='DAILY_ANCHOR_RESEARCH' ORDER BY 1""")])
+    out["route_decisions"] = dict(
+        rows=one("SELECT count(*) FROM dss_reference.station_route_decision"),
+        resolved_research_anchors={r["location_id"]: r["resolved_route_code"] for r in rows(
+            """SELECT l.location_id, a.resolved_route_code
+               FROM dss_reference.v_station_location_current_v4 l
+               JOIN dss_reference.station_river_association a
+                 ON a.location_id = l.location_id AND a.location_version = l.version
+               WHERE l.research_use = 'DAILY_ANCHOR_RESEARCH' ORDER BY 1""")})
     out["river_structure"] = dict(
         network_versions_used=one("""SELECT count(DISTINCT network_version_id) FROM (
                                        SELECT network_version_id FROM dss_reference.river_route
@@ -1328,7 +1432,12 @@ EXPECTED = dict(analysis_rows=14112, ec_unified_rows=13769, mythuan_supplement_r
                 linked_appearances=6462, am_pm_double_counted=309, daily_complete=2683, locations=103,
                 approved=13, approved_verified=5, approved_approximate=8, strict=0,
                 daily_anchor_research=sorted(["LV3_VAM_KENH__BULLETIN", "LV3_LONG_HAI__CAT", "LV3_VAM_GIONG__GATE",
-                                              "LV3_TAN_MY_CHANH__CAT"]))
+                                              "LV3_TAN_MY_CHANH__CAT", "LV3_CAU_TRUONG_CHINH_TRI__CAT"]),
+                route_decisions=2,
+                resolved_research_anchors={"LV3_CAU_TRUONG_CHINH_TRI__CAT": "CUA_DAI;CUA_TIEU",
+                                           "LV3_LONG_HAI__CAT": "CUA_TIEU",
+                                           "LV3_TAN_MY_CHANH__CAT": "CUA_DAI;CUA_TIEU",
+                                           "LV3_VAM_GIONG__GATE": "CUA_TIEU", "LV3_VAM_KENH__BULLETIN": "CUA_TIEU"})
 
 
 def compare_expected(rec: dict) -> dict:
@@ -1340,7 +1449,9 @@ def compare_expected(rec: dict) -> dict:
                     daily_complete=d["by_status"].get("COMPLETE", 0), locations=loc["counts"]["current_locations"],
                     approved=loc["counts"]["approved"], approved_verified=loc["counts"]["approved_verified"],
                     approved_approximate=loc["counts"]["approved_approximate"], strict=loc["counts"]["strict"],
-                    daily_anchor_research=loc["daily_anchor_research"])
+                    daily_anchor_research=loc["daily_anchor_research"],
+                    route_decisions=rec["route_decisions"]["rows"],
+                    resolved_research_anchors=rec["route_decisions"]["resolved_research_anchors"])
     checks = {k: dict(expected=EXPECTED[k], observed=observed[k], ok=EXPECTED[k] == observed[k]) for k in EXPECTED}
     extra = dict(
         mrc_not_double_counted=a["mrc_duplicate_groups_same_value"] == 0 and a["mrc_duplicate_groups_same_station_date"] == 0,
@@ -1711,7 +1822,14 @@ def build_plan(args) -> tuple[dict, dict]:
     if missing_rows or unknown_stations:
         raise SystemExit(f"Stop: {len(missing_rows)} appearance rows not in ec_unified; stations {unknown_stations}")
     route_data = read_routes(Path(args.routes_dir), Path(args.topology_dir), report["network"]["sha256"],
-                             None if args.location_is_fixture else loc_sha)
+                             None if args.location_is_fixture else loc_sha, loc_path)
+    route_data["decisions"] = (read_route_decisions(args.route_decision_file, route_data, loc_valid)
+                               if args.route_decision_file else dict(path=None, sha256=None, decisions=[]))
+    report["route_decisions"] = dict(path=str(route_data["decisions"]["path"]),
+                                     sha256=route_data["decisions"]["sha256"],
+                                     rows=len(route_data["decisions"]["decisions"]),
+                                     topology_location=topology_location_ok(
+                                         loc_path, loc_sha, route_data["summary"]["location_file_sha256"]))
     report["routes"] = dict(routes_dir=str(args.routes_dir), topology_dir=str(args.topology_dir),
                             routes_sha256=route_data["routes_sha256"], manifest_sha256=route_data["manifest_sha256"],
                             network_source_sha256=route_data["network_source_sha256"],
@@ -1758,7 +1876,7 @@ def build_plan(args) -> tuple[dict, dict]:
 def input_paths(args) -> list:
     """Every path the loader reads or writes; none may resolve into the main checkout."""
     names = ("data_root", "unified_dir", "gate_crosswalk", "gate_layer", "peak_events_dir", "routes_dir",
-             "topology_dir", "location_file", "link_review", "report")
+             "topology_dir", "location_file", "link_review", "report", "route_decision_file")
     return [Path(getattr(args, name)) for name in names if getattr(args, name, None)]
 
 
@@ -1781,6 +1899,8 @@ def main(argv=None) -> int:
     parser.add_argument("--peak-events-dir", default=str(PEAK_DIR), help="ec_peak_events_20261201 directory.")
     parser.add_argument("--routes-dir", default=str(ROUTES_DIR), help="routes_v1 artifact directory (WebGIS).")
     parser.add_argument("--topology-dir", default=str(TOPOLOGY_DIR), help="topology_review_20261201 directory.")
+    parser.add_argument("--route-decision-file", default=str(WORKTREE / ROUTE_DECISION_FILE),
+                        help="route_decision_20261201 CSV (owner decisions for parallel-branch members); '' for none.")
     parser.add_argument("--report", default=str(WORKTREE / "outputs/db_acceptance_20261201/load_report.json"))
     args = parser.parse_args(argv)
     guard_target(args.target)
