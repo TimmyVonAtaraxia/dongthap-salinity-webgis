@@ -63,12 +63,6 @@ docs/*-verification.json
 data/external/mrc_inventory_20261129/
 data/external/odm_salinity_20261129/
 data/external/tiengiang_dry_notices_20261129/
-data/external/noaa_psl_indices_20261129/
 outputs/acceptance_inputs_20261201/source_listing.csv
 outputs/acceptance_inputs_20261201/verification.json
-data/external/fes2022b_mouths_20261129/manifest.json
 outputs/acceptance_real_20261201/python_tests_system_python.txt
-data/external/tiengiang_dry_bulletins_20261129/manifest.json
-data/external/source_verification_20261129/manifest.json
-data/external/zenodo_salinity_maps_metadata_20261129/manifest.json
-data/external/zenodo_salinity_scenarios_20261129/manifest.json
