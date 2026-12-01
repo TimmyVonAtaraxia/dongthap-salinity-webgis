@@ -729,7 +729,10 @@ class DatabaseV2Tests(unittest.TestCase):
         reader_views = {"v_observation_typed", "v_daily_anchor_strict", "v_daily_anchor_research",
                         "v_daily_anchor_coverage", "v_station_coverage", "v_mrc_reconciliation",
                         "v_station_location_current", "v_station_physical", "v_observation_analysis",
-                        "v_daily_peak_label", "v_station_location_current_v4", "v_station_river_structure"}
+                        "v_daily_peak_label", "v_station_location_current_v4", "v_station_river_structure",
+                        # migration 49 (acceptance integration WP C+D), reader SELECT only
+                        "v_daily_anchor_location_v4", "v_daily_anchor_v4", "v_daily_peak_label_sources_v4",
+                        "v_acceptance_source_versions"}
         names = {r[0] for r in rows}
         for obj in [o for _, o in sql_objects(NEW_MIGRATIONS)]:
             self.assertIn(obj, names)
