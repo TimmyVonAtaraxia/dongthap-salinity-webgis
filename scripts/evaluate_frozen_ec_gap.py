@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 from backend.domain.multivariate_ec import FEATURES
 from backend.domain.river_interpolation import MY_THUAN_KM, MY_THUAN_RATIO, interpolate_anchors
 from tools.backtest_protocols import available_date_for, issue_date_for
-from scripts.evaluate_mythuan_three_station import score
+from scripts.evaluation.evaluate_mythuan_three_station import score
 from tools.model_training import pipeline, training_frame
 
 PROTOCOL = "FROZEN_EC_WEATHER_ONLY_V1"
@@ -191,8 +191,8 @@ def run(output=OUTPUT):
         data.to_csv(output / name, index=False)
     sources = [target_path, Path(__file__), ROOT / "tools/model_training.py",
                ROOT / "tools/backtest_protocols.py", ROOT / "backend/domain/multivariate_ec.py",
-               ROOT / "scripts/evaluate_mythuan_three_station.py",
-               ROOT / "scripts/run_future_forecast_2024_2026.py",
+               ROOT / "scripts/evaluation/evaluate_mythuan_three_station.py",
+               ROOT / "scripts/training/run_future_forecast_2024_2026.py",
                ROOT / "backend/repositories/multivariate_inputs.py",
                ROOT / "backend/domain/river_interpolation.py",
                ROOT / "data/external/multivariate_weather/manifest.json",

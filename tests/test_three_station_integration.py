@@ -16,7 +16,7 @@ from backend.services import spatial_simulation, spatial_inputs
 from backend.domain import multivariate_ec
 from backend.repositories.multivariate_inputs import get_weather_input
 from backend.services.workspace import WorkspaceError
-from scripts.integrate_mythuan import ROOT, SOURCE_FILE
+from scripts.processing.integrate_mythuan import ROOT, SOURCE_FILE
 
 
 class ThreeStationIntegration(unittest.TestCase):

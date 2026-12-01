@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.build_enrichment_metadata_20261129 import stations
+from scripts.processing.build_enrichment_metadata_20261129 import stations
 
 
 class StationMasterTests(unittest.TestCase):

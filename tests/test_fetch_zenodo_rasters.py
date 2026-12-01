@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 from unittest.mock import MagicMock, patch
 
-from scripts.fetch_zenodo_rasters_20261129 import download_file, select_files, verify_download
+from scripts.collection.fetch_zenodo_rasters_20261129 import download_file, select_files, verify_download
 
 
 class RasterDownloadTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class RasterDownloadTests(unittest.TestCase):
             response.iter_content.return_value = blocks
             responses.append(response)
         with tempfile.TemporaryDirectory() as folder, patch("requests.Session") as mock_session, \
-                patch("scripts.fetch_zenodo_rasters_20261129.CHUNK_BYTES", 3):
+                patch("scripts.collection.fetch_zenodo_rasters_20261129.CHUNK_BYTES", 3):
             get = mock_session.return_value.__enter__.return_value.get
             get.side_effect = responses
             result = download_file(item, Path(folder))

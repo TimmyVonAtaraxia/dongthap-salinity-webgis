@@ -1765,7 +1765,7 @@ def build_plan(args) -> tuple[dict, dict]:
     for r in rows + my_rows:
         entry = aliases.setdefault(r["source_station_code"], dict(
             station=r["station"], source_ids=set(), original_name=None, match_method="UNIFIED_BUILDER_RULE",
-            evidence="station label assigned by scripts/build_ec_unified_20261129.py (not in station_master_v2)"))
+            evidence="station label assigned by scripts/processing/build_ec_unified_20261129.py (not in station_master_v2)"))
         entry["source_ids"].add(r["source_id"])
     codes_per_station = {}
     for code, a in aliases.items():

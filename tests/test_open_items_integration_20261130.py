@@ -6,8 +6,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts import qa_enrichment_20261129 as qa
-from scripts import build_enrichment_metadata_20261129 as metadata
+from scripts.audit import qa_enrichment_20261129 as qa
+from scripts.processing import build_enrichment_metadata_20261129 as metadata
 
 
 class OpenItemsRegistrationTests(unittest.TestCase):

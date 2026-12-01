@@ -1,6 +1,6 @@
 """Task 3: equivalence of dropped duplicates and cross-source copies.
 
-Dedup key used by scripts/build_ec_unified_20261129.py: station, observation_date, aggregation,
+Dedup key used by scripts/processing/build_ec_unified_20261129.py: station, observation_date, aggregation,
 round(ec_mS_m, 1). observation_time_local is NOT in the key, so two readings at different clock
 times with the same rounded value collapse to one row.
 """

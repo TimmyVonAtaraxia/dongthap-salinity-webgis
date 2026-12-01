@@ -92,7 +92,7 @@ Các lệnh sau chạy trên snapshot hoặc dữ liệu giả, không ghi CSDL,
 | `npm.cmd --prefix frontend run build` | 🟡 ghi `frontend/dist` | ~20 giây |
 | `.venv\Scripts\python.exe -X utf8 -m scripts.prospective.anchor_log` | 🟢 kiểm chuỗi hash và neo sổ V2 | vài giây |
 | `.venv\Scripts\python.exe -I -B scripts\spatial\check_locked_assets.py --out <tệp>.json --compare outputs\operations\consolidation_20261201\locked_assets_before.json` | 🟡 ghi tệp báo cáo hash 90 tài sản khóa | vài giây |
-| `.venv\Scripts\python.exe scripts\check_webgis_setup.py` | 🟡 kiểm cấu hình và kết nối, ghi báo cáo vào `runs/setup_checks/` | vài giây |
+| `.venv\Scripts\python.exe scripts\ops\check_webgis_setup.py` | 🟡 kiểm cấu hình và kết nối, ghi báo cáo vào `runs/setup_checks/` | vài giây |
 
 ---
 
@@ -112,10 +112,10 @@ Các lệnh sau chạy trên snapshot hoặc dữ liệu giả, không ghi CSDL,
    - **Không nâng cấp** `.venv-api` đang chạy trên máy chính. `.venv` là junction trỏ tới `.venv-api`.
 3. **Cấu hình.** Chép `.env.example` thành `.env`, rồi điền thông tin kết nối. **Không commit, không in nội dung `.env`.**
 4. **CSDL mới.** 🔴 Các lệnh `--apply` ghi CSDL. Chỉ làm khi dựng một CSDL mới, theo [docs/run_guide.md](docs/run_guide.md) và [docs/database-security.md](docs/database-security.md):
-   - `scripts/apply_dss_storage.py --apply`;
+   - `scripts/db/apply_dss_storage.py --apply`;
    - `python -m tools security roles --apply`;
    - `python -m tools security field-keys --apply`;
-   - `scripts/apply_dss_migration.py ... --apply`.
+   - `scripts/db/apply_dss_migration.py ... --apply`.
 
    Không chạy các lệnh này trên `dongthap_gis` đang phục vụ.
 5. **Dữ liệu lớn không nằm trong Git** (FES2022b 11 GB, nhiều bộ trong `data/external/`). Chép từ bản sao lưu và kiểm SHA-256 theo `manifest.json` của từng bộ.
@@ -131,14 +131,14 @@ Không chạy các lệnh này với tài sản khóa: protocol, registry, `runs
 
 | Việc | Lệnh | Ghi vào |
 |---|---|---|
-| Dựng lại snapshot workspace | `scripts/build_research_workspace.py --fit`, rồi `scripts/import_research_workspace.py --apply` | `data/research/`, schema `webgis_research` |
+| Dựng lại snapshot workspace | `scripts/processing/build_research_workspace.py --fit`, rồi `scripts/processing/import_research_workspace.py --apply` | `data/research/`, schema `webgis_research` |
 | Huấn luyện mô hình tháng | `python -m tools model train --apply` (không `--apply` thì chỉ in kế hoạch) | `runs/multivariate_ec/`, `data/models/multivariate_registry.json` |
-| Đóng gói mô hình Mỹ Tho | `scripts/train_mytho_hydrology_primary.py` | `runs/multivariate_ec/mytho/` |
+| Đóng gói mô hình Mỹ Tho | `scripts/training/train_mytho_hydrology_primary.py` | `runs/multivariate_ec/mytho/` |
 | Đóng gói RF_compact cũ | `python -m tools model package-rf --lag 5` hoặc `--lag 35` | `runs/local_ec_backtest/` |
 | Hồi cứu rolling | `python -m tools backtest rolling` | `outputs/` |
 | Cập nhật khí tượng | `python -m tools weather update` | `data/external/multivariate_weather/` |
 | Tải FES2022b | `python -m tools source fes --download` | `data/raw/tides/fes2022b/` (11 GB) |
-| Mô hình ngày | `scripts/train_daily_ec_v2_20261129.py` | `runs/daily_ec/` (**tài sản khóa**: không chạy trong mùa) |
+| Mô hình ngày | `scripts/training/train_daily_ec_v2_20261129.py` | `runs/daily_ec/` (**tài sản khóa**: không chạy trong mùa) |
 | Thí nghiệm nghiên cứu | `scripts/experiment_*`, `scripts/evaluate_*` | `outputs/<thí nghiệm>/` |
 | Danh mục dữ liệu | `scripts/utilities/build_data_catalog.py` | `docs/DATA_CATALOG.csv` (🟡) |
 

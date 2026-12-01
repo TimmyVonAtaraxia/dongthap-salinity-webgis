@@ -6,7 +6,7 @@ from fastapi import HTTPException
 
 from backend.domain.daily_ec import PeakHistory, V2_FEATURES
 from backend.services import daily_forecast
-from scripts.train_daily_ec_v2_20261129 import select_model
+from scripts.training.train_daily_ec_v2_20261129 import select_model
 
 
 class DailyV2Tests(unittest.TestCase):

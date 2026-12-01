@@ -19,7 +19,7 @@ from sklearn.pipeline import make_pipeline  # noqa: E402
 from sklearn.preprocessing import StandardScaler  # noqa: E402
 
 from backend.domain.daily_ec import EC_FILE, VAM_GIONG_SPLIT, DailyFeatures, daily_labels  # noqa: E402
-from scripts.train_daily_ec_20261129 import aligned_records, grade  # noqa: E402
+from scripts.training.train_daily_ec_20261129 import aligned_records, grade  # noqa: E402
 
 HINDCAST = {"wind_max_t", "msl_t", "so_offshore_t1"}
 LAG_VIOLATING = {"kratie_q_7d", "tanchau_wl_t1", "vamkenh_wl_t1"}

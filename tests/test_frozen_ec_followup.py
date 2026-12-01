@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from backend.domain import ec_gap_evaluation, ec_gap_followup
-from scripts.evaluate_frozen_ec_followup import OUTPUT, NEW_CANDIDATES, predict_extensions, sha
+from scripts.evaluation.evaluate_frozen_ec_followup import OUTPUT, NEW_CANDIDATES, predict_extensions, sha
 from backend.paths import locate
 
 

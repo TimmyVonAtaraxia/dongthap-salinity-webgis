@@ -78,7 +78,7 @@ def setup_runtime_roles(apply=False):
                     conn.execute('ALTER ROLE webgis_dss_writer RENAME TO webgis_writer')
             for table in ['gate_simulation_drafts', 'multivariate_prediction_log', 'ec_threshold_presets']:
                 if conn.execute('SELECT to_regclass(%s)', ('dss_reference.' + table,)).fetchone()[0] is None:
-                    raise ValueError('Install scripts/apply_dss_storage.py --apply first.')
+                    raise ValueError('Install scripts/db/apply_dss_storage.py --apply first.')
             for role, key in [('webgis_reader','WEBGIS_DB_PASSWORD'), ('webgis_writer','DSS_PGPASSWORD')]:
                 exists = conn.execute('SELECT 1 FROM pg_roles WHERE rolname=%s', (role,)).fetchone()
                 if exists:

@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from scripts.compare_estuary_boundaries_20261129 import downstream_profile
+from scripts.evaluation.compare_estuary_boundaries_20261129 import downstream_profile
 
 
 class BoundaryComparisonTests(unittest.TestCase):

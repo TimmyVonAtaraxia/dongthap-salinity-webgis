@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts import build_ec_unified_20261130 as current
+from scripts.processing import build_ec_unified_20261130 as current
 
 
 def rows(path):

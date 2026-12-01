@@ -4,7 +4,7 @@ It never touches the owner's server, port 5432 or the main checkout. It uses the
 (no .venv of another checkout) and only files of this worktree.
 
   up         initdb + start + createdb dongthap_gis_acc + test-only baseline + migrations 42-50
-             (scripts/apply_dss_migration.py) + login role acc_app_reader (member of webgis_reader)
+             (scripts/db/apply_dss_migration.py) + login role acc_app_reader (member of webgis_reader)
   load       official loader --apply twice with station_location_v5 and route_decision_20261201
              (needs the owner-copied inputs; stops unless verify_acceptance_inputs.py passes)
   down50     run sql/50_route_decision_acc_down.sql and remove its schema_migrations row
@@ -84,7 +84,7 @@ def pg_stop():
 
 
 def migrate(name):
-    run([PY, "-I", "-B", WORKTREE / "scripts/apply_dss_migration.py", "--file", f"sql/{name}.sql", "--version",
+    run([PY, "-I", "-B", WORKTREE / "scripts/db/apply_dss_migration.py", "--file", f"sql/{name}.sql", "--version",
          name, "--apply"])
 
 

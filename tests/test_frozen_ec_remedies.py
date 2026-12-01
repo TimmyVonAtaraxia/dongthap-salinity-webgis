@@ -9,7 +9,7 @@ import pandas as pd
 
 from backend.domain import ec_gap_evaluation, ec_gap_remedies
 from backend.paths import locate
-from scripts.evaluate_frozen_ec_gap_remedies import (
+from scripts.evaluation.evaluate_frozen_ec_gap_remedies import (
     CANDIDATES, OUTPUT, forecast_candidates, neighbor_asof_features,
 )
 

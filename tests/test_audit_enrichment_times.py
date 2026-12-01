@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.audit_enrichment_times_20261129 import audit_time, page_evidence
+from scripts.audit.audit_enrichment_times_20261129 import audit_time, page_evidence
 
 
 class TimeAuditTests(unittest.TestCase):

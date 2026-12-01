@@ -3,7 +3,7 @@ import unittest
 import pandas as pd
 
 from backend.domain.daily_ec import PeakHistory
-from scripts.train_daily_ec_20261129 import grade, gate, persistence
+from scripts.training.train_daily_ec_20261129 import grade, gate, persistence
 
 
 class DailyEcTrainingTests(unittest.TestCase):

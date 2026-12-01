@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts import check_boundary_v2_2016_20261130 as check
+from scripts.evaluation import check_boundary_v2_2016_20261130 as check
 
 
 class Boundary2016Tests(unittest.TestCase):

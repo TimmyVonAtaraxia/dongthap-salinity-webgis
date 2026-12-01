@@ -8,9 +8,9 @@ import sys
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = {
     ("weather", "update"): ("tools.weather_inputs", "main"),
-    ("feature", "hydrology-study"): ("scripts.experiment_ec_long_hydrology", "main"),
+    ("feature", "hydrology-study"): ("scripts.evaluation.experiment_ec_long_hydrology", "main"),
     ("model", "train"): ("tools.model_training", "main"),
-    ("model", "package-rf"): ("scripts.rf_compact_artifacts", "main"),
+    ("model", "package-rf"): ("scripts.training.rf_compact_artifacts", "main"),
     ("backtest", "rolling"): ("tools.backtest_protocols", "main"),
     ("observation", "verify-mrc"): ("tools.observation_cleaning", "main"),
     ("security", "roles"): ("tools.security_setup", "main"),

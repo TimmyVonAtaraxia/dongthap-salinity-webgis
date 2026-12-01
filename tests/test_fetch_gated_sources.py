@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts import fetch_gated_sources_20261129 as fetch
+from scripts.collection import fetch_gated_sources_20261129 as fetch
 
 
 class GatedSourceTests(unittest.TestCase):

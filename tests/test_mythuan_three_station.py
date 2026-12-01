@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from backend.paths import locate
 
-from scripts.evaluate_mythuan_three_station import (
+from scripts.evaluation.evaluate_mythuan_three_station import (
     OUTPUT, ROOT, endpoint_interpolation, geometry, interpolation_benchmark,
     known_training_rows, load_targets, score,
 )

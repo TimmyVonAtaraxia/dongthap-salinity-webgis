@@ -2,7 +2,7 @@ import unittest
 
 import pandas as pd
 
-from scripts.load_enrichment_staging_20261129 import to_staging_rows
+from scripts.processing.load_enrichment_staging_20261129 import to_staging_rows
 
 
 class LoadStagingTests(unittest.TestCase):

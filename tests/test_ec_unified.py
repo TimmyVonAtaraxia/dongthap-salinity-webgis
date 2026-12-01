@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts.build_ec_unified_20261129 import build, observation_date, parse_clock
+from scripts.processing.build_ec_unified_20261129 import build, observation_date, parse_clock
 
 
 class UnifiedECTests(unittest.TestCase):

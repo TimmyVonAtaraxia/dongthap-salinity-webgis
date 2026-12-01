@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from scripts.audit_multivariate_errors import metrics, month_shift, percentile_nearest_rank, season_for_month
+from scripts.audit.audit_multivariate_errors import metrics, month_shift, percentile_nearest_rank, season_for_month
 from datetime import date
 
 

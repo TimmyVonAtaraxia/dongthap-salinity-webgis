@@ -108,7 +108,7 @@ KNOWN = {
     "data/research/mrc_ec_monthly_samples.csv": dict(
         canonical_path="data/research/mrc_ec_monthly_samples.csv", observation_row_count=1378, parameter="Conductivity",
         unit="mS/m", temporal_resolution="one sample per month", aggregation_type="sample (not monthly mean)",
-        coordinate_status="VERIFIED (3 MRC stations)", producer="scripts/build_research_workspace.py",
+        coordinate_status="VERIFIED (3 MRC stations)", producer="scripts/processing/build_research_workspace.py",
         consumers_verified="monthly model labels; spatial_inputs monthly anchors", runtime_dependency="YES (web)",
         source_of_truth="YES (monthly labels)"),
     "data/raw/observations/mrc_conductivity": dict(canonical_path="data/raw/observations/mrc_conductivity", parameter="Conductivity", unit="mS/m",

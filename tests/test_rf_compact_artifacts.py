@@ -9,9 +9,9 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from scripts import rf_compact_artifacts as artifacts
+from scripts.training import rf_compact_artifacts as artifacts
 from tools.backtest_protocols import available_date_for, issue_date_for
-from scripts.experiment_ec_extreme_robust import COMPACT
+from scripts.evaluation.experiment_ec_extreme_robust import COMPACT
 from tools.feature_building import data_matrix
 
 

@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.calibrate_estuary_boundary_v2_20261129 import boundary_value, calibrate, DRY_MONTHS, score_fixed_boundary
+from scripts.training.calibrate_estuary_boundary_v2_20261129 import boundary_value, calibrate, DRY_MONTHS, score_fixed_boundary
 
 
 class BoundaryV2Tests(unittest.TestCase):
