@@ -49,12 +49,15 @@ def preflight():
     with psycopg.connect(APP_DSN) as conn:
         name, role, host, port = conn.execute(
             "SELECT current_database(), current_user, inet_server_addr()::text, inet_server_port()").fetchone()
-        member = conn.execute("SELECT pg_has_role(current_user, 'webgis_reader', 'MEMBER')").fetchone()[0]
-        writer = conn.execute("SELECT pg_has_role(current_user, 'webgis_writer', 'MEMBER')").fetchone()[0]
+        member = conn.execute("SELECT has_table_privilege(current_user, 'dss_reference.v_daily_anchor_v4', 'SELECT') "
+                              "AND has_table_privilege(current_user, 'dss_reference.v_acceptance_source_versions', "
+                              "'SELECT')").fetchone()[0]
+        writer = conn.execute("SELECT pg_has_role(current_user, 'webgis_writer', 'MEMBER') "
+                              "OR pg_has_role(current_user, 'webgis_reader', 'MEMBER')").fetchone()[0]
         insert = conn.execute("SELECT has_table_privilege(current_user, 'dss_reference.station_observation', "
                               "'INSERT')").fetchone()[0]
     out.update(current_database=name, current_user=role, server_addr=host, server_port=port,
-               member_of_webgis_reader=member, member_of_webgis_writer=writer, can_insert_observation=insert)
+               reads_acceptance_views=member, member_of_application_group=writer, can_insert_observation=insert)
     out["ok"] = (name == "dongthap_gis_acc" and host in ("127.0.0.1/32", "127.0.0.1") and member and not writer
                  and not insert and out["port_8016_free"] and not out["env_file_present"])
     print(json.dumps(out, indent=2))

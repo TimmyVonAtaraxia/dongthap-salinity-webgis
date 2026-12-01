@@ -28,6 +28,7 @@ sys.path.insert(0, str(ROOT / "scripts" / "ops"))
 import access_guard  # noqa: E402
 
 OUT = ROOT / "outputs" / "acceptance_real_20261201"
+TAG = os.environ.get("ACC_RECON_TAG", "")  # e.g. "_real" for the owner database
 FRAME = "/api/v1/workspace/simulation/daily-frame"
 DATES = "/api/v1/workspace/simulation/daily-dates"
 TYPES = ("daily_max_2peaks", "tidal_peak_am", "tidal_peak_pm", "at_07h")
@@ -150,9 +151,9 @@ def main():
                   differences=len(differences), combinations=summary, sql=sql_side(owner_dsn),
                   rule="frames equal except data_source and location_file; every date of both sources")
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "reconciliation_full.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str) + "\n",
+    (OUT / f"reconciliation_full{TAG}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str) + "\n",
                                                   encoding="utf-8")
-    with (OUT / "reconciliation_differences.csv").open("w", encoding="utf-8", newline="") as stream:
+    with (OUT / f"reconciliation_differences{TAG}.csv").open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=["combination", "date", "first_difference"], lineterminator="\n")
         writer.writeheader()
         writer.writerows(differences)
