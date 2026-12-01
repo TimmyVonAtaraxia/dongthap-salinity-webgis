@@ -121,3 +121,19 @@ test('daily station popup lines tell anchors from excluded stations', async () =
   const excluded = dailyObservationLines({ ...anchorRow, is_anchor: false, anchor_exclusion_reason: 'NOT_ON_ANY_ROUTE' }, frame);
   assert.match(excluded.at(-1), /Không làm neo: không nằm trên tuyến nào/);
 });
+
+test('segments beyond the anchor spacing limit say so, with the pair, spacing and limit', () => {
+  const far = segment('INSUFFICIENT_SPATIAL_SUPPORT', null, { left_anchor: anchor('VAM_KENH', 1.85, 1800),
+    right_anchor: anchor('TAN_MY_CHANH', 42.89, 300), anchor_spacing_km: 41.04, max_anchor_spacing_km: 20 });
+  const text = strictSegmentLabel(far.properties);
+  assert.match(text, /thiếu hỗ trợ không gian/);
+  assert.match(text, /VAM KENH/);
+  assert.match(text, /TAN MY CHANH/);
+  assert.match(text, /41,04 km/);
+  assert.match(text, /giới hạn 20 km/);
+  assert.doesNotMatch(text, /mS\/m · nội suy/);
+  const items = strictLegendItems(strictFrame({ max_anchor_spacing_km: 20, interpolation_method_status: 'PROVISIONAL_DEFAULT_AFTER_B1',
+    max_anchor_spacing_label: 'Giới hạn kỹ thuật tạm thời, chưa hiệu chuẩn.' }));
+  assert.ok(items.some(item => /20 km/.test(item) && /chưa hiệu chuẩn/.test(item)));
+  assert.ok(items.some(item => /mặc định tạm thời/.test(item)));
+});

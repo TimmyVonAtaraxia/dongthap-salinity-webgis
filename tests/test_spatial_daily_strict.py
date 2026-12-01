@@ -337,7 +337,7 @@ class DailyStrictFrameTests(StrictEnvironment):
     def test_metadata_labels_for_display(self):
         frame = self.frame(TYPICAL_DAY_4)
         self.assertEqual(frame['interpolation_method'], 'LINEAR')
-        self.assertEqual(frame['interpolation_method_status'], 'AWAITING_BENCHMARK')
+        self.assertEqual(frame['interpolation_method_status'], 'PROVISIONAL_DEFAULT_AFTER_B1')
         self.assertIn('B1', frame['interpolation_method_label'])
         route = self.route(frame, 'CUA_TIEU')
         self.assertEqual(route['n_anchors'], 4)

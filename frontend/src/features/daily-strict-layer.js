@@ -21,6 +21,7 @@ const STATUS_TEXT = {
   OUTSIDE_ANCHOR_DOMAIN: 'ngoài miền nội suy (ngoài hai neo đầu và cuối của tuyến trong ngày)',
   INSUFFICIENT_ANCHORS: 'chưa đủ hai neo cùng ngày, cùng kiểu trên tuyến · không tô màu',
   ROUTE_CONFLICT: 'hai tuyến cho giá trị khác nhau trên đoạn chung · không tô màu',
+  INSUFFICIENT_SPATIAL_SUPPORT: 'thiếu hỗ trợ không gian: hai neo kề nhau cách quá giới hạn · không tạo giá trị EC',
 };
 const numberVi = (value, digits = 2) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });
 const stationName = value => String(value || '').replaceAll('_', ' ');
@@ -41,6 +42,9 @@ export function strictSegmentLabel(props = {}, unit = 'ec') {
   const route = Object.entries(props.route_chainage_km || {})
     .map(([routeId, [start, end]]) => `${routeId} km ${numberVi(Math.min(start, end))}–${numberVi(Math.max(start, end))}`).join(' · ');
   const head = `${props.grit_name || 'Đoạn GRIT'} · ${route}`;
+  if (props.status === 'INSUFFICIENT_SPATIAL_SUPPORT' && props.left_anchor && props.right_anchor) {
+    return `${head} · ${STATUS_TEXT.INSUFFICIENT_SPATIAL_SUPPORT} · giữa ${anchorText(props.left_anchor)} và ${anchorText(props.right_anchor)}, cách nhau ${numberVi(props.anchor_spacing_km)} km (giới hạn ${numberVi(props.max_anchor_spacing_km)} km) · ${props.interpolation_method || ''}`;
+  }
   if (props.status !== 'INTERPOLATED' || props.ec_mS_m == null) return `${head} · ${STATUS_TEXT[props.status] || 'chưa có giá trị'}`;
   return `${head} · ${formatWater(props.ec_mS_m, unit)} · nội suy ${props.interpolation_method === 'LOGLINEAR' ? 'log-tuyến tính' : 'tuyến tính'} (${props.interpolation_method}) giữa ${anchorText(props.left_anchor)} và ${anchorText(props.right_anchor)}, cách nhau ${numberVi(props.anchor_spacing_km)} km · ${typeLabel(props.observation_type)} · ${props.anchor_policy}`;
 }
@@ -58,15 +62,18 @@ export function strictLegendItems(frame) {
   const anchors = (frame.routes || []).flatMap(route => route.anchors || []);
   const sources = [...new Set(anchors.flatMap(anchor => anchor.source_ids || []))];
   const qualities = [...new Set(anchors.map(anchor => `${anchor.coordinate_quality} (${anchor.policy_tier})`))];
-  const routes = (frame.routes || []).map(route => `${route.label || route.route_id}: ${route.n_anchors} neo${route.anchor_spacing_km?.length ? `, khoảng cách ${route.anchor_spacing_km.map(km => `${numberVi(km)} km`).join(' · ')}` : ''}${route.n_anchors < 2 ? ' · không tô màu' : ''}`);
+  const limit = frame.max_anchor_spacing_km;
+  const spacingText = km => `${numberVi(km)} km${limit != null && km > limit ? ' (vượt giới hạn, không tô màu)' : ''}`;
+  const routes = (frame.routes || []).map(route => `${route.label || route.route_id}: ${route.n_anchors} neo${route.anchor_spacing_km?.length ? `, khoảng cách ${route.anchor_spacing_km.map(spacingText).join(' · ')}` : ''}${route.n_anchors < 2 ? ' · không tô màu' : ''}`);
   return [
     `Ngày ${frame.observation_date} · kiểu: ${typeLabel(frame.observation_type)} · không trộn kiểu, không dùng neo tháng hay biên cửa sông.`,
     `Nguồn: ${sources.length ? sources.join(', ') : 'không có neo'}${anchors.some(anchor => anchor.converted_from_g_l) ? ' · giá trị quy đổi từ g/L (÷ 0,0064)' : ''}.`,
-    `Phương pháp: ${frame.interpolation_method}${frame.interpolation_method_status === 'AWAITING_BENCHMARK' ? ' · lựa chọn cuối chờ benchmark B1' : ''}. ${frame.interpolation_method_label || ''}`.trim(),
+    `Phương pháp: ${frame.interpolation_method}${frame.interpolation_method_status === 'AWAITING_BENCHMARK' ? ' · lựa chọn cuối chờ benchmark B1' : ''}${frame.interpolation_method_status === 'PROVISIONAL_DEFAULT_AFTER_B1' ? ' · mặc định tạm thời của nguyên mẫu' : ''}. ${frame.interpolation_method_label || ''}`.trim(),
+    ...(limit != null ? [`Khoảng cách tối đa giữa hai neo kề nhau: ${numberVi(limit)} km. ${frame.max_anchor_spacing_label || 'Giới hạn kỹ thuật tạm thời, chưa hiệu chuẩn.'}`.trim()] : []),
     ...routes,
     `Chất lượng tọa độ neo: ${qualities.length ? qualities.join(', ') : 'không có neo'} · Chính sách ${frame.policy_label || frame.anchor_policy}.`,
     ...(frame.layer_fully_verified || String(frame.policy_label || '').includes('không phải lớp đã xác minh đầy đủ') ? [] : ['Lớp RESEARCH không phải lớp đã xác minh đầy đủ và không thay số đo hiện trường.']),
-    'Nét đứt xám: ngoài miền nội suy hoặc chưa đủ hai neo · không có giá trị.',
+    'Nét đứt xám: ngoài miền nội suy, chưa đủ hai neo hoặc hai neo cách quá giới hạn · không có giá trị.',
   ];
 }
 

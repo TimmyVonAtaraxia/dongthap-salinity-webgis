@@ -1,7 +1,7 @@
 {
   "version": "DAILY_STRICT_V1_20261201",
-  "station_location_file": "data/metadata/station_location_v3_20261201/station_location_v3.csv",
-  "station_location_note": "Bản đã được chủ dự án duyệt (WP B, station_location_v3). Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
+  "station_location_file": "data/metadata/station_location_v4_20261201/station_location_v4.csv",
+  "station_location_note": "Bản đã được chủ dự án duyệt ngày 01/12/2026 (station_location_v4: 4 neo RESEARCH theo ngày, tập STRICT rỗng). Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
   "gate_river_link_file": "data/metadata/gate_river_link_reviewed.csv",
   "gate_crosswalk_file": "data/metadata/gate_crosswalk_db_catalog.csv",
   "route_artifact_dir": "data/network/routes_v1",
@@ -10,7 +10,10 @@
   "snap_max_km": 2.0,
   "segment_step_km": 1.0,
   "interpolation_method": "LINEAR",
-  "interpolation_method_status": "AWAITING_BENCHMARK",
-  "interpolation_method_label": "Tuyến tính theo EC giữa hai neo kề nhau trên cùng tuyến. Phương pháp cuối (tuyến tính hay log-tuyến tính) chờ kết quả benchmark B1; B0 cho thấy tuyến tính có xu hướng ước tính cao ở giữa hai neo.",
+  "interpolation_method_status": "PROVISIONAL_DEFAULT_AFTER_B1",
+  "interpolation_method_label": "Tuyến tính theo EC giữa hai neo kề nhau trên cùng tuyến: phương pháp mặc định tạm thời của nguyên mẫu sau B1. B1 cho thấy tuyến tính có xu hướng ước tính cao ở giữa hai neo; log-tuyến tính không được chọn vì bỏ sót nhiều ngày mặn cao.",
+  "max_anchor_spacing_km": 20.0,
+  "max_anchor_spacing_status": "TECHNICAL_LIMIT_NOT_CALIBRATED",
+  "max_anchor_spacing_label": "Hai neo kề nhau cách quá 20 km thì đoạn giữa không có giá trị (thiếu hỗ trợ không gian). Đây là giới hạn kỹ thuật tạm thời, chưa được hiệu chuẩn khoa học: B1 không chấm được ca nào ở giới hạn này.",
   "loglinear_scale_mS_m": 1.0
 }

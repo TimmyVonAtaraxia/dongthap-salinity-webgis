@@ -85,8 +85,11 @@ def _anchor_ref(anchor):
                 location_id=anchor.get('location_id'), policy_tier=anchor.get('policy_tier'))
 
 
-def evaluate_on_route(chainage, anchors, method):
-    """Interpolate between the two adjacent anchors of one route; null outside [first, last]."""
+def evaluate_on_route(chainage, anchors, method, max_spacing_km=None):
+    """Interpolate between the two adjacent anchors of one route; null outside [first, last].
+
+    With max_spacing_km, a pair of adjacent anchors farther apart than the limit gives no value
+    (INSUFFICIENT_SPATIAL_SUPPORT); the pair and its spacing are still reported for display."""
     base = dict(ec_mS_m=None, left=None, right=None, anchor_spacing_km=None)
     if len(anchors) < 2:
         return dict(base, status='INSUFFICIENT_ANCHORS')
@@ -95,6 +98,10 @@ def evaluate_on_route(chainage, anchors, method):
         return dict(base, status='OUTSIDE_ANCHOR_DOMAIN')
     index = min(len(xs) - 2, max(0, bisect_right(xs, chainage) - 1))
     left, right = anchors[index], anchors[index + 1]
+    spacing = right['chainage_km'] - left['chainage_km']
+    if max_spacing_km is not None and spacing > max_spacing_km:
+        return dict(base, status='INSUFFICIENT_SPATIAL_SUPPORT', left=_anchor_ref(left), right=_anchor_ref(right),
+                    anchor_spacing_km=spacing)
     value = interpolate_pair(chainage, (left['chainage_km'], left['ec_mS_m']),
                              (right['chainage_km'], right['ec_mS_m']), method)
     return dict(ec_mS_m=value, status='INTERPOLATED', left=_anchor_ref(left), right=_anchor_ref(right),
@@ -377,10 +384,13 @@ def _merge(evaluations):
             return next(iter(values.values())), 'INTERPOLATED'
         return None, 'ROUTE_CONFLICT'
     statuses = {e['status'] for e in evaluations.values()}
-    return None, 'OUTSIDE_ANCHOR_DOMAIN' if 'OUTSIDE_ANCHOR_DOMAIN' in statuses else 'INSUFFICIENT_ANCHORS'
+    for status in ('INSUFFICIENT_SPATIAL_SUPPORT', 'OUTSIDE_ANCHOR_DOMAIN'):
+        if status in statuses:
+            return None, status
+    return None, 'INSUFFICIENT_ANCHORS'
 
 
-def strict_segments(network, anchors_by_route, method, step_km=1.0, extra=None):
+def strict_segments(network, anchors_by_route, method, step_km=1.0, extra=None, max_spacing_km=None):
     """Route pieces as GeoJSON features; shared trunk lines appear once with every route's evaluation."""
     extra = extra or {}
     features = []
@@ -406,12 +416,14 @@ def strict_segments(network, anchors_by_route, method, step_km=1.0, extra=None):
                 a, b = (RouteNetwork.chainage(line, route_id, x) for x in (start, end))
                 chainages[route_id] = [round(a, 6), round(b, 6)]
                 anchors = anchors_by_route.get(route_id, [])
-                evaluation = evaluate_on_route(RouteNetwork.chainage(line, route_id, middle), anchors, method)
+                evaluation = evaluate_on_route(RouteNetwork.chainage(line, route_id, middle), anchors, method,
+                                               max_spacing_km)
                 evaluations[route_id] = evaluation
                 if evaluation['ec_mS_m'] is not None:
                     ends[route_id] = [evaluate_on_route(x, anchors, method)['ec_mS_m'] for x in (a, b)]
             chosen, status = _merge(evaluations)
             chosen_route = next((rid for rid, e in evaluations.items() if e is chosen), None)
+            shown = chosen or next((e for e in evaluations.values() if e['status'] == status and e['left']), None)
             value = chosen['ec_mS_m'] if chosen else None
             start_ec, end_ec = ends.get(chosen_route, (None, None)) if chosen else (None, None)
             features.append(dict(type='Feature', id=f'GRIT_{line["gid"]}_{index:03d}',
@@ -426,13 +438,13 @@ def strict_segments(network, anchors_by_route, method, step_km=1.0, extra=None):
                     ec_mS_m=None if value is None else round(value, 6),
                     start_ec_mS_m=None if start_ec is None else round(start_ec, 6),
                     end_ec_mS_m=None if end_ec is None else round(end_ec, 6),
-                    left_anchor=chosen['left'] if chosen else None, right_anchor=chosen['right'] if chosen else None,
-                    anchor_spacing_km=chosen['anchor_spacing_km'] if chosen else None,
-                    interpolation_method=method, **extra)))
+                    left_anchor=shown['left'] if shown else None, right_anchor=shown['right'] if shown else None,
+                    anchor_spacing_km=shown['anchor_spacing_km'] if shown else None,
+                    max_anchor_spacing_km=max_spacing_km, interpolation_method=method, **extra)))
     return features
 
 
-def gate_daily_estimate(link, anchors_by_route, method):
+def gate_daily_estimate(link, anchors_by_route, method, max_spacing_km=None):
     """EC on the river side of a gate whose link is VERIFIED and lies between two anchors of its route."""
     if link is None:
         return dict(ec_mS_m=None, reason='GATE_LINK_MISSING')
@@ -448,7 +460,7 @@ def gate_daily_estimate(link, anchors_by_route, method):
         return dict(ec_mS_m=None, reason='GATE_ROUTE_POSITION_MISSING')
     if route_id not in anchors_by_route or not math.isfinite(chainage):
         return dict(ec_mS_m=None, reason='GATE_ROUTE_POSITION_MISSING')
-    evaluation = evaluate_on_route(chainage, anchors_by_route[route_id], method)
+    evaluation = evaluate_on_route(chainage, anchors_by_route[route_id], method, max_spacing_km)
     if evaluation['ec_mS_m'] is None:
         return dict(ec_mS_m=None, reason=evaluation['status'], route_id=route_id, route_chainage_km=chainage)
     return dict(ec_mS_m=evaluation['ec_mS_m'], reason=None, route_id=route_id, route_chainage_km=chainage,

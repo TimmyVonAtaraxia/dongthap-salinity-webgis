@@ -360,6 +360,7 @@ GATE_REASON_TEXT = {
     'GATE_ROUTE_POSITION_MISSING': 'Liên kết đã duyệt nhưng thiếu tuyến hoặc km trên tuyến.',
     'OUTSIDE_ANCHOR_DOMAIN': 'Cống nằm ngoài đoạn giữa hai neo đo cùng ngày trên tuyến.',
     'INSUFFICIENT_ANCHORS': 'Tuyến của cống có ít hơn hai neo đo trong ngày.',
+    'INSUFFICIENT_SPATIAL_SUPPORT': 'Hai neo kề cống cách nhau quá giới hạn khoảng cách neo; không tạo EC.',
 }
 MONTHLY_LABELS = {
     'MONTHLY_CONTEXT': 'Bản đồ tháng là bối cảnh: nội suy tuyến tính theo trục sơ đồ giữa các neo tháng; '
@@ -496,6 +497,10 @@ def strict_config():
             config[f'{key}_overridden_by'] = variable
     if config['interpolation_method'] not in daily_anchors.METHODS:
         raise WorkspaceError(503, 'Configured daily interpolation method is not supported.')
+    limit = config.get('max_anchor_spacing_km')
+    if limit is not None and (isinstance(limit, bool) or not isinstance(limit, (int, float)) or limit <= 0):
+        raise WorkspaceError(503, 'Configured max_anchor_spacing_km must be a positive number or null.')
+    config['max_anchor_spacing_km'] = None if limit is None else float(limit)
     if config['default_anchor_policy'] not in daily_anchors.POLICIES:
         raise WorkspaceError(503, 'Configured default anchor policy is not supported.')
     return config
@@ -671,7 +676,8 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
                                                          config['snap_max_km'])
     routes = [daily_anchors.route_summary(route_id, network, by_route[route_id]) for route_id in network.routes]
     common = dict(observation_type=observation_type, anchor_policy=anchor_policy, observation_date=day)
-    segments = daily_anchors.strict_segments(network, by_route, method, config['segment_step_km'], common)
+    limit = config['max_anchor_spacing_km']
+    segments = daily_anchors.strict_segments(network, by_route, method, config['segment_step_km'], common, limit)
     corridor, _ = _read_corridor()
     catalog_gates, catalog = _catalog_gates(load_bundle(), corridor)
     river_links, _ = _gate_links()
@@ -682,7 +688,7 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
         if reason:
             gates.append(_no_estimate(gate, reason))
             continue
-        estimate = daily_anchors.gate_daily_estimate(link, by_route, method)
+        estimate = daily_anchors.gate_daily_estimate(link, by_route, method, limit)
         position = dict(route_id=estimate.get('route_id'), route_chainage_km=estimate.get('route_chainage_km'))
         if estimate['ec_mS_m'] is None:
             gates.append(_no_estimate(gate, estimate['reason'], **position))
@@ -697,6 +703,8 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
                 policy_label=POLICY_LABELS[anchor_policy], layer_fully_verified=anchor_policy == 'STRICT',
                 interpolation_method=method, interpolation_method_status=config['interpolation_method_status'],
                 interpolation_method_label=config['interpolation_method_label'],
+                max_anchor_spacing_km=limit, max_anchor_spacing_status=config.get('max_anchor_spacing_status'),
+                max_anchor_spacing_label=config.get('max_anchor_spacing_label'),
                 routes=routes, strict_segments=segments, daily_station_observations=observations,
                 n_anchors=max((r['n_anchors'] for r in routes), default=0),
                 river_segments=[], boundary_conditions=[], isohaline_boundaries=[],
@@ -709,6 +717,7 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
                 assumptions=dict(monthly_anchors_used=False, estuary_boundary_applied=False,
                                  constant_outside_anchor_domain=False, chainage_basis=daily_anchors.CHAINAGE_BASIS,
                                  snap_max_km=config['snap_max_km'], segment_step_km=config['segment_step_km'],
+                                 max_anchor_spacing_km=limit,
                                  interpolation_method=method, route_definition=network.manifest['definition'],
                                  known_limitations=[
                                      'Trạm Mỹ Tho bám vào kênh song song ngoài đường ngắn nhất GRIT nên không nằm '
