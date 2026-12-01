@@ -22,6 +22,7 @@ const STATUS_TEXT = {
   INSUFFICIENT_ANCHORS: 'chưa đủ hai neo cùng ngày, cùng kiểu trên tuyến · không tô màu',
   ROUTE_CONFLICT: 'hai tuyến cho giá trị khác nhau trên đoạn chung · không tô màu',
   INSUFFICIENT_SPATIAL_SUPPORT: 'thiếu hỗ trợ không gian: hai neo kề nhau cách quá giới hạn · không tạo giá trị EC',
+  PARALLEL_CHANNEL_NOT_CONNECTED: 'nhánh song song: neo kề nằm trên nhánh khác của cù lao · không nội suy qua hai nhánh',
 };
 const numberVi = (value, digits = 2) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });
 const stationName = value => String(value || '').replaceAll('_', ' ');
@@ -35,13 +36,17 @@ export function dailyControlsMarkup() {
 }
 
 function anchorText(anchor) {
-  return `${stationName(anchor.station)} (km ${numberVi(anchor.chainage_km)}, ${formatWater(anchor.ec_mS_m)})`;
+  const branch = anchor.route_membership === 'BRAID_PARALLEL' ? ', nhánh song song' : '';
+  return `${stationName(anchor.station)} (km ${numberVi(anchor.chainage_km)}${branch}, ${formatWater(anchor.ec_mS_m)})`;
 }
 
 export function strictSegmentLabel(props = {}, unit = 'ec') {
   const route = Object.entries(props.route_chainage_km || {})
     .map(([routeId, [start, end]]) => `${routeId} km ${numberVi(Math.min(start, end))}–${numberVi(Math.max(start, end))}`).join(' · ');
   const head = `${props.grit_name || 'Đoạn GRIT'} · ${route}`;
+  if (props.status === 'PARALLEL_CHANNEL_NOT_CONNECTED' && props.left_anchor && props.right_anchor) {
+    return `${head} · ${STATUS_TEXT.PARALLEL_CHANNEL_NOT_CONNECTED} · cặp neo ${anchorText(props.left_anchor)} và ${anchorText(props.right_anchor)}`;
+  }
   if (props.status === 'INSUFFICIENT_SPATIAL_SUPPORT' && props.left_anchor && props.right_anchor) {
     return `${head} · ${STATUS_TEXT.INSUFFICIENT_SPATIAL_SUPPORT} · giữa ${anchorText(props.left_anchor)} và ${anchorText(props.right_anchor)}, cách nhau ${numberVi(props.anchor_spacing_km)} km (giới hạn ${numberVi(props.max_anchor_spacing_km)} km) · ${props.interpolation_method || ''}`;
   }

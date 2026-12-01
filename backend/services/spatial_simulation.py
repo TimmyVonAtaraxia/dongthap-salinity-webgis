@@ -363,6 +363,7 @@ GATE_REASON_TEXT = {
     'OUTSIDE_ANCHOR_DOMAIN': 'Cống nằm ngoài đoạn giữa hai neo đo cùng ngày trên tuyến.',
     'INSUFFICIENT_ANCHORS': 'Tuyến của cống có ít hơn hai neo đo trong ngày.',
     'INSUFFICIENT_SPATIAL_SUPPORT': 'Hai neo kề cống cách nhau quá giới hạn khoảng cách neo; không tạo EC.',
+    'PARALLEL_CHANNEL_NOT_CONNECTED': 'Cống nằm trên nhánh khác của cù lao so với neo kề; không nội suy qua hai nhánh.',
 }
 MONTHLY_LABELS = {
     'MONTHLY_CONTEXT': 'Bản đồ tháng là bối cảnh: nội suy tuyến tính theo trục sơ đồ giữa các neo tháng; '
@@ -493,7 +494,8 @@ def strict_config():
     overrides = dict(station_location_file='WEBGIS_STATION_LOCATION_FILE',
                      gate_river_link_file='WEBGIS_GATE_RIVER_LINK_FILE',
                      interpolation_method='WEBGIS_DAILY_INTERPOLATION_METHOD',
-                     daily_source='WEBGIS_DAILY_SOURCE', peak_event_dir='WEBGIS_PEAK_EVENT_DIR')
+                     daily_source='WEBGIS_DAILY_SOURCE', peak_event_dir='WEBGIS_PEAK_EVENT_DIR',
+                     route_decision_file='WEBGIS_ROUTE_DECISION_FILE')
     config.setdefault('daily_source', 'CSV')
     config.setdefault('default_label_rule', 'LEGACY')
     config.setdefault('peak_event_dir', 'data/derived/ec_peak_events_20261201')
@@ -586,14 +588,22 @@ def _gate_crosswalk():
 
 
 @lru_cache(maxsize=2)
-def _route_network(directory, mtime):
-    return daily_anchors.RouteNetwork.from_dir(directory)
+def _route_network(directory, mtime, decision_path=None, decision_mtime=None):
+    network = daily_anchors.RouteNetwork.from_dir(directory)
+    if decision_path is None:
+        return network
+    return network.with_route_decisions(daily_anchors.read_route_decisions(decision_path))
 
 
 def _network(config):
     directory = _resolve(config['route_artifact_dir'])
+    decision = config.get('route_decision_file')
+    decision_path = _resolve(decision) if decision else None
+    if decision_path is not None and _mtime(decision_path) is None:
+        raise WorkspaceError(503, 'Configured route decision file is missing.')
     try:
-        return _route_network(directory, _mtime(directory / 'manifest.json'))
+        return _route_network(directory, _mtime(directory / 'manifest.json'), decision_path,
+                              _mtime(decision_path) if decision_path else None)
     except (OSError, KeyError, ValueError) as exc:
         raise WorkspaceError(503, 'Route artifacts are unavailable.') from exc
 
@@ -917,6 +927,10 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
                                  known_limitations=[
                                      'Trạm Mỹ Tho bám vào kênh song song ngoài đường ngắn nhất GRIT nên không nằm '
                                      'trên tuyến.',
+                                     'Cầu Trường Chính Trị là thành viên tuyến nghiên cứu trên nhánh song song quanh '
+                                     'cù lao Mỹ Tho (route_decision_20261201): chỉ nội suy dọc đường nối qua điểm '
+                                     'hợp lưu hoặc phân lưu, không nội suy trên nhánh còn lại; chưa xác nhận liên '
+                                     'thông thủy lực.',
                                      'Giá trị ngày là bản tin g/L quy đổi (÷ 0,0064), không phải EC đo trực tiếp.',
                                      'Tuyến là định nghĩa hình học trên GRIT, không chứng minh liên thông thủy lực.']),
                 **_metadata())

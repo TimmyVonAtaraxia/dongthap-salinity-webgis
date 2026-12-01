@@ -1,7 +1,9 @@
 {
   "version": "DAILY_STRICT_V1_20261201",
-  "station_location_file": "data/metadata/station_location_v4_20261201/station_location_v4.csv",
-  "station_location_note": "Bản đã được chủ dự án duyệt ngày 01/12/2026 (station_location_v4: 4 neo RESEARCH theo ngày, tập STRICT rỗng). Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
+  "station_location_file": "data/metadata/station_location_v5_20261201/station_location_v5.csv",
+  "station_location_note": "Bản đã được chủ dự án duyệt (station_location_v5_20261201, 01/12/2026): 5 neo RESEARCH theo ngày gồm Cầu Trường Chính Trị trên nhánh song song, tập STRICT rỗng. v4 giữ nguyên để truy vết. Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
+  "route_decision_file": "data/metadata/route_decision_20261201/route_decision.csv",
+  "route_decision_note": "Thành viên tuyến nghiên cứu trên nhánh song song (BRAID_PARALLEL). Chỉ nội suy dọc đường nối qua điểm hợp lưu hoặc phân lưu; đoạn tuyến trong khoảng nhánh là nhánh còn lại và không có giá trị. Không xác nhận liên thông thủy lực.",
   "gate_river_link_file": "data/metadata/gate_river_link_reviewed.csv",
   "gate_crosswalk_file": "data/metadata/gate_crosswalk_db_catalog.csv",
   "route_artifact_dir": "data/network/routes_v1",

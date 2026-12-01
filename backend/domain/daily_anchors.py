@@ -82,7 +82,27 @@ def interpolate_pair(x, left, right, method):
 
 def _anchor_ref(anchor):
     return dict(station=anchor['station'], chainage_km=anchor['chainage_km'], ec_mS_m=anchor['ec_mS_m'],
-                location_id=anchor.get('location_id'), policy_tier=anchor.get('policy_tier'))
+                location_id=anchor.get('location_id'), policy_tier=anchor.get('policy_tier'),
+                route_membership=anchor.get('route_membership', 'MAIN'))
+
+
+def _parallel_channel_blocked(chainage, left, right):
+    """True when the pair would interpolate across the two channels of a braid (route_decision_20261201).
+
+    A BRAID_PARALLEL anchor sits on the other channel of a braid whose route span is [low, high]. It connects to
+    the route only through the confluence (km low, downstream) or the bifurcation (km high, upstream)."""
+    for braid, other, braid_is_upstream in ((right, left, True), (left, right, False)):
+        span = braid.get('braid_span_km')
+        if not span:
+            continue
+        low, high = span
+        if other.get('braid_span_km') or low < other['chainage_km'] < high:
+            return True
+        if braid_is_upstream and chainage > low:
+            return True
+        if not braid_is_upstream and chainage < high:
+            return True
+    return False
 
 
 def evaluate_on_route(chainage, anchors, method, max_spacing_km=None):
@@ -101,6 +121,9 @@ def evaluate_on_route(chainage, anchors, method, max_spacing_km=None):
     spacing = right['chainage_km'] - left['chainage_km']
     if max_spacing_km is not None and spacing > max_spacing_km:
         return dict(base, status='INSUFFICIENT_SPATIAL_SUPPORT', left=_anchor_ref(left), right=_anchor_ref(right),
+                    anchor_spacing_km=spacing)
+    if _parallel_channel_blocked(chainage, left, right):
+        return dict(base, status='PARALLEL_CHANNEL_NOT_CONNECTED', left=_anchor_ref(left), right=_anchor_ref(right),
                     anchor_spacing_km=spacing)
     value = interpolate_pair(chainage, (left['chainage_km'], left['ec_mS_m']),
                              (right['chainage_km'], right['ec_mS_m']), method)
@@ -256,12 +279,37 @@ def _km(lon1, lat1, lon2, lat2):
     return 6371.0088 * 2 * math.asin(min(1, math.sqrt(h)))
 
 
+def read_route_decisions(path):
+    """{location_id: {route_id: decision}} from route_decision_20261201 (BRAID_PARALLEL research members)."""
+    decisions = defaultdict(dict)
+    with Path(path).open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            if row['membership'] != 'BRAID_PARALLEL' or row['status'] != 'OWNER_APPROVED_RESEARCH':
+                raise ValueError(f"Unsupported route decision {row['decision_id']}")
+            low, high = float(row['span_low_km']), float(row['span_high_km'])
+            chainage = float(row['projected_chainage_km'])
+            if not low < chainage < high:
+                raise ValueError(f"Route decision {row['decision_id']}: chainage outside the braid span")
+            if row['route_id'] in decisions[row['location_id']]:
+                raise ValueError(f"Duplicate route decision for {row['location_id']} {row['route_id']}")
+            decisions[row['location_id']][row['route_id']] = dict(
+                decision_id=row['decision_id'], chainage_km=chainage, braid_span_km=[low, high],
+                channel_grit_ids=row['channel_grit_ids'].split(';'), membership=row['membership'],
+                hydraulic_connectivity=row['hydraulic_connectivity'])
+    return dict(decisions)
+
+
 class RouteNetwork:
     """GRIT lines with route membership; snapping is identical to the B0 / audit `snap()`."""
 
-    def __init__(self, lines, routes, manifest):
+    def __init__(self, lines, routes, manifest, route_decisions=None):
         self.lines, self.routes, self.manifest = lines, routes, manifest
+        self.route_decisions = route_decisions or {}
         self._positions = {}
+
+    def with_route_decisions(self, decisions):
+        """Same network with approved research route members on parallel branches."""
+        return RouteNetwork(self.lines, self.routes, self.manifest, decisions)
 
     @classmethod
     def from_dir(cls, directory):
@@ -366,8 +414,18 @@ def place_anchors(day_values, locations, policy, network, snap_max_km):
                           snap_offset_km=round(position['offset_km'], 6), grit_gid=position['grit_gid'],
                           grit_name=position['grit_name'],
                           routes={k: round(v, 6) for k, v in position['routes'].items()})
+            decision = getattr(network, 'route_decisions', {}).get(chosen['location_id'])
+            record['route_membership'] = 'MAIN' if position['routes'] else None
             if not position['within_snap_distance']:
                 reason = 'SNAP_DISTANCE_EXCEEDED'
+            elif not position['routes'] and decision:
+                if any(str(position['grit_gid']) not in d['channel_grit_ids'] for d in decision.values()):
+                    reason = 'ROUTE_DECISION_CHANNEL_MISMATCH'
+                else:
+                    record.update(routes={k: round(d['chainage_km'], 6) for k, d in decision.items()},
+                                  route_membership='BRAID_PARALLEL',
+                                  braid_span_km={k: d['braid_span_km'] for k, d in decision.items()},
+                                  route_decision_ids={k: d['decision_id'] for k, d in decision.items()})
             elif not position['routes']:
                 reason = 'NOT_ON_ANY_ROUTE'
         if reason is None:
@@ -382,7 +440,9 @@ def place_anchors(day_values, locations, policy, network, snap_max_km):
                     multi_value_day=value['multi_value_day'], converted_from_g_l=value['converted_from_g_l'],
                     location_id=record['location_id'], coordinate=record['coordinate'],
                     coordinate_quality=record['coordinate_quality'], policy_tier=record['policy_tier'],
-                    snap_offset_km=record['snap_offset_km']))
+                    snap_offset_km=record['snap_offset_km'],
+                    route_membership=record.get('route_membership') or 'MAIN',
+                    braid_span_km=(record.get('braid_span_km') or {}).get(route_id)))
         record['anchor_exclusion_reason'] = reason
         observations.append(record)
     result = {}
@@ -419,7 +479,7 @@ def _merge(evaluations):
             return next(iter(values.values())), 'INTERPOLATED'
         return None, 'ROUTE_CONFLICT'
     statuses = {e['status'] for e in evaluations.values()}
-    for status in ('INSUFFICIENT_SPATIAL_SUPPORT', 'OUTSIDE_ANCHOR_DOMAIN'):
+    for status in ('INSUFFICIENT_SPATIAL_SUPPORT', 'PARALLEL_CHANNEL_NOT_CONNECTED', 'OUTSIDE_ANCHOR_DOMAIN'):
         if status in statuses:
             return None, status
     return None, 'INSUFFICIENT_ANCHORS'

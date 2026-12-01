@@ -137,3 +137,15 @@ test('segments beyond the anchor spacing limit say so, with the pair, spacing an
   assert.ok(items.some(item => /20 km/.test(item) && /chưa hiệu chuẩn/.test(item)));
   assert.ok(items.some(item => /mặc định tạm thời/.test(item)));
 });
+
+test('a segment on the other channel of a braid names the parallel-branch anchor and has no value', () => {
+  const blocked = segment('PARALLEL_CHANNEL_NOT_CONNECTED', null, { left_anchor: anchor('TAN_MY_CHANH', 42.89, 400),
+    right_anchor: anchor('CAU_TRUONG_CHINH_TRI', 49.925, 200, { route_membership: 'BRAID_PARALLEL' }), anchor_spacing_km: 7.035 });
+  const text = strictSegmentLabel(blocked.properties);
+  assert.match(text, /nhánh song song/);
+  assert.match(text, /CAU TRUONG CHINH TRI \(km 49,93.*nhánh song song/);
+  assert.doesNotMatch(text, /mS\/m · nội suy/);
+  const ok = segment('INTERPOLATED', 350, { left_anchor: anchor('TAN_MY_CHANH', 42.89, 400),
+    right_anchor: anchor('CAU_TRUONG_CHINH_TRI', 49.925, 200, { route_membership: 'BRAID_PARALLEL' }), anchor_spacing_km: 7.035 });
+  assert.match(strictSegmentLabel(ok.properties), /CAU TRUONG CHINH TRI \(km 49,93.*nhánh song song/);
+});
