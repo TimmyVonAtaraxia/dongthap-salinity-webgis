@@ -20,7 +20,7 @@ DATASETS = ["mrc_inventory_20261129", "noaa_psl_indices_20261129", "fes2022b_mou
             "zenodo_salinity_scenarios_20261129", "zenodo_salinity_maps_metadata_20261129",
             "source_verification_20261129", "../derived/ec_unified_20261129",
             "bulletins_2016_2020_20261129", "nchmf_ocr_20261129",
-            "riverbed_bathymetry_20261129", "../../docs/open_items/source_verification_unep_dhi"]
+            "riverbed_bathymetry_20261129", "../../docs/research/open_items/source_verification_unep_dhi"]
 OPTIONAL_DATASETS = ["mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129",
                      "nchmf_salinity_20261129", "tiengiang_2020_attachments_20261129", "gebco_2024_cuatieu_20261129"]
 GRID_DATASETS = ["copernicus_marine_cuatieu_20261129", "era5_hourly_cuatieu_20261129",
@@ -104,7 +104,7 @@ def main() -> None:
     fes_manifest = json.loads((source_dir("fes2022b_mouths_20261129") / "manifest.json").read_text(encoding="utf-8"))
     coords = [(p["lon"], p["lat"]) for p in fes_manifest["grid_selection"].values()]
     results["cross_checks"]["fes_distinct_cells"] = len(set(coords)) == len(coords)
-    path = ROOT / "docs/enrichment_qa_20261129.json"
+    path = ROOT / "docs/research/enrichment_qa_20261129.json"
     path.write_text(json.dumps(results, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     if results["issues"]:
         raise ValueError("Enrichment checksum QA failed; see report")

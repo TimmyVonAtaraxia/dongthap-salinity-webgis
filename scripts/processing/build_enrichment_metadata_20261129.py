@@ -291,7 +291,7 @@ def catalog() -> pd.DataFrame:
     ]
     rows = []
     for folder_name, variables, units, dtype, source in specs:
-        folder = (ROOT / "docs/open_items/source_verification_unep_dhi"
+        folder = (ROOT / "docs/research/open_items/source_verification_unep_dhi"
                   if folder_name == "source_verification_unep_dhi" else source_dir(folder_name))
         path = folder / "manifest.json"
         if not path.exists() and folder_name == "new_data_search_20261029":

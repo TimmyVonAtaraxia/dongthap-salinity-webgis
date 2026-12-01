@@ -367,7 +367,7 @@ class RepositoryTests(unittest.TestCase):
 
 
 class ClassificationTests(unittest.TestCase):
-    CSV = ROOT / "docs/db_table_classification.csv"
+    CSV = ROOT / "docs/operations/db_table_classification.csv"
     INVENTORY = SPATIAL / "outputs/spatial/spatial_audit_20261201/db_inventory.csv"
     COLUMNS = ["object_name", "object_type", "schema", "domain", "source_of_truth", "written_by", "read_by",
                "frozen_or_versioned", "keep_deprecate_unknown", "notes"]
@@ -403,7 +403,7 @@ class ClassificationTests(unittest.TestCase):
 
 class PrecheckAndRunbookTests(unittest.TestCase):
     PRECHECK = ROOT / "scripts/db/acc_precheck_readonly.sql"
-    DOC = ROOT / "docs/thiet_ke_csdl_nghiem_thu.md"
+    DOC = ROOT / "docs/operations/thiet_ke_csdl_nghiem_thu.md"
 
     def test_precheck_is_read_only_and_complete(self):
         text = self.PRECHECK.read_text(encoding="utf-8")

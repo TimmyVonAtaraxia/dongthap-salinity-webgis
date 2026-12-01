@@ -19,7 +19,7 @@ if (-not (Test-Path -LiteralPath $pythonPath)) {
 $frontendPath = Join-Path $projectRoot 'frontend'
 
 if (-not (Test-Path -LiteralPath $pythonPath)) {
-    throw 'Python environment missing. Follow docs/run_guide.md to set up .venv or .venv-api.'
+    throw 'Python environment missing. Follow docs/operations/run_guide.md to set up .venv or .venv-api.'
 }
 
 if (-not $SkipBuild) {

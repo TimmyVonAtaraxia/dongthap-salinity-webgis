@@ -268,7 +268,7 @@ def audit_project(root):
         check("FAIL", "master_validation", str(exc))
         monthly_rows = []
     try:
-        header, manifest = read_csv(root / "docs/etl/source_manifest.csv")
+        header, manifest = read_csv(root / "docs/system/etl/source_manifest.csv")
         if header != ["file", "original_filename", "sha256", "byte_count"]:
             raise ValueError("Source manifest header is not a four-column CSV")
         if Counter(r["file"] for r in manifest) != Counter(manifest_files.keys()):

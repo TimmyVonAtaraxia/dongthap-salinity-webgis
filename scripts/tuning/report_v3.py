@@ -61,7 +61,7 @@ def main() -> str:
     notes = ["", "## Ghi chú", "",
              "- Lựa chọn theo quy tắc cố định trong `search_space.json` (loại bỏ sót > persistence; trong 1 sai số chuẩn chọn cấu hình đơn giản; phải thắng persistence ≥ 5%; chỉ `_LIVE`).",
              "- V2 trong bảng so dùng đúng cấu hình Ridge V2 (alpha 1, 9 đặc trưng V2, cửa sổ t−1, có `HINDCAST_ONLY`) refit trên cùng fold; khi vận hành, Ridge này luôn về persistence vì thiếu đặc trưng (Task 4).",
-             "- Lệnh đề xuất nối chạy bóng (chủ dự án quyết định): xem `docs/next_execution_plan_daily_v3.md`. Không sửa `scripts/prospective/`.",
+             "- Lệnh đề xuất nối chạy bóng (chủ dự án quyết định): xem `docs/history/next_execution_plan_daily_v3.md`. Không sửa `scripts/prospective/`.",
              "- Ứng viên: `runs/daily_ec_v3_candidates/<station>/20261130T_DAILY_V3_CAND/`; protocol nháp `data/archive/prospective_v3/shadow_protocol_v3.json`."]
     text = "\n".join(lines + compare + v2rows + notes) + "\n"
     (OUT / "README.md").write_text(text, encoding="utf-8")

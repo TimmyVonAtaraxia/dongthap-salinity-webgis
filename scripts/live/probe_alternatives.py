@@ -87,7 +87,7 @@ def main():
     for region,leads in relevant.items():
         lines += ['',f'## Leads tìm kiếm {region}']+[f'- [{r["title"]}]({r["url"]})' for r in leads if r['url'].startswith('https://')]
         if not leads: lines.append('Feed tìm kiếm không trả lead mặn liên quan; không dùng kết quả đó làm bằng chứng nguồn.')
-    (ROOT/'docs/nguon_ban_tin_man_cong_khai.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    (ROOT/'docs/research/nguon_ban_tin_man_cong_khai.md').write_text('\n'.join(lines)+'\n',encoding='utf-8')
     print(folder.relative_to(ROOT))
 
 

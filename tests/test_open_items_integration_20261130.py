@@ -13,7 +13,7 @@ from scripts.processing import build_enrichment_metadata_20261129 as metadata
 class OpenItemsRegistrationTests(unittest.TestCase):
     def test_new_sources_are_audited(self):
         for name in ("bulletins_2016_2020_20261129", "nchmf_ocr_20261129",
-                     "riverbed_bathymetry_20261129", "../../docs/open_items/source_verification_unep_dhi"):
+                     "riverbed_bathymetry_20261129", "../../docs/research/open_items/source_verification_unep_dhi"):
             self.assertIn(name, qa.DATASETS)
 
     def test_catalog_contains_new_sources(self):

@@ -5,7 +5,7 @@ import numpy as np
 from pathlib import Path
 
 ROOT = Path(".")
-doc_path = ROOT / "docs/ec_enso_and_extreme_recalibration_2026-10-29.md"
+doc_path = ROOT / "docs/research/ec_enso_and_extreme_recalibration_2026-10-29.md"
 
 content = """# Báo cáo Hiệu chỉnh Mô hình EC: Tích hợp Chỉ số Khí hậu ENSO (NOAA ONI) và Dự báo Cực trị (Quantile Q90)
 

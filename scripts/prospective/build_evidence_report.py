@@ -86,7 +86,7 @@ def main():
               'Không thêm trạm mới vào protocol đông băng hoặc suy đoán tọa độ. Mô hình tháng và nội suy WebGIS giữ nguyên.',
               '', 'Báo cáo theo skill research-evidence-report tại `.claude/skills/research-evidence-report/SKILL.md`: '
               'đối chiếu số từ artifact, tách đo/nội suy/dự báo/cảnh báo, ghi kết quả và giới hạn có truy nguồn.']
-    path=ROOT/'docs/ket_qua_lam_giau_du_lieu_va_du_bao_ngay_2026-11-29.md'
+    path=ROOT/'docs/research/ket_qua_lam_giau_du_lieu_va_du_bao_ngay_2026-11-29.md'
     path.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     print(path)
 

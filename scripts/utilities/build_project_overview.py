@@ -37,7 +37,7 @@ FUNCTIONS = [  # (chức năng, mô tả, [đường dẫn])
     ("Lưu dự báo, nháp, phiếu đo", "Ghi INSERT vào schema dss_reference", ["backend/api/dss_storage.py", "backend/repositories/dss_storage.py", "backend/api/field_measurements.py", "backend/api/forecast_issues.py"]),
     ("Đăng nhập, bảo mật", "Tài khoản, phiên Bearer, API key, origin", ["backend/api/auth.py", "backend/auth/", "backend/security.py", "backend/db_security.py"]),
     ("Migration CSDL", "00–40 chính; 41 chưa áp dụng; 42–50 chỉ nghiệm thu", ["sql/"]),
-    ("Nghiệm thu cổng 8016", "Đọc dongthap_gis_acc, nạp và kiểm", ["scripts/acc/serve_8016.py", "scripts/db/load_acceptance.py", "backend/api/acceptance.py", "docs/runbook_nghiem_thu_dongthap_gis_acc.md"]),
+    ("Nghiệm thu cổng 8016", "Đọc dongthap_gis_acc, nạp và kiểm", ["scripts/acc/serve_8016.py", "scripts/db/load_acceptance.py", "backend/api/acceptance.py", "docs/operations/runbook_nghiem_thu_dongthap_gis_acc.md"]),
     ("Kiểm tài sản khóa và sổ", "Hash 90 tài sản khóa; chuỗi hash và neo V2/V4/V5", ["scripts/spatial/check_locked_assets.py", "scripts/ops/verify_issue_logs.py"]),
     ("Huấn luyện mô hình tháng (ghi artifact)", "Chỉ khi chủ động tạo version mới", ["scripts/training/train_mytho_hydrology_primary.py", "tools/model_training.py"]),
     ("Nghiên cứu nội suy B0/B0′/B1", "Protocol, mã, kết quả", ["scripts/spatial/", "outputs/spatial/spatial_b0_20261201/", "outputs/spatial/spatial_b0prime_20261201/", "outputs/spatial/spatial_b1_20261201/"]),
@@ -117,8 +117,8 @@ DOCS = [
     ("docs/DATA_CATALOG.csv", "121 tài sản dữ liệu"), ("docs/DATABASE_GUIDE.md", "CSDL chính và nghiệm thu"),
     ("docs/RESEARCH_GUIDE.md", "Kết quả chính thức và bản đã thay"), ("docs/OPERATIONS_GUIDE.md", "Vận hành, sự cố, sao lưu"),
     ("docs/ARCHIVE_INDEX.md", "Thu hồi, lưu trữ, khôi phục"), ("docs/workspace_inventory.csv", "Kiểm kê thư mục"),
-    ("CLAUDE.md", "Quy tắc khoa học, mô hình"), ("docs/tong_quan_du_an_2026-12-01.md", "Tổng quan không đường dẫn"),
-    ("docs/INC-20261201-SCHEDULER-01.md", "Sự cố scheduler đang mở"),
+    ("CLAUDE.md", "Quy tắc khoa học, mô hình"), ("docs/thesis/tong_quan_du_an_2026-12-01.md", "Tổng quan không đường dẫn"),
+    ("docs/operations/INC-20261201-SCHEDULER-01.md", "Sự cố scheduler đang mở"),
 ]
 
 

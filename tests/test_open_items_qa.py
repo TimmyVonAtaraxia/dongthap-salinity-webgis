@@ -38,7 +38,7 @@ class OpenItemsQaTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         for folder in (
             root / "data/raw/observations/bulletins_2016_2020_20261129",
-            root / "docs/open_items/source_verification_unep_dhi",
+            root / "docs/research/open_items/source_verification_unep_dhi",
         ):
             self.assertEqual(verify_git_blob(folder, revision="HEAD"), [])
 

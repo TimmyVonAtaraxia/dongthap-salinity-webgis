@@ -26,7 +26,7 @@ Cập nhật 01/12/2026 (nhánh `collectData`). Đây là điểm bắt đầu d
 | Kết quả nghiên cứu chính thức và bản đã thay | [docs/RESEARCH_GUIDE.md](docs/RESEARCH_GUIDE.md) |
 | Vận hành, scheduler, sự cố, sao lưu | [docs/OPERATIONS_GUIDE.md](docs/OPERATIONS_GUIDE.md) |
 | Thư mục trên máy, worktree | [docs/workspace_inventory.csv](docs/workspace_inventory.csv), [docs/ARCHIVE_INDEX.md](docs/ARCHIVE_INDEX.md) |
-| Quy tắc khoa học, mô hình, giới hạn | [CLAUDE.md](CLAUDE.md), [docs/tong_quan_du_an_2026-12-01.md](docs/tong_quan_du_an_2026-12-01.md) |
+| Quy tắc khoa học, mô hình, giới hạn | [CLAUDE.md](CLAUDE.md), [docs/thesis/tong_quan_du_an_2026-12-01.md](docs/thesis/tong_quan_du_an_2026-12-01.md) |
 
 **Ký hiệu mức độ an toàn của lệnh:**
 
@@ -111,7 +111,7 @@ Các lệnh sau chạy trên snapshot hoặc dữ liệu giả, không ghi CSDL,
    - `requirements.txt` ghi `pandas>=3.0`, mâu thuẫn với bản đã nghiệm thu. **Không dùng file này** để tạo môi trường phục vụ.
    - **Không nâng cấp** `.venv-api` đang chạy trên máy chính. `.venv` là junction trỏ tới `.venv-api`.
 3. **Cấu hình.** Chép `.env.example` thành `.env`, rồi điền thông tin kết nối. **Không commit, không in nội dung `.env`.**
-4. **CSDL mới.** 🔴 Các lệnh `--apply` ghi CSDL. Chỉ làm khi dựng một CSDL mới, theo [docs/run_guide.md](docs/run_guide.md) và [docs/database-security.md](docs/database-security.md):
+4. **CSDL mới.** 🔴 Các lệnh `--apply` ghi CSDL. Chỉ làm khi dựng một CSDL mới, theo [docs/operations/run_guide.md](docs/operations/run_guide.md) và [docs/database-security.md](docs/database-security.md):
    - `scripts/db/apply_dss_storage.py --apply`;
    - `python -m tools security roles --apply`;
    - `python -m tools security field-keys --apply`;
