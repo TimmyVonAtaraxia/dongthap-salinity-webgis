@@ -10,6 +10,11 @@ DSN / PGDATABASE) and after connecting (current_database()). Connection settings
 --dsn or the standard libpq variables (PGHOST, PGPORT, PGUSER, PGDATABASE, PGPASSFILE). It never
 reads .env and never asks for a password.
 
+Since migrations 45-48 it also loads station_location_v4 columns, the tide peak event dataset
+(ec_peak_events_20261201, one frozen dataset version) and the route structure of routes_v1 plus
+the topology review, on the same GRIT network version. A frozen dataset version that is already
+complete is reported as ALREADY_LOADED (0 new rows); new data needs a new dataset version.
+
   python -I -B scripts/db/load_acceptance.py --target dongthap_gis_acc --location-file <csv>
   python -I -B scripts/db/load_acceptance.py --target dongthap_gis_acc --location-file <csv> --apply
 """
@@ -57,6 +62,28 @@ LOCATION_COLUMNS = ["location_id", "canonical_station", "scope_source_ids", "sco
                     "scope_aggregations", "lat", "lon", "location_kind", "coordinate_quality", "uncertainty_m",
                     "uncertainty_basis", "review_state", "link_status", "link_evidence", "anchor_eligibility",
                     "evidence", "reason", "constraints", "supersedes"]
+V4_COLUMNS = ["research_use", "route_condition", "display_allowed", "owner_decision", "derived_from"]
+RESEARCH_USE = {"DAILY_ANCHOR_RESEARCH", "PERIOD_MAX_ONLY", "DISPLAY_ONLY", "DISPLAY_ONLY_UNTIL_ROUTE_CONFIRMED",
+                "MONTHLY_SAMPLE_ONLY", "NONE"}
+PEAK_DIR = SPATIAL / "data/derived/ec_peak_events_20261201"
+PEAK_CODE = "EC_PEAK_EVENTS_20261201"
+PEAK_FILES = ["tide_peak_event.csv", "event_appearance.csv", "event_revision.csv", "daily_peak_corrected.csv"]
+BULLETIN_SOURCE = "tiengiang_dry_bulletins_20261129"
+BULLETIN_FILE = "data/external/tiengiang_dry_bulletins_20261129/observed_salinity.csv"
+ROUTES_DIR = Path(r"D:\Study\TLCN-mapfix\data\network\routes_v1")
+TOPOLOGY_DIR = SPATIAL / "outputs/topology_review_20261201"
+RIVER_SYSTEM = ("TIEN", "Tien river system (Song Tien)",
+                "routes_v1 CUA_TIEU and CUA_DAI run from the My Thuan terminus to the sea; owner statement "
+                "01/12/2026 that a braid station belongs to the Tien river system")
+EVENT_FLAGS = {"LABEL_SWITCHED", "AM_PM_DOUBLE_COUNTED", "REVISED", "PARSER_HEADER_SHIFT", "TIME_DEV_GT_6H", "NO_TIME",
+               "MALFORMED_CLOCK_TEXT", "BOUNDARY_07H"}
+TIME_STATUS = {"INFERRED_HIGH", "INFERRED_LOW", "UNRESOLVED"}
+APPEARANCE_KINDS = {"FIRST", "REPUBLISH", "REPUBLISH_COLUMN_SHIFT", "CORRECTION", "BLANK_CELL"}
+REVISION_REASONS = {"FIRST_PUBLISHED", "SOURCE_REVISION", "REVISED_AFTER_WINDOW"}
+DAILY_STATUS = {"COMPLETE", "INCOMPLETE", "INVALID_PAIR_SPACING", "UNDETERMINED", "NOT_EVENT_RESOLVED"}
+REQUIRED_OBJECTS = ["station", "station_location", "station_observation", "river_segment", "v_daily_anchor_strict",
+                    "tide_peak_event", "v_observation_analysis", "v_station_location_current_v4",
+                    "station_river_association"]
 COORDINATE_QUALITY = {"VERIFIED", "APPROXIMATE", "PENDING", "REJECTED", "UNKNOWN"}
 REVIEW_STATE = {"APPROVED", "PENDING", "PROPOSED", "REJECTED"}
 LINK_STATUS = {"VERIFIED", "PROVISIONAL", "UNVERIFIED", "REJECTED", "NOT_APPLICABLE"}
@@ -197,8 +224,26 @@ def normalise_v3_vocabulary(row: dict) -> dict:
     return out
 
 
+def location_file_kind(path: Path) -> str:
+    """V3 (contract columns only) or V4 (contract columns plus all five v4 columns)."""
+    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+        header = next(csv.reader(stream), [])
+    present = [c for c in V4_COLUMNS if c in header]
+    if not present:
+        return "V3"
+    if len(present) != len(V4_COLUMNS):
+        raise ValueError(f"Location file has only part of the v4 columns: {present}")
+    return "V4"
+
+
 def parse_location_csv(path: Path):
-    """Validate the station_location_v3 contract. Returns (valid, invalid-with-reasons)."""
+    """Validate the station_location_v3 contract (and the v4 columns when present).
+
+    Returns (valid, invalid-with-reasons). The content hash covers the contract columns and, for a
+    v4 file, the v4 columns; a v3 file therefore keeps the hash of commit 02f4492.
+    """
+    kind = location_file_kind(path)
+    columns = LOCATION_COLUMNS + (V4_COLUMNS if kind == "V4" else [])
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         missing = [c for c in LOCATION_COLUMNS if c not in (reader.fieldnames or [])]
@@ -208,7 +253,7 @@ def parse_location_csv(path: Path):
     valid, invalid, seen = [], [], set()
     for line, raw in rows:
         reasons = []
-        row = normalise_v3_vocabulary({key: (raw.get(key) or "").strip() for key in LOCATION_COLUMNS})
+        row = normalise_v3_vocabulary({key: (raw.get(key) or "").strip() for key in columns})
         for key, vocabulary in (("coordinate_quality", COORDINATE_QUALITY), ("review_state", REVIEW_STATE),
                                 ("link_status", LINK_STATUS), ("anchor_eligibility", ANCHOR_ELIGIBILITY)):
             row[key] = row[key].upper()
@@ -251,11 +296,29 @@ def parse_location_csv(path: Path):
                 reasons.append("ELIGIBLE_REQUIRES_VERIFIED_OR_APPROXIMATE")
         if row["anchor_eligibility"] == "STRICT" and row["coordinate_quality"] != "VERIFIED":
             reasons.append("STRICT_REQUIRES_VERIFIED")
+        v4 = dict(research_use=None, route_condition=None, display_allowed=None, owner_decision=None,
+                  derived_from=None)
+        if kind == "V4":
+            row["research_use"] = row["research_use"].upper()
+            if row["research_use"] not in RESEARCH_USE:
+                reasons.append("BAD_RESEARCH_USE")
+            if row["display_allowed"].lower() not in ("true", "false"):
+                reasons.append("BAD_DISPLAY_ALLOWED")
+            if row["research_use"] == "DAILY_ANCHOR_RESEARCH":
+                if row["anchor_eligibility"] == "NONE":
+                    reasons.append("DAILY_ANCHOR_REQUIRES_ELIGIBILITY")
+                if row["review_state"] != "APPROVED":
+                    reasons.append("DAILY_ANCHOR_REQUIRES_APPROVAL")
+                if not has_coordinate:
+                    reasons.append("DAILY_ANCHOR_REQUIRES_COORDINATE")
+            v4 = dict(research_use=row["research_use"], route_condition=row["route_condition"] or None,
+                      display_allowed=row["display_allowed"].lower() == "true",
+                      owner_decision=row["owner_decision"] or None, derived_from=row["derived_from"] or None)
         if reasons:
             invalid.append(dict(line=line, location_id=row["location_id"], reason=";".join(reasons)))
             continue
         content = json.dumps(row, sort_keys=True, ensure_ascii=False)
-        valid.append(dict(row, line=line, lat=lat, lon=lon, uncertainty_m=uncertainty,
+        valid.append(dict(row, **v4, line=line, lat=lat, lon=lon, uncertainty_m=uncertainty,
                           scope_source_ids=_split(row["scope_source_ids"]),
                           scope_station_ids=_split(row["scope_station_ids"]),
                           scope_aggregations=_split(row["scope_aggregations"]),
@@ -380,6 +443,334 @@ def gpkg_to_wkb(blob: bytes) -> bytes:
     flags = blob[3]
     envelope = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(flags >> 1) & 0b111]
     return bytes(blob[8 + envelope:])
+
+
+def dataset_action(frozen: bool, present: dict, expected: dict) -> str:
+    """LOAD for a new or unfrozen version; ALREADY_LOADED for a complete frozen version.
+
+    A frozen version cannot receive rows (migration 46), so an incomplete frozen version is an error
+    that needs a new dataset version, never a top-up.
+    """
+    if not frozen:
+        return "LOAD"
+    if present == expected:
+        return "ALREADY_LOADED"
+    raise ValueError(f"Frozen dataset version is incomplete: present {present}, expected {expected}; "
+                     "load the data as a new dataset version")
+
+
+# ---------------------------------------------------------------- tide peak events (pure)
+
+def _local_minute(text):
+    text = (text or "").strip()
+    return datetime.strptime(text, "%Y-%m-%d %H:%M").replace(tzinfo=LOCAL_TZ) if text else None
+
+
+def _opt(text):
+    text = (text or "").strip()
+    return text or None
+
+
+def _opt_decimal(text):
+    from decimal import Decimal
+
+    text = (text or "").strip()
+    return Decimal(text) if text else None
+
+
+def _opt_float(text):
+    text = (text or "").strip()
+    return float(text) if text else None
+
+
+def _opt_int(text):
+    text = (text or "").strip()
+    return int(float(text)) if text else None
+
+
+def _opt_date(text):
+    text = (text or "").strip()
+    return date.fromisoformat(text) if text else None
+
+
+def _bool(text):
+    value = (text or "").strip()
+    if value not in ("True", "False", "true", "false"):
+        raise ValueError(f"Not a boolean: {text!r}")
+    return value.lower() == "true"
+
+
+def _list(text):
+    return [part for part in (text or "").split(";") if part]
+
+
+def parse_event_row(raw: dict) -> dict:
+    status = raw["time_status"]
+    if status not in TIME_STATUS:
+        raise ValueError(f"Unknown time_status {status!r}")
+    peak, calendar = _local_minute(raw["peak_time_local"]), _opt_date(raw["calendar_date"])
+    if (status == "UNRESOLVED") != (peak is None) or (peak is None) != (calendar is None):
+        raise ValueError(f"Event {raw['event_id']}: time_status {status} inconsistent with peak time/date")
+    if peak is not None and peak.date() != calendar:
+        raise ValueError(f"Event {raw['event_id']}: calendar_date differs from peak time")
+    flags = _list(raw["flags"])
+    if not set(flags) <= EVENT_FLAGS:
+        raise ValueError(f"Event {raw['event_id']}: unknown flags {set(flags) - EVENT_FLAGS}")
+    if raw["time_zone"] != "Asia/Ho_Chi_Minh":
+        raise ValueError(f"Event {raw['event_id']}: time zone {raw['time_zone']!r}")
+    nominal = _local_minute(raw["nominal_time_local"])
+    return dict(event_id=raw["event_id"], station=raw["station"], source_id=raw["source_id"], peak_time=peak,
+                peak_time_local_text=_opt(raw["peak_time_local"]), nominal_time=nominal,
+                nominal_time_local_text=_opt(raw["nominal_time_local"]), time_zone=raw["time_zone"],
+                time_method=raw["time_method"], time_dev_h=_opt_decimal(raw["time_dev_h"]), time_status=status,
+                calendar_date=calendar, nominal_date=_opt_date(raw["nominal_date"]),
+                value_first_published_g_l=_opt_decimal(raw["value_first_published_g_L"]),
+                ec_first_published_ms_m=float(raw["ec_first_published_mS_m"]),
+                first_seen_article=raw["first_seen_article"],
+                first_seen_created_local=datetime.fromisoformat(raw["first_seen_created_local"]),
+                first_seen_created_raw=raw["first_seen_created_local"],
+                value_latest_g_l=_opt_decimal(raw["value_latest_g_L"]), ec_latest_ms_m=float(raw["ec_latest_mS_m"]),
+                latest_article=raw["latest_article"], n_appearances=int(raw["n_appearances"]),
+                n_revisions=int(raw["n_revisions"]), n_label_variants=int(raw["n_label_variants"]), flags=flags)
+
+
+def parse_appearance_row(raw: dict) -> dict:
+    kind = raw["appearance_kind"]
+    if kind not in APPEARANCE_KINDS:
+        raise ValueError(f"Unknown appearance_kind {kind!r}")
+    value = _opt_decimal(raw["value_g_L"])
+    if (kind == "BLANK_CELL") != (value is None):
+        raise ValueError(f"Appearance {raw['event_id']}/{raw['article_id']}: {kind} with value {raw['value_g_L']!r}")
+    linked = _opt_int(raw["ec_unified_source_row"])
+    return dict(event_id=raw["event_id"], article_id=raw["article_id"], bulletin_column=int(raw["column"]),
+                dup_row=int(raw["dup_row"]), source_station_label=raw["station"], raw_cell=raw["raw_cell"],
+                value_g_l=value, clock_min=_opt_decimal(raw["clock_min"]),
+                created_local=datetime.fromisoformat(raw["created_local"]), created_local_raw=raw["created_local"],
+                report_date=date.fromisoformat(raw["report_date"]), label_phase_reparsed=raw["label_phase_reparsed"],
+                label_date_reparsed=_opt_date(raw["label_date_reparsed"]),
+                parser_aggregation=_opt(raw["parser_aggregation"]),
+                parser_label_mismatch=_bool(raw["parser_label_mismatch"]),
+                observed_salinity_line=_opt_int(raw["observed_salinity_line"]), ec_unified_source_row=linked,
+                ec_unified_aggregation=_opt(raw["ec_unified_aggregation"]),
+                ec_unified_observation_date=_opt_date(raw["ec_unified_observation_date"]),
+                link_kind=raw["link_kind"], appearance_kind=kind)
+
+
+def parse_revision_row(raw: dict) -> dict:
+    number = int(raw["revision_no"])
+    reason = raw["reason"]
+    correction_of = _opt(raw["correction_of_article"])
+    if reason not in REVISION_REASONS or (number == 1) != (reason == "FIRST_PUBLISHED") \
+            or (number == 1) != (correction_of is None):
+        raise ValueError(f"Revision {raw['event_id']}#{number}: reason {reason!r}, correction_of {correction_of!r}")
+    return dict(event_id=raw["event_id"], revision_no=number, article_id=raw["article_id"],
+                created_local=datetime.fromisoformat(raw["created_local"]), created_local_raw=raw["created_local"],
+                value_g_l=_opt_decimal(raw["value_g_L"]), ec_ms_m=float(raw["ec_mS_m"]), raw_cell=raw["raw_cell"],
+                correction_of_article=correction_of, correction_of_revision_no=number - 1 if number > 1 else None,
+                reason=reason)
+
+
+def parse_label_row(raw: dict) -> dict:
+    if raw["status"] not in DAILY_STATUS:
+        raise ValueError(f"Unknown daily status {raw['status']!r}")
+    return dict(station=raw["station"], label_date=date.fromisoformat(raw["date"]), season=raw["season"],
+                status=raw["status"], n_events=int(raw["n_events"]),
+                ec_max_first_published_ms_m=_opt_float(raw["ec_max_first_published"]),
+                ec_max_latest_ms_m=_opt_float(raw["ec_max_latest"]), event_ids=_list(raw["event_ids"]),
+                peak_times=_list(raw["peak_times"]), flags=_list(raw["flags"]))
+
+
+def verify_manifest_outputs(directory: Path, manifest: dict, names) -> dict:
+    """SHA-256 of each named file must equal the manifest output whose key ends with /<name>."""
+    out = {}
+    for name in names:
+        keys = [k for k in manifest.get("outputs", {}) if k == name or k.endswith("/" + name)]
+        if len(keys) != 1:
+            raise ValueError(f"Manifest has no single output entry for {name}")
+        actual = sha256_file(Path(directory) / name)
+        if actual != manifest["outputs"][keys[0]]:
+            raise ValueError(f"{name} does not match its manifest checksum")
+        out[name] = actual
+    return out
+
+
+def _read_dicts(path: Path) -> list:
+    with Path(path).open(encoding="utf-8-sig", newline="") as stream:
+        return list(csv.DictReader(stream))
+
+
+def read_peak_events(directory: Path, unified_sha256) -> dict:
+    """Read and validate ec_peak_events_20261201 (hashes, vocabularies and references)."""
+    from collections import Counter
+
+    directory = Path(directory)
+    manifest_path = directory / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    files = verify_manifest_outputs(directory, manifest, PEAK_FILES)
+    built_on = manifest.get("inputs", {}).get("ec_unified", {}).get("sha256")
+    if unified_sha256 and built_on != unified_sha256:
+        raise ValueError("Peak events were built on a different ec_unified.csv")
+    events = [parse_event_row(r) for r in _read_dicts(directory / "tide_peak_event.csv")]
+    appearances = [parse_appearance_row(r) for r in _read_dicts(directory / "event_appearance.csv")]
+    revisions = [parse_revision_row(r) for r in _read_dicts(directory / "event_revision.csv")]
+    labels = [parse_label_row(r) for r in _read_dicts(directory / "daily_peak_corrected.csv")]
+    by_id = {e["event_id"]: e for e in events}
+    if len(by_id) != len(events):
+        raise ValueError("Duplicate event_id")
+    for a in appearances:
+        if a["event_id"] not in by_id:
+            raise ValueError(f"Appearance of unknown event {a['event_id']}")
+        if a["source_station_label"] != by_id[a["event_id"]]["station"]:
+            raise ValueError(f"Appearance station differs from event station: {a['event_id']}")
+    keys = Counter((a["event_id"], a["article_id"], a["bulletin_column"], a["dup_row"]) for a in appearances)
+    if max(keys.values()) > 1:
+        raise ValueError("Duplicate appearance key")
+    n_app, n_rev = Counter(a["event_id"] for a in appearances), Counter(r["event_id"] for r in revisions)
+    numbers = {}
+    for r in revisions:
+        if r["event_id"] not in by_id:
+            raise ValueError(f"Revision of unknown event {r['event_id']}")
+        numbers.setdefault(r["event_id"], []).append(r["revision_no"])
+    for event_id, event in by_id.items():
+        if sorted(numbers.get(event_id, [])) != list(range(1, event["n_revisions"] + 1)):
+            raise ValueError(f"Event {event_id}: revisions {numbers.get(event_id)} vs n_revisions {event['n_revisions']}")
+        if n_app[event_id] != event["n_appearances"]:
+            raise ValueError(f"Event {event_id}: {n_app[event_id]} appearances vs n_appearances {event['n_appearances']}")
+    label_events, seen_days = [], set()
+    for label in labels:
+        key = (label["station"], label["label_date"])
+        if key in seen_days:
+            raise ValueError(f"Duplicate daily label {key}")
+        seen_days.add(key)
+        for ordinal, event_id in enumerate(label["event_ids"], 1):
+            if event_id not in by_id:
+                raise ValueError(f"Daily label {key} references unknown event {event_id}")
+            label_events.append(dict(station=label["station"], label_date=label["label_date"], event_id=event_id,
+                                     ordinal=ordinal))
+    linked = [a["ec_unified_source_row"] for a in appearances if a["ec_unified_source_row"] is not None]
+    stats = dict(events=len(events), appearances=len(appearances), revisions=len(revisions), daily_labels=len(labels),
+                 label_events=len(label_events),
+                 daily_status=dict(Counter(l["status"] for l in labels)),
+                 event_flags=dict(Counter(f for e in events for f in e["flags"])),
+                 time_status=dict(Counter(e["time_status"] for e in events)),
+                 appearance_kinds=dict(Counter(a["appearance_kind"] for a in appearances)),
+                 appearances_with_unified_row=len(linked), distinct_unified_rows=len(set(linked)),
+                 revisions_after_first=sum(r["revision_no"] > 1 for r in revisions),
+                 stations=len({e["station"] for e in events}))
+    return dict(events=events, appearances=appearances, revisions=revisions, labels=labels, label_events=label_events,
+                manifest=manifest, manifest_path=manifest_path, sha256=sha256_file(manifest_path), files=files,
+                built_on_unified_sha256=built_on, stats=stats)
+
+
+# ---------------------------------------------------------------- routes and river structure (pure)
+
+def parse_membership(text: str) -> list:
+    """'CUA_TIEU:MAIN;CUA_DAI:BRAID' -> [(route, membership)]; 'OFF_ROUTE' -> []."""
+    text = (text or "").strip()
+    if text == "OFF_ROUTE":
+        return []
+    out = []
+    for part in text.split(";"):
+        route, _, kind = part.partition(":")
+        if not re.fullmatch(r"[A-Z0-9_]+", route) or kind not in ("MAIN", "BRAID"):
+            raise ValueError(f"Bad membership token {part!r}")
+        out.append((route, kind))
+    return out
+
+
+def resolve_association(memberships: list, within_snap: bool, route_systems: dict) -> dict:
+    """Resolved route = MAIN memberships only; a BRAID station is in the river system but not on the route."""
+    if not memberships:
+        return dict(resolved_route_code="NONE", connectivity_status="OFF_ROUTE", river_system_code=None)
+    if not within_snap:
+        return dict(resolved_route_code="NONE", connectivity_status="NOT_SNAPPED", river_system_code=None)
+    systems = {route_systems[route] for route, _ in memberships}
+    if len(systems) != 1:
+        raise ValueError(f"Memberships span several river systems: {systems}")
+    main = sorted(route for route, kind in memberships if kind == "MAIN")
+    if main:
+        return dict(resolved_route_code=";".join(main), connectivity_status="ON_ROUTE_MAIN",
+                    river_system_code=systems.pop())
+    return dict(resolved_route_code="NONE", connectivity_status="ON_BRAID", river_system_code=systems.pop())
+
+
+def route_review_status(route_code: str, location: dict) -> str:
+    """OWNER_ROUTE_CONDITION only when an approved location's route_condition names the route."""
+    if location.get("review_state") != "APPROVED":
+        return "NOT_REVIEWED"
+    condition = (location.get("route_condition") or "").strip()
+    if condition == "PENDING_ROUTE_REVIEW":
+        return "PENDING_OWNER"
+    tokens = {re.sub(r"\(.*\)$", "", token).strip() for token in condition.split(";")}
+    return "OWNER_ROUTE_CONDITION" if route_code in tokens else "NOT_REVIEWED"
+
+
+def derive_branches(routes: dict, braids: list, system: str) -> list:
+    """Partition the route segments into SHARED_TRUNK, <ROUTE>_ONLY and BRAID_<from>_<to> branches."""
+    codes = sorted(routes)
+    gids = {code: list(routes[code]["line_gids"]) for code in codes}
+    shared = set.intersection(*(set(g) for g in gids.values())) if len(codes) > 1 else set()
+    branches = []
+    if shared:
+        branches.append(dict(branch_code="SHARED_TRUNK", branch_kind="MAIN_CHANNEL", from_node=None, to_node=None,
+                             gids=[g for g in gids[codes[0]] if g in shared], routes=codes, system=system,
+                             evidence="segments on the path of every route in routes_v1"))
+    for code in codes:
+        only = [g for g in gids[code] if g not in shared]
+        if only:
+            branches.append(dict(branch_code=f"{code}_ONLY", branch_kind="DISTRIBUTARY", from_node=None, to_node=None,
+                                 gids=only, routes=[code], system=system,
+                                 evidence=f"segments on the path of route {code} only (routes_v1)"))
+    seen = {}
+    for braid in braids:
+        key = (braid["from_node"], braid["to_node"])
+        if key not in seen:
+            seen[key] = dict(branch_code=f"BRAID_{key[0]}_{key[1]}", branch_kind="BRAID", from_node=key[0],
+                             to_node=key[1], gids=list(braid["gids"]), routes=[], system=system,
+                             evidence="parallel channel between two route nodes (topology_review braids.csv)")
+            branches.append(seen[key])
+        elif list(braid["gids"]) != seen[key]["gids"]:
+            raise ValueError(f"Braid {key} has different segments on different routes")
+        seen[key]["routes"].append(braid["route"])
+    return branches
+
+
+def read_routes(routes_dir: Path, topology_dir: Path, network_sha256, location_sha256) -> dict:
+    """routes_v1 artifact + topology review; both must be built on the given network and location file."""
+    routes_dir, topology_dir = Path(routes_dir), Path(topology_dir)
+    manifest_path = routes_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    files = verify_manifest_outputs(routes_dir, manifest, ["routes.geojson", "network_lines.geojson"])
+    if network_sha256 and manifest["source"]["sha256"] != network_sha256:
+        raise ValueError("routes_v1 was built on a different GRIT network file")
+    summary = json.loads((topology_dir / "summary.json").read_text(encoding="utf-8"))
+    if network_sha256 and summary["gpkg_sha256"] != network_sha256:
+        raise ValueError("Topology review was built on a different GRIT network file")
+    if location_sha256 and summary["location_file_sha256"] != location_sha256:
+        raise ValueError("Topology review was built on a different station location file")
+    geo = json.loads((routes_dir / "routes.geojson").read_text(encoding="utf-8"))
+    routes = {}
+    for feature in geo["features"]:
+        p = feature["properties"]
+        routes[p["route_id"]] = dict(route_code=p["route_id"], label=p.get("label"), outlet_node=p["outlet_node"],
+                                     terminus_node=p["terminus_node"], length_km=p["length_km"],
+                                     line_gids=[int(g) for g in p["line_gids_from_outlet"]])
+    braids = [dict(route=r["route"], from_node=int(r["from_node"]), to_node=int(r["to_node"]),
+                   gids=[int(g) for g in r["grit_ids"].split(";")]) for r in _read_dicts(topology_dir / "braids.csv")]
+    memberships = []
+    membership_path = topology_dir / "station_route_membership.csv"
+    for r in _read_dicts(membership_path):
+        routes_of = parse_membership(r["membership"])
+        chainage = {code: _opt_float(r.get(code.lower() + "_km")) for code in routes}
+        memberships.append(dict(location_id=r["location_id"], canonical_station=r["canonical_station"],
+                                snap_km=float(r["snap_km"]), within_snap=_bool(r["within_snap"]),
+                                grit_id=int(r["grit_id"]), routes=routes_of, chainage=chainage))
+    return dict(routes=routes, braids=braids, memberships=memberships, definition=manifest["definition"],
+                manifest_path=manifest_path, manifest_sha256=sha256_file(manifest_path),
+                routes_path=routes_dir / "routes.geojson", routes_sha256=files["routes.geojson"],
+                network_source_sha256=manifest["source"]["sha256"], summary=summary,
+                membership_path=membership_path, membership_sha256=sha256_file(membership_path),
+                braids_sha256=sha256_file(topology_dir / "braids.csv"))
 
 
 # ---------------------------------------------------------------- file readers
@@ -610,6 +1001,359 @@ def freeze(cur, dataset_version_id, expected_rows):
     return present
 
 
+def load_observation_dataset(cur, dataset_version_id, frozen, rows, station_ids, expected_rows) -> dict:
+    """Insert and freeze one observation version; a complete frozen version is reported, not reloaded."""
+    cur.execute("SELECT count(*) FROM dss_reference.station_observation WHERE dataset_version_id=%s",
+                (dataset_version_id,))
+    present = cur.fetchone()[0]
+    if dataset_action(frozen, {"rows": present}, {"rows": expected_rows}) == "ALREADY_LOADED":
+        return dict(dataset_version_id=dataset_version_id, status="ALREADY_LOADED", inserted=0,
+                    already_present=present, total=present, message="already loaded (frozen); 0 new rows")
+    inserted = insert_observations(cur, dataset_version_id, rows, station_ids)
+    total = freeze(cur, dataset_version_id, expected_rows)
+    return dict(dataset_version_id=dataset_version_id, status="LOADED", inserted=inserted,
+                already_present=total - inserted, total=total)
+
+
+def copy_insert(cur, table: str, columns: list, rows) -> int:
+    """COPY rows into a temporary stage, then INSERT ... ON CONFLICT DO NOTHING into dss_reference.<table>."""
+    cols = ", ".join(columns)
+    stage = f"acc_stage_{table}"
+    cur.execute(f"DROP TABLE IF EXISTS {stage}")
+    cur.execute(f"CREATE TEMP TABLE {stage} ON COMMIT DROP AS SELECT {cols} FROM dss_reference.{table} WITH NO DATA")
+    with cur.copy(f"COPY {stage} ({cols}) FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row([row[c] for c in columns])
+    cur.execute(f"INSERT INTO dss_reference.{table} ({cols}) SELECT {cols} FROM {stage} ON CONFLICT DO NOTHING")
+    inserted = cur.rowcount
+    cur.execute(f"DROP TABLE {stage}")
+    return inserted
+
+
+EVENT_COLUMNS = ["dataset_version_id", "event_id", "station_id", "source_station_label", "source_id", "peak_time",
+                 "peak_time_local_text", "nominal_time", "nominal_time_local_text", "time_zone", "time_method",
+                 "time_dev_h", "time_status", "calendar_date", "nominal_date", "value_first_published_g_l",
+                 "ec_first_published_ms_m", "first_seen_article", "first_seen_created_local", "first_seen_created_raw",
+                 "value_latest_g_l", "ec_latest_ms_m", "latest_article", "n_appearances", "n_revisions",
+                 "n_label_variants", "flags"]
+APPEARANCE_COLUMNS = ["dataset_version_id", "event_id", "article_id", "bulletin_column", "dup_row",
+                      "source_station_label", "raw_cell", "value_g_l", "clock_min", "created_local",
+                      "created_local_raw", "report_date", "label_phase_reparsed", "label_date_reparsed",
+                      "parser_aggregation", "parser_label_mismatch", "observed_salinity_line",
+                      "ec_unified_source_row", "ec_unified_aggregation", "ec_unified_observation_date",
+                      "observation_id", "link_kind", "appearance_kind"]
+REVISION_COLUMNS = ["dataset_version_id", "event_id", "revision_no", "article_id", "created_local", "created_local_raw",
+                    "value_g_l", "ec_ms_m", "raw_cell", "correction_of_article", "correction_of_revision_no", "reason"]
+LABEL_COLUMNS = ["dataset_version_id", "station_id", "source_station_label", "label_date", "season", "status",
+                 "n_events", "ec_max_first_published_ms_m", "ec_max_latest_ms_m", "event_ids", "peak_times", "flags"]
+LABEL_EVENT_COLUMNS = ["dataset_version_id", "station_id", "label_date", "event_id", "ordinal"]
+EVENT_TABLES = {"events": "tide_peak_event", "appearances": "event_appearance", "revisions": "event_revision",
+                "labels": "daily_peak_label", "label_events": "daily_peak_label_event"}
+
+
+def event_table_counts(cur, dataset_version_id) -> dict:
+    out = {}
+    for key, table in EVENT_TABLES.items():
+        cur.execute(f"SELECT count(*) FROM dss_reference.{table} WHERE dataset_version_id=%s", (dataset_version_id,))
+        out[key] = cur.fetchone()[0]
+    return out
+
+
+def load_peak_events(cur, peak: dict, station_ids: dict, unified_dataset_version_id) -> dict:
+    expected = dict(events=len(peak["events"]), appearances=len(peak["appearances"]),
+                    revisions=len(peak["revisions"]), labels=len(peak["labels"]),
+                    label_events=len(peak["label_events"]))
+    manifest = dict(version=peak["manifest"].get("version"), outputs=peak["files"],
+                    built_on_unified_sha256=peak["built_on_unified_sha256"], table_counts=expected,
+                    stats=peak["stats"])
+    dv, created, frozen = ensure_dataset(cur, PEAK_CODE, "TIDE_PEAK_EVENTS", str(peak["manifest_path"].parent),
+                                         peak["sha256"], expected["events"], str(peak["manifest_path"]),
+                                         peak["sha256"], manifest,
+                                         "ec_peak_events_20261201 (research; does not replace ec_unified)")
+    present = event_table_counts(cur, dv)
+    if dataset_action(frozen, present, expected) == "ALREADY_LOADED":
+        return dict(dataset_version_id=dv, status="ALREADY_LOADED", inserted={k: 0 for k in expected},
+                    total=present, message="already loaded (frozen); 0 new rows")
+    cur.execute("""SELECT source_row, observation_id FROM dss_reference.station_observation
+                   WHERE dataset_version_id=%s AND source_file=%s AND source_id=%s""",
+                (unified_dataset_version_id, BULLETIN_FILE, BULLETIN_SOURCE))
+    observation_of = dict(cur.fetchall())
+    missing = sorted({a["ec_unified_source_row"] for a in peak["appearances"]
+                      if a["ec_unified_source_row"] is not None and a["ec_unified_source_row"] not in observation_of})
+    if missing:
+        raise ValueError(f"{len(missing)} appearances cite ec_unified rows not loaded as station_observation: "
+                         f"{missing[:5]}")
+    inserted = {}
+    inserted["events"] = copy_insert(cur, "tide_peak_event", EVENT_COLUMNS, (
+        dict(e, dataset_version_id=dv, station_id=station_ids[e["station"]], source_station_label=e["station"])
+        for e in peak["events"]))
+    inserted["revisions"] = copy_insert(cur, "event_revision", REVISION_COLUMNS, (
+        dict(r, dataset_version_id=dv) for r in peak["revisions"]))
+    inserted["appearances"] = copy_insert(cur, "event_appearance", APPEARANCE_COLUMNS, (
+        dict(a, dataset_version_id=dv, observation_id=observation_of.get(a["ec_unified_source_row"]))
+        for a in peak["appearances"]))
+    inserted["labels"] = copy_insert(cur, "daily_peak_label", LABEL_COLUMNS, (
+        dict(l, dataset_version_id=dv, station_id=station_ids[l["station"]], source_station_label=l["station"])
+        for l in peak["labels"]))
+    inserted["label_events"] = copy_insert(cur, "daily_peak_label_event", LABEL_EVENT_COLUMNS, (
+        dict(le, dataset_version_id=dv, station_id=station_ids[le["station"]]) for le in peak["label_events"]))
+    present = event_table_counts(cur, dv)
+    if present != expected:
+        raise ValueError(f"Peak event load incomplete: {present} vs {expected}")
+    cur.execute("UPDATE dss_reference.dataset_version SET frozen=true WHERE dataset_version_id=%s AND NOT frozen",
+                (dv,))
+    return dict(dataset_version_id=dv, status="LOADED", dataset_created=created, inserted=inserted, total=present)
+
+
+def load_routes(cur, plan_routes: dict, net_id, declared: dict) -> dict:
+    """River system, branches, routes, route segments, station route membership and association."""
+    out = {}
+    code, name, evidence = RIVER_SYSTEM
+    cur.execute("""INSERT INTO dss_reference.river_system(river_system_code, name, evidence) VALUES (%s,%s,%s)
+                   ON CONFLICT DO NOTHING""", (code, name, evidence))
+    out["river_system"] = cur.rowcount
+    cur.execute("SELECT global_id, segment_id FROM dss_reference.river_segment WHERE network_version_id=%s", (net_id,))
+    segment_of = dict(cur.fetchall())
+    data = plan_routes
+    branches = derive_branches(data["routes"], data["braids"], code)
+    inserted = segs = 0
+    for b in branches:
+        cur.execute("""INSERT INTO dss_reference.river_branch(network_version_id, branch_code, river_system_code,
+                       branch_kind, from_node, to_node, evidence) VALUES (%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (network_version_id, branch_code) DO NOTHING""",
+                    (net_id, b["branch_code"], b["system"], b["branch_kind"], b["from_node"], b["to_node"],
+                     b["evidence"] + f"; routes {','.join(b['routes'])}; routes_v1 sha256 {data['routes_sha256']}"))
+        inserted += cur.rowcount
+        cur.execute("SELECT branch_id FROM dss_reference.river_branch WHERE network_version_id=%s AND branch_code=%s",
+                    (net_id, b["branch_code"]))
+        b["branch_id"] = cur.fetchone()[0]
+        for gid in b["gids"]:
+            cur.execute("""INSERT INTO dss_reference.river_branch_segment(branch_id, network_version_id, segment_id)
+                           VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""", (b["branch_id"], net_id, segment_of[gid]))
+            segs += cur.rowcount
+    out["river_branch"], out["river_branch_segment"] = inserted, segs
+    branch_of = {gid: b["branch_id"] for b in branches for gid in b["gids"]}
+    route_ids, inserted, segs = {}, 0, 0
+    for route_code, r in sorted(data["routes"].items()):
+        cur.execute("""INSERT INTO dss_reference.river_route(network_version_id, route_code, river_system_code, label,
+                       outlet_node, terminus_node, length_km, definition, artifact_path, artifact_sha256,
+                       manifest_sha256) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                       ON CONFLICT (network_version_id, route_code) DO NOTHING""",
+                    (net_id, route_code, code, r["label"], r["outlet_node"], r["terminus_node"], r["length_km"],
+                     data["definition"], str(data["routes_path"]), data["routes_sha256"], data["manifest_sha256"]))
+        inserted += cur.rowcount
+        cur.execute("""SELECT route_id, artifact_sha256 FROM dss_reference.river_route
+                       WHERE network_version_id=%s AND route_code=%s""", (net_id, route_code))
+        route_ids[route_code], sha = cur.fetchone()
+        if sha != data["routes_sha256"]:
+            raise ValueError(f"Route {route_code} already loaded from a different artifact")
+        for seq, gid in enumerate(r["line_gids"], 1):
+            cur.execute("""INSERT INTO dss_reference.river_route_segment(route_id, network_version_id, segment_id,
+                           membership, seq_from_outlet, branch_id) VALUES (%s,%s,%s,'MAIN',%s,%s)
+                           ON CONFLICT DO NOTHING""", (route_ids[route_code], net_id, segment_of[gid], seq,
+                                                       branch_of.get(gid)))
+            segs += cur.rowcount
+    for braid in data["braids"]:
+        for gid in braid["gids"]:
+            cur.execute("""INSERT INTO dss_reference.river_route_segment(route_id, network_version_id, segment_id,
+                           membership, seq_from_outlet, branch_id) VALUES (%s,%s,%s,'BRAID',NULL,%s)
+                           ON CONFLICT DO NOTHING""", (route_ids[braid["route"]], net_id, segment_of[gid],
+                                                       branch_of.get(gid)))
+            segs += cur.rowcount
+    out["river_route"], out["river_route_segment"] = inserted, segs
+    cur.execute("""SELECT location_id, version, station_id, review_state, route_condition
+                   FROM dss_reference.v_station_location_current_v4""")
+    current = {r[0]: dict(version=r[1], station_id=r[2], review_state=r[3], route_condition=r[4])
+               for r in cur.fetchall()}
+    systems = {route_code: code for route_code in data["routes"]}
+    member_rows = assoc_rows = 0
+    evidence_file = f"{data['membership_path']} (sha256 {data['membership_sha256']})"
+    for m in data["memberships"]:
+        loc = current.get(m["location_id"])
+        if loc is None:
+            raise ValueError(f"Membership for unknown current location {m['location_id']}")
+        segment_id = segment_of[m["grit_id"]]
+        statuses = []
+        for route_code, kind in (m["routes"] or [("NONE", "OFF_ROUTE")]):
+            status = route_review_status(route_code, loc)  # 'NONE' never matches a route condition
+            statuses.append((kind, status))
+            cur.execute("""INSERT INTO dss_reference.station_route_membership(location_id, location_version, station_id,
+                           network_version_id, route_id, route_code, membership, segment_id, snap_km, within_snap,
+                           chainage_km, review_status, evidence, evidence_sha256)
+                           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                           ON CONFLICT (location_id, location_version, network_version_id, route_code) DO NOTHING""",
+                        (m["location_id"], loc["version"], loc["station_id"], net_id, route_ids.get(route_code),
+                         route_code, kind, segment_id, m["snap_km"], m["within_snap"],
+                         m["chainage"].get(route_code) if kind != "OFF_ROUTE" else None, status,
+                         f"topology review: GRIT {m['grit_id']} snap {m['snap_km']} km; {evidence_file}",
+                         data["membership_sha256"]))
+            member_rows += cur.rowcount
+        resolved = resolve_association(m["routes"], m["within_snap"], systems)
+        main_statuses = [s for k, s in statuses if k == "MAIN"]
+        if any(s == "PENDING_OWNER" for _, s in statuses):
+            route_review = "PENDING_OWNER"
+        elif main_statuses and all(s == "OWNER_ROUTE_CONDITION" for s in main_statuses):
+            route_review = "OWNER_ROUTE_CONDITION"
+        else:
+            route_review = "NOT_REVIEWED"
+        axis = declared.get(m["canonical_station"])
+        cur.execute("""INSERT INTO dss_reference.station_river_association(location_id, location_version, station_id,
+                       network_version_id, river_system_code, declared_axis_class, declared_axis_source,
+                       resolved_route_code, connectivity_status, hydrological_link_status, route_review_status,
+                       evidence) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,'NOT_REVIEWED',%s,%s)
+                       ON CONFLICT (location_id, location_version, network_version_id) DO NOTHING""",
+                    (m["location_id"], loc["version"], loc["station_id"], net_id, resolved["river_system_code"],
+                     axis, "data/metadata/station_master_v2.csv axis_class" if axis else None,
+                     resolved["resolved_route_code"], resolved["connectivity_status"], route_review,
+                     f"routes_v1 MAIN membership only resolves a route; {evidence_file}"))
+        assoc_rows += cur.rowcount
+    out["station_route_membership"], out["station_river_association"] = member_rows, assoc_rows
+    return out
+
+
+def reconcile_db(cur) -> dict:
+    """Read-only reconciliation queries after a load (also used by the dry run when data is present)."""
+    def one(sql, params=None):
+        cur.execute(sql, params)
+        return cur.fetchone()
+
+    def rows(sql, params=None):
+        cur.execute(sql, params)
+        names = [d.name for d in cur.description]
+        return [dict(zip(names, r)) for r in cur.fetchall()]
+
+    out = {}
+    out["datasets"] = rows("""SELECT dv.dataset_code, dv.source_kind, dv.row_count, dv.frozen,
+                                     (SELECT count(*) FROM dss_reference.station_observation o
+                                      WHERE o.dataset_version_id = dv.dataset_version_id) AS observation_rows
+                              FROM dss_reference.dataset_version dv ORDER BY 1""")
+    n, unified, supplement, mrc = one("""SELECT count(*), count(*) FILTER (WHERE source_kind='EC_UNIFIED'),
+                                                count(*) FILTER (WHERE source_kind='MRC_SUPPLEMENT'),
+                                                count(*) FILTER (WHERE data_type='OBSERVED_MRC')
+                                         FROM dss_reference.v_observation_analysis""")
+    out["analysis_view"] = dict(
+        rows=n, ec_unified_rows=unified, mythuan_supplement_rows=supplement, mrc_rows=mrc,
+        mrc_rows_by_kind=rows("""SELECT source_kind, canonical_station, count(*) AS n
+                                 FROM dss_reference.v_observation_analysis WHERE data_type='OBSERVED_MRC'
+                                 GROUP BY 1, 2 ORDER BY 1, 2"""),
+        mrc_duplicate_groups_same_value=one("SELECT count(*) FROM dss_reference.v_observation_analysis_mrc_duplicates")[0],
+        mrc_duplicate_groups_same_station_date=one("""SELECT count(*) FROM (SELECT 1 FROM dss_reference.v_observation_analysis
+                                                     WHERE data_type='OBSERVED_MRC' GROUP BY canonical_station,
+                                                     observation_date HAVING count(*) > 1) d""")[0],
+        recovered_inverse_conversion_rows=one("""SELECT count(*) FROM dss_reference.v_observation_analysis
+                                                 WHERE original_value_status='RECOVERED_INVERSE_CONVERSION'""")[0],
+        recovered_shown_as_source=one("""SELECT count(*) FROM dss_reference.v_observation_analysis
+                                         WHERE NOT value_is_verified_source AND source_value IS NOT NULL""")[0])
+    out["mrc_reconciliation"] = rows("""SELECT scope, match_status, count(*) AS n FROM dss_reference.v_mrc_reconciliation
+                                        GROUP BY 1, 2 ORDER BY 1, 2""")
+    linked, with_obs, distinct_obs = one("""SELECT count(*) FILTER (WHERE ec_unified_source_row IS NOT NULL),
+                                                   count(observation_id), count(DISTINCT observation_id)
+                                            FROM dss_reference.event_appearance""")
+    bad_links = one("""SELECT count(*) FROM dss_reference.event_appearance a
+                       LEFT JOIN dss_reference.station_observation o USING (observation_id)
+                       WHERE a.ec_unified_source_row IS NOT NULL
+                         AND (o.observation_id IS NULL OR o.source_row <> a.ec_unified_source_row)""")[0]
+    out["events"] = dict(
+        events=one("SELECT count(*) FROM dss_reference.tide_peak_event")[0],
+        appearances=one("SELECT count(*) FROM dss_reference.event_appearance")[0],
+        appearance_kinds={r["appearance_kind"]: r["n"] for r in rows(
+            "SELECT appearance_kind, count(*) AS n FROM dss_reference.event_appearance GROUP BY 1 ORDER BY 1")},
+        revisions=one("SELECT count(*) FROM dss_reference.event_revision")[0],
+        appearances_with_ec_unified_row=linked, linked_to_observation=with_obs,
+        distinct_observations=distinct_obs, links_not_matching_source_row=bad_links,
+        am_pm_double_counted_events=one("""SELECT count(*) FROM dss_reference.tide_peak_event
+                                           WHERE 'AM_PM_DOUBLE_COUNTED' = ANY (flags)""")[0],
+        am_pm_double_counted_events_linked_to_am_and_pm_rows=one("""
+            SELECT count(*) FROM (SELECT a.dataset_version_id, a.event_id FROM dss_reference.event_appearance a
+                                  JOIN dss_reference.tide_peak_event e USING (dataset_version_id, event_id)
+                                  JOIN dss_reference.station_observation o USING (observation_id)
+                                  WHERE 'AM_PM_DOUBLE_COUNTED' = ANY (e.flags)
+                                  GROUP BY 1, 2 HAVING count(DISTINCT o.aggregation_type) = 2) x""")[0],
+        am_pm_double_counted_observation_rows=one("""
+            SELECT count(*) FROM dss_reference.event_appearance a
+            JOIN dss_reference.tide_peak_event e USING (dataset_version_id, event_id)
+            WHERE 'AM_PM_DOUBLE_COUNTED' = ANY (e.flags) AND a.observation_id IS NOT NULL""")[0])
+    out["daily_labels"] = dict(
+        by_status={r["status"]: r["n"] for r in rows("""SELECT status, count(*) AS n FROM dss_reference.v_daily_peak_label
+                                                       GROUP BY 1 ORDER BY 1""")},
+        complete_with_value=one("""SELECT count(*) FROM dss_reference.v_daily_peak_label
+                                   WHERE status='COMPLETE' AND value_ec_ms_m IS NOT NULL""")[0],
+        value_inconsistent_with_events=one("""SELECT count(*) FROM dss_reference.v_daily_peak_label
+                                              WHERE NOT value_consistent_with_events""")[0],
+        value_shown_for_non_complete=one("""SELECT count(*) FROM dss_reference.v_daily_peak_label
+                                            WHERE status <> 'COMPLETE' AND value_ec_ms_m IS NOT NULL""")[0])
+    out["locations_v4"] = dict(
+        counts=rows("""SELECT count(*) AS current_locations,
+                              count(*) FILTER (WHERE review_state='APPROVED') AS approved,
+                              count(*) FILTER (WHERE review_state='APPROVED' AND coordinate_quality='VERIFIED')
+                                  AS approved_verified,
+                              count(*) FILTER (WHERE review_state='APPROVED' AND coordinate_quality='APPROXIMATE')
+                                  AS approved_approximate,
+                              count(*) FILTER (WHERE anchor_eligibility='STRICT') AS strict
+                       FROM dss_reference.v_station_location_current_v4""")[0],
+        daily_anchor_research=[r["location_id"] for r in rows(
+            """SELECT location_id FROM dss_reference.v_station_location_current_v4
+               WHERE research_use='DAILY_ANCHOR_RESEARCH' ORDER BY 1""")])
+    out["river_structure"] = dict(
+        network_versions_used=one("""SELECT count(DISTINCT network_version_id) FROM (
+                                       SELECT network_version_id FROM dss_reference.river_route
+                                       UNION ALL SELECT network_version_id FROM dss_reference.station_route_membership
+                                       UNION ALL SELECT network_version_id FROM dss_reference.station_river_link
+                                       UNION ALL SELECT network_version_id FROM dss_reference.river_branch) n""")[0],
+        routes=rows("""SELECT r.route_code, count(*) FILTER (WHERE s.membership='MAIN') AS main_segments,
+                              count(*) FILTER (WHERE s.membership='BRAID') AS braid_segments
+                       FROM dss_reference.river_route r JOIN dss_reference.river_route_segment s USING (route_id)
+                       GROUP BY 1 ORDER BY 1"""),
+        branches=rows("""SELECT b.branch_code, b.branch_kind, count(bs.segment_id) AS segments
+                         FROM dss_reference.river_branch b LEFT JOIN dss_reference.river_branch_segment bs USING (branch_id)
+                         GROUP BY 1, 2 ORDER BY 1"""),
+        membership_rows=one("SELECT count(*) FROM dss_reference.station_route_membership")[0],
+        association_by_connectivity={r["connectivity_status"]: r["n"] for r in rows(
+            """SELECT connectivity_status, count(*) AS n FROM dss_reference.station_river_association
+               GROUP BY 1 ORDER BY 1""")},
+        declared_vs_resolved=rows("""SELECT coalesce(declared_axis_class, 'NOT_DECLARED') AS declared_axis_class,
+                                            resolved_route_code, connectivity_status, count(*) AS n
+                                     FROM dss_reference.station_river_association GROUP BY 1, 2, 3 ORDER BY 1, 2, 3"""),
+        cau_truong_chinh_tri=rows("""SELECT * FROM dss_reference.v_station_river_structure
+                                     WHERE canonical_station='CAU_TRUONG_CHINH_TRI' ORDER BY location_id"""),
+        daily_research_locations=rows("""SELECT location_id, resolved_route_code, connectivity_status,
+                                                route_review_status, braid_route_codes, chainage_km_by_route
+                                         FROM dss_reference.v_station_river_structure
+                                         WHERE research_use='DAILY_ANCHOR_RESEARCH' ORDER BY 1"""))
+    return out
+
+
+EXPECTED = dict(analysis_rows=14112, ec_unified_rows=13769, mythuan_supplement_rows=343, mrc_rows=1378,
+                linked_appearances=6462, am_pm_double_counted=309, daily_complete=2683, locations=103,
+                approved=13, approved_verified=5, approved_approximate=8, strict=0,
+                daily_anchor_research=sorted(["LV3_VAM_KENH__BULLETIN", "LV3_LONG_HAI__CAT", "LV3_VAM_GIONG__GATE",
+                                              "LV3_TAN_MY_CHANH__CAT"]))
+
+
+def compare_expected(rec: dict) -> dict:
+    a, e, d, loc = rec["analysis_view"], rec["events"], rec["daily_labels"], rec["locations_v4"]
+    observed = dict(analysis_rows=a["rows"], ec_unified_rows=a["ec_unified_rows"],
+                    mythuan_supplement_rows=a["mythuan_supplement_rows"], mrc_rows=a["mrc_rows"],
+                    linked_appearances=e["linked_to_observation"],
+                    am_pm_double_counted=e["am_pm_double_counted_events_linked_to_am_and_pm_rows"],
+                    daily_complete=d["by_status"].get("COMPLETE", 0), locations=loc["counts"]["current_locations"],
+                    approved=loc["counts"]["approved"], approved_verified=loc["counts"]["approved_verified"],
+                    approved_approximate=loc["counts"]["approved_approximate"], strict=loc["counts"]["strict"],
+                    daily_anchor_research=loc["daily_anchor_research"])
+    checks = {k: dict(expected=EXPECTED[k], observed=observed[k], ok=EXPECTED[k] == observed[k]) for k in EXPECTED}
+    extra = dict(
+        mrc_not_double_counted=a["mrc_duplicate_groups_same_value"] == 0 and a["mrc_duplicate_groups_same_station_date"] == 0,
+        every_linked_appearance_has_exactly_one_observation=(e["appearances_with_ec_unified_row"]
+                                                             == e["linked_to_observation"] == e["distinct_observations"]
+                                                             and e["links_not_matching_source_row"] == 0),
+        am_pm_events_are_single_events=e["am_pm_double_counted_events"] == EXPECTED["am_pm_double_counted"],
+        recovered_never_shown_as_source=a["recovered_shown_as_source"] == 0,
+        daily_values_consistent=d["value_inconsistent_with_events"] == 0 and d["value_shown_for_non_complete"] == 0,
+        one_network_version=rec["river_structure"]["network_versions_used"] == 1)
+    checks.update({k: dict(ok=v) for k, v in extra.items()})
+    return dict(all_ok=all(c["ok"] for c in checks.values()), checks=checks)
+
+
 SNAP_SQL = """
 SELECT s.segment_id, s.grit_fid, s.name,
        ST_Distance(%(geom)s::geography, s.geom::geography) / 1000.0 AS offset_km,
@@ -629,17 +1373,24 @@ def apply_load(conn, plan: dict, report: dict, apply: bool):
     cur = conn.cursor()
     if not apply:
         cur.execute("SET TRANSACTION READ ONLY")
-    missing = [t for t in ("station", "station_location", "station_observation", "river_segment",
-                           "v_daily_anchor_strict") if
+    missing = [t for t in REQUIRED_OBJECTS if
                cur.execute("SELECT to_regclass(%s)", (f"dss_reference.{t}",)).fetchone()[0] is None]
     if missing:
-        raise RuntimeError(f"Migrations 42-44 not applied; missing {missing}")
+        raise RuntimeError(f"Migrations 42-48 not applied; missing {missing}")
     if not apply:
-        cur.execute("""SELECT dv.dataset_code, count(o.*) FROM dss_reference.dataset_version dv
+        cur.execute("""SELECT dv.dataset_code, dv.frozen, count(o.*) FROM dss_reference.dataset_version dv
                        LEFT JOIN dss_reference.station_observation o USING (dataset_version_id)
-                       WHERE dv.sha256 = ANY(%s) GROUP BY dv.dataset_code""",
+                       WHERE dv.sha256 = ANY(%s) GROUP BY dv.dataset_code, dv.frozen""",
                     ([plan["unified"]["sha256"], plan["mythuan"]["sha256"]],))
-        report["database"] = dict(read_only=True, already_present={code: n for code, n in cur.fetchall()})
+        present = {code: dict(frozen=frozen, rows=n) for code, frozen, n in cur.fetchall()}
+        cur.execute("SELECT dataset_version_id, frozen FROM dss_reference.dataset_version WHERE sha256=%s",
+                    (plan["peak"]["sha256"],))
+        found = cur.fetchone()
+        if found:
+            present[PEAK_CODE] = dict(frozen=found[1], **event_table_counts(cur, found[0]))
+        report["database"] = dict(read_only=True, already_present=present)
+        if present:
+            report["database"]["reconciliation"] = reconcile_db(cur)
         conn.rollback()
         return
     out = report.setdefault("database", dict(read_only=False))
@@ -677,16 +1428,14 @@ def apply_load(conn, plan: dict, report: dict, apply: bool):
         part = plan[key]
         if not part.get("load"):
             continue
-        dv, created, _ = ensure_dataset(cur, part["code"], part["kind"], part["path"], part["sha256"],
-                                        len(part["rows"]), part.get("manifest_path"), part.get("manifest_sha256"),
-                                        part.get("manifest"), part.get("note"))
-        n = insert_observations(cur, dv, part["rows"], station_ids)
-        present = freeze(cur, dv, len(part["rows"]))
-        out[key] = dict(dataset_version_id=dv, dataset_created=created, inserted=n,
-                        already_present=present - n, total=present)
+        dv, created, frozen = ensure_dataset(cur, part["code"], part["kind"], part["path"], part["sha256"],
+                                             len(part["rows"]), part.get("manifest_path"), part.get("manifest_sha256"),
+                                             part.get("manifest"), part.get("note"))
+        out[key] = dict(load_observation_dataset(cur, dv, frozen, part["rows"], station_ids, len(part["rows"])),
+                        dataset_created=created)
     # Locations (versioned by content hash).
     loc = plan["locations"]
-    dv, created, _ = ensure_dataset(cur, loc["code"], "STATION_LOCATION_V3", loc["path"], loc["sha256"],
+    dv, created, _ = ensure_dataset(cur, loc["code"], "STATION_LOCATION_" + loc["kind"], loc["path"], loc["sha256"],
                                     loc["rows_read"], note=loc["note"])
     inserted = present = 0
     for row in loc["valid"]:
@@ -698,7 +1447,8 @@ def apply_load(conn, plan: dict, report: dict, apply: bool):
         cur.execute("""INSERT INTO dss_reference.station_location(location_id, version, station_id, scope_source_ids,
                        scope_station_ids, scope_aggregations, geom, location_kind, coordinate_quality, uncertainty_m,
                        uncertainty_basis, review_state, link_status, link_evidence, anchor_eligibility, evidence,
-                       reason, constraints, supersedes, dataset_version_id, content_sha256)
+                       reason, constraints, supersedes, dataset_version_id, content_sha256, research_use,
+                       route_condition, display_allowed, owner_decision, derived_from)
                        SELECT %(location_id)s,
                               coalesce((SELECT max(version) FROM dss_reference.station_location
                                         WHERE location_id=%(location_id)s), 0) + 1,
@@ -707,7 +1457,9 @@ def apply_load(conn, plan: dict, report: dict, apply: bool):
                                    ELSE ST_SetSRID(ST_MakePoint(%(lon)s::float8, %(lat)s::float8), 4326) END,
                               %(location_kind)s, %(coordinate_quality)s, %(uncertainty_m)s, %(uncertainty_basis)s,
                               %(review_state)s, %(link_status)s, %(link_evidence)s, %(anchor_eligibility)s,
-                              %(evidence)s, %(reason)s, %(constraints)s, %(sup)s, %(dv)s, %(content_sha256)s""",
+                              %(evidence)s, %(reason)s, %(constraints)s, %(sup)s, %(dv)s, %(content_sha256)s,
+                              %(research_use)s, %(route_condition)s, %(display_allowed)s, %(owner_decision)s,
+                              %(derived_from)s""",
                     dict(row, station_id=station_ids[row["canonical_station"]], ss=row["scope_source_ids"],
                          st=row["scope_station_ids"], sa=row["scope_aggregations"], sup=row["supersedes"], dv=dv))
         inserted += 1
@@ -803,6 +1555,12 @@ def apply_load(conn, plan: dict, report: dict, apply: bool):
                      offset, status, evidence))
         inserted += cur.rowcount
     out["gate_river_links"] = dict(inserted=inserted, planned=len(gates))
+    # Tide peak events (frozen version; a re-run reports ALREADY_LOADED).
+    out["peak_events"] = load_peak_events(cur, plan["peak"], station_ids, out["unified"]["dataset_version_id"])
+    # Routes, branches and station route membership on the same network version.
+    out["river_structure"] = load_routes(cur, plan["route_structure"], net_id, plan["declared_axis"])
+    out["reconciliation"] = reconcile_db(cur)
+    out["expected_checks"] = compare_expected(out["reconciliation"])
     conn.commit()
 
 
@@ -857,11 +1615,21 @@ def build_plan(args) -> tuple[dict, dict]:
                              rule="load only rows before the first unified My Thuan date; overlap must match")
     # Locations.
     loc_path = Path(args.location_file)
+    loc_kind = location_file_kind(loc_path)
     loc_valid, loc_invalid = parse_location_csv(loc_path)
     loc_sha = sha256_file(loc_path)
-    report["locations"] = dict(path=str(loc_path), sha256=loc_sha, rows_read=len(loc_valid) + len(loc_invalid),
-                               valid=len(loc_valid), invalid=len(loc_invalid), invalid_rows=loc_invalid,
-                               is_fixture=bool(args.location_is_fixture))
+    from collections import Counter
+
+    report["locations"] = dict(
+        path=str(loc_path), sha256=loc_sha, kind=loc_kind, rows_read=len(loc_valid) + len(loc_invalid),
+        valid=len(loc_valid), invalid=len(loc_invalid), invalid_rows=loc_invalid,
+        is_fixture=bool(args.location_is_fixture),
+        review_state=dict(Counter(r["review_state"] for r in loc_valid)),
+        approved_by_quality=dict(Counter(r["coordinate_quality"] for r in loc_valid if r["review_state"] == "APPROVED")),
+        anchor_eligibility=dict(Counter(r["anchor_eligibility"] for r in loc_valid)),
+        research_use=dict(Counter(r["research_use"] or "NULL" for r in loc_valid)),
+        daily_anchor_research=sorted(r["location_id"] for r in loc_valid
+                                     if r["research_use"] == "DAILY_ANCHOR_RESEARCH"))
     # Stations and aliases.
     stations = {}
     for r in master:
@@ -925,6 +1693,46 @@ def build_plan(args) -> tuple[dict, dict]:
                 raise SystemExit(f"Bad link review row: {review}")
         report["link_reviews"] = dict(path=str(args.link_review), rows=len(reviews))
     routes = {r["canonical_station"]: (r["axis_class"] or "UNASSIGNED") for r in master}
+    axes = {}
+    for r in master:
+        if r["axis_class"].strip():
+            axes.setdefault(r["canonical_station"], set()).add(r["axis_class"].strip())
+    declared_axis = {s: "|".join(sorted(v)) for s, v in axes.items()}
+    # Tide peak events and route structure.
+    peak = read_peak_events(Path(args.peak_events_dir), unified["sha256"])
+    report["peak_events"] = dict(path=str(args.peak_events_dir), manifest_sha256=peak["sha256"], files=peak["files"],
+                                 built_on_unified_sha256=peak["built_on_unified_sha256"], stats=peak["stats"])
+    missing_rows = sorted({a["ec_unified_source_row"] for a in peak["appearances"]
+                           if a["ec_unified_source_row"] is not None}
+                          - {r["source_row"] for r in rows if r["source_file"] == BULLETIN_FILE})
+    report["peak_events"]["appearance_rows_not_in_unified"] = len(missing_rows)
+    unknown_stations = sorted({e["station"] for e in peak["events"]} - set(stations))
+    if missing_rows or unknown_stations:
+        raise SystemExit(f"Stop: {len(missing_rows)} appearance rows not in ec_unified; stations {unknown_stations}")
+    route_data = read_routes(Path(args.routes_dir), Path(args.topology_dir), report["network"]["sha256"],
+                             None if args.location_is_fixture else loc_sha)
+    report["routes"] = dict(routes_dir=str(args.routes_dir), topology_dir=str(args.topology_dir),
+                            routes_sha256=route_data["routes_sha256"], manifest_sha256=route_data["manifest_sha256"],
+                            network_source_sha256=route_data["network_source_sha256"],
+                            membership_sha256=route_data["membership_sha256"],
+                            routes={k: len(v["line_gids"]) for k, v in route_data["routes"].items()},
+                            braids=len(route_data["braids"]), memberships=len(route_data["memberships"]),
+                            branches=[dict(branch_code=b["branch_code"], kind=b["branch_kind"], segments=len(b["gids"]))
+                                      for b in derive_branches(route_data["routes"], route_data["braids"],
+                                                               RIVER_SYSTEM[0])],
+                            same_network_as_loader=route_data["network_source_sha256"] == report["network"]["sha256"])
+    unknown_locations = sorted({m["location_id"] for m in route_data["memberships"]}
+                               - {r["location_id"] for r in loc_valid})
+    if unknown_locations:
+        raise SystemExit(f"Stop: route membership for locations not in the location file: {unknown_locations[:5]}")
+    report["expected_from_files"] = dict(
+        integrated_rows=len(rows) + len(my_rows), ec_unified_rows=len(rows), mythuan_supplement_rows=len(my_rows),
+        mrc_rows=sum(r["source_id"] in MRC_SOURCES for r in rows) + len(my_rows),
+        locations_valid=len(loc_valid), approved=report["locations"]["review_state"].get("APPROVED", 0),
+        strict=report["locations"]["anchor_eligibility"].get("STRICT", 0),
+        daily_complete=peak["stats"]["daily_status"].get("COMPLETE", 0),
+        am_pm_double_counted=peak["stats"]["event_flags"].get("AM_PM_DOUBLE_COUNTED", 0),
+        linked_appearances=peak["stats"]["appearances_with_unified_row"])
     plan = dict(
         stations=stations, aliases=aliases, routes=routes, link_reviews=reviews,
         unified=dict(load=True, code=UNIFIED_CODE, kind="EC_UNIFIED", path=str(unified["csv_path"]),
@@ -936,11 +1744,13 @@ def build_plan(args) -> tuple[dict, dict]:
                      sha256=report["mythuan"]["sha256"], rows=my_rows,
                      note="343 My Thuan MRC samples before the first unified date; overlap rows not loaded"),
         locations=dict(code="STATION_LOCATION_" + loc_sha[:12].upper(), path=str(loc_path), sha256=loc_sha,
-                       rows_read=report["locations"]["rows_read"], valid=loc_valid,
-                       note="FIXTURE, not owner-approved" if args.location_is_fixture else "station_location_v3"),
+                       rows_read=report["locations"]["rows_read"], valid=loc_valid, kind=loc_kind,
+                       note="FIXTURE, not owner-approved" if args.location_is_fixture
+                       else f"station_location_{loc_kind.lower()}"),
         network=dict(path=str(grit_path), sha256=report["network"]["sha256"], segments=segments,
                      note="GRIT v1.0 lower Mekong subset (585 lines)"),
-        gates=dict(crosswalk=crosswalk, catalogue=catalogue))
+        gates=dict(crosswalk=crosswalk, catalogue=catalogue), peak=peak, route_structure=route_data,
+        declared_axis=declared_axis)
     return plan, report
 
 
@@ -960,6 +1770,9 @@ def main(argv=None) -> int:
     parser.add_argument("--gate-crosswalk",
                         default=str(SPATIAL / "outputs/gate_reconciliation_20261201/gate_db_vs_catalog.csv"))
     parser.add_argument("--gate-layer", default=str(SPATIAL / "outputs/gate_reconciliation_20261201/app_gate_layer.csv"))
+    parser.add_argument("--peak-events-dir", default=str(PEAK_DIR), help="ec_peak_events_20261201 directory.")
+    parser.add_argument("--routes-dir", default=str(ROUTES_DIR), help="routes_v1 artifact directory (WebGIS).")
+    parser.add_argument("--topology-dir", default=str(TOPOLOGY_DIR), help="topology_review_20261201 directory.")
     parser.add_argument("--report", default=str(WORKTREE / "outputs/db_acceptance_20261201/load_report.json"))
     args = parser.parse_args(argv)
     guard_target(args.target)
@@ -981,8 +1794,14 @@ def main(argv=None) -> int:
     print(f"Mode: {report['mode']}. Unified: read {u['rows_read']}, valid {u['valid']}, invalid {u['invalid']}.")
     print(f"My Thuan supplement: reconciliation_ok={report['mythuan']['reconciliation_ok']}, "
           f"rows {report['mythuan']['rows_to_load']}.")
+    print(f"Locations: {report['locations']['kind']}, valid {report['locations']['valid']}, "
+          f"invalid {report['locations']['invalid']}. Peak events: {report['peak_events']['stats']['events']}.")
     if "database" in report:
-        print("Database:", json.dumps({k: v for k, v in report["database"].items()}, default=str))
+        db = report["database"]
+        brief = {k: v for k, v in db.items() if k not in ("reconciliation", "expected_checks")}
+        print("Database:", json.dumps(brief, default=str))
+        if "expected_checks" in db:
+            print("Expected checks all_ok:", db["expected_checks"]["all_ok"])
     print(f"Report: {args.report}")
     return 0
 
