@@ -36,8 +36,10 @@ ACC_DB = "dongthap_gis_acc"
 G_PER_L_PER_MS_M = 0.0064
 LOCAL_TZ = timezone(timedelta(hours=7))
 WORKTREE = Path(__file__).resolve().parents[2]
-MAIN = Path(r"D:\Study\TLCN")
-SPATIAL = Path(r"D:\Study\TLCN-spatial")
+# Every default input lives in this acceptance worktree (owner decision 01/12/2026: no implicit
+# dependency on the main checkout D:\Study\TLCN or on another worktree).
+sys.path.insert(0, str(WORKTREE / "scripts" / "ops"))
+import access_guard  # noqa: E402
 UNIFIED_CODE = "EC_UNIFIED_20261129"
 MYTHUAN_CODE = "MRC_MYTHUAN_TIEN_MULTISITE_20261029"
 MYTHUAN_SOURCE = "mrc_tien_multisite_20261029"
@@ -65,13 +67,13 @@ LOCATION_COLUMNS = ["location_id", "canonical_station", "scope_source_ids", "sco
 V4_COLUMNS = ["research_use", "route_condition", "display_allowed", "owner_decision", "derived_from"]
 RESEARCH_USE = {"DAILY_ANCHOR_RESEARCH", "PERIOD_MAX_ONLY", "DISPLAY_ONLY", "DISPLAY_ONLY_UNTIL_ROUTE_CONFIRMED",
                 "MONTHLY_SAMPLE_ONLY", "NONE"}
-PEAK_DIR = SPATIAL / "data/derived/ec_peak_events_20261201"
+PEAK_DIR = WORKTREE / "data/derived/ec_peak_events_20261201"
 PEAK_CODE = "EC_PEAK_EVENTS_20261201"
 PEAK_FILES = ["tide_peak_event.csv", "event_appearance.csv", "event_revision.csv", "daily_peak_corrected.csv"]
 BULLETIN_SOURCE = "tiengiang_dry_bulletins_20261129"
 BULLETIN_FILE = "data/external/tiengiang_dry_bulletins_20261129/observed_salinity.csv"
-ROUTES_DIR = Path(r"D:\Study\TLCN-mapfix\data\network\routes_v1")
-TOPOLOGY_DIR = SPATIAL / "outputs/topology_review_20261201"
+ROUTES_DIR = WORKTREE / "data/network/routes_v1"
+TOPOLOGY_DIR = WORKTREE / "outputs/topology_review_20261201"
 RIVER_SYSTEM = ("TIEN", "Tien river system (Song Tien)",
                 "routes_v1 CUA_TIEU and CUA_DAI run from the My Thuan terminus to the sea; owner statement "
                 "01/12/2026 that a braid station belongs to the Tien river system")
@@ -1754,6 +1756,13 @@ def build_plan(args) -> tuple[dict, dict]:
     return plan, report
 
 
+def input_paths(args) -> list:
+    """Every path the loader reads or writes; none may resolve into the main checkout."""
+    names = ("data_root", "unified_dir", "gate_crosswalk", "gate_layer", "peak_events_dir", "routes_dir",
+             "topology_dir", "location_file", "link_review", "report")
+    return [Path(getattr(args, name)) for name in names if getattr(args, name, None)]
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", required=True, help=f"Must be {ACC_DB}.")
@@ -1765,17 +1774,18 @@ def main(argv=None) -> int:
     parser.add_argument("--location-file", required=True, help="station_location_v3.csv (contract columns).")
     parser.add_argument("--location-is-fixture", action="store_true", help="Mark the location file as a test fixture.")
     parser.add_argument("--link-review", help="Optional CSV: location_id, link_status, reviewed_by, evidence.")
-    parser.add_argument("--data-root", default=str(MAIN), help="Root that holds data/ (read only).")
-    parser.add_argument("--unified-dir", default=str(MAIN / "data/derived/ec_unified_20261129"))
+    parser.add_argument("--data-root", default=str(WORKTREE), help="Root that holds data/ (read only).")
+    parser.add_argument("--unified-dir", default=str(WORKTREE / "data/derived/ec_unified_20261129"))
     parser.add_argument("--gate-crosswalk",
-                        default=str(SPATIAL / "outputs/gate_reconciliation_20261201/gate_db_vs_catalog.csv"))
-    parser.add_argument("--gate-layer", default=str(SPATIAL / "outputs/gate_reconciliation_20261201/app_gate_layer.csv"))
+                        default=str(WORKTREE / "outputs/gate_reconciliation_20261201/gate_db_vs_catalog.csv"))
+    parser.add_argument("--gate-layer", default=str(WORKTREE / "outputs/gate_reconciliation_20261201/app_gate_layer.csv"))
     parser.add_argument("--peak-events-dir", default=str(PEAK_DIR), help="ec_peak_events_20261201 directory.")
     parser.add_argument("--routes-dir", default=str(ROUTES_DIR), help="routes_v1 artifact directory (WebGIS).")
     parser.add_argument("--topology-dir", default=str(TOPOLOGY_DIR), help="topology_review_20261201 directory.")
     parser.add_argument("--report", default=str(WORKTREE / "outputs/db_acceptance_20261201/load_report.json"))
     args = parser.parse_args(argv)
     guard_target(args.target)
+    access_guard.check_paths(input_paths(args))
     if args.apply and args.offline:
         parser.error("--offline cannot be combined with --apply")
     plan, report = build_plan(args)

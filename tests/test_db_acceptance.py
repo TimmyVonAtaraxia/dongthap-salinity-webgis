@@ -610,7 +610,7 @@ class DatabaseTests(unittest.TestCase):
 
 class V3ContractTests(unittest.TestCase):
     """The real station_location_v3 file (owner decision vocabulary) must parse with no invalid row."""
-    REAL = Path(r"D:\Study\TLCN-spatial\data\metadata\station_location_v3_20261201\station_location_v3.csv")
+    REAL = Path(__file__).resolve().parents[1] / "data/metadata/station_location_v3_20261201/station_location_v3.csv"
 
     def test_v3_vocabulary_is_normalised(self):
         self.assertEqual(acc.normalise_v3_vocabulary(dict(review_state="OWNER_APPROVED", link_status="NONE")),

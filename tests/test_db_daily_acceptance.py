@@ -27,7 +27,7 @@ APP_DSN = os.environ.get('ACC_APP_DSN')
 REAL = os.environ.get('ACC_EXPECT_DAILY_DATA') == '1'
 OBS_DATASETS = os.environ.get('ACC_OBSERVATION_DATASETS', 'EC_UNIFIED_20261129')
 V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
-PEAK_DIR = Path(r'D:\Study\TLCN-spatial\data\derived\ec_peak_events_20261201')
+PEAK_DIR = Path(__file__).resolve().parents[1] / 'data/derived/ec_peak_events_20261201'
 EVIDENCE = ROOT / 'outputs/acceptance_integration_20261201'
 FRAME = '/api/v1/workspace/simulation/daily-frame'
 DATES = '/api/v1/workspace/simulation/daily-dates'
