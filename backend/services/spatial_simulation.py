@@ -22,7 +22,7 @@ from backend.domain import daily_anchors
 
 ROOT = Path(__file__).resolve().parents[2]
 CORRIDOR_PATH = ROOT / 'data/spatial/river_network/tien_river_corridor.geojson'
-GATE_CATALOG = ROOT / 'data/8file/03_sluice_gates_190_and_27_verified_gis.csv'
+GATE_CATALOG = ROOT / 'data/raw/supplied/salinity_gate_compilation/03_sluice_gates_190_and_27_verified_gis.csv'
 ESTUARY_CONFIG_PATH = ROOT / 'data/models/estuary_boundary_v2.json'
 DAILY_EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
 STRICT_CONFIG_PATH = ROOT / 'config/spatial_daily_strict.json'

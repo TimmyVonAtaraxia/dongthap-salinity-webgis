@@ -71,7 +71,7 @@ RULES = [
     ("data/external/copernicus", "simulated", "RAW_SOURCE", "Hải dương Copernicus (analysis)"),
     ("data/external/source_", "metadata", "REFERENCE", "Hồ sơ kiểm chứng nguồn"),
     ("data/external", "raw_observation", "RAW_SOURCE", "Nguồn ngoài đã tải"),
-    ("data/8file", "metadata", "REFERENCE", "Bộ 8 tệp người dùng cung cấp (cống, trạm, quy tắc, quan trắc)"),
+    ("data/raw/supplied/salinity_gate_compilation", "metadata", "REFERENCE", "Bộ 8 tệp người dùng cung cấp (cống, trạm, quy tắc, quan trắc)"),
     ("data/biengioi", "gis", "SERVING", "Ranh giới hành chính và hành lang sông Tiền"),
     ("data/network", "gis", "ACCEPTANCE", "Tuyến sông routes_v1 (Cửa Tiểu, Cửa Đại)"),
     ("data/derived/pipeline_v1", "derived_observation", "REFERENCE", "Dữ liệu đã xử lý (GIS, EC, GloFAS)"),
@@ -179,7 +179,7 @@ WEB_READS = {
     "data/holdout/daily_ec_holdout_vam_giong_20261129.json": "backend/domain/daily_ec.py VAM_GIONG_HOLDOUT_FILE",
     "data/raw/spatial/gates/dongthap_gate_catalog_2025.pdf": "backend/api/workspace.py (file download)",
     "data/raw/meteorology/openmeteo": "backend/repositories/multivariate_inputs.py CANONICAL",
-    "data/8file": "backend/services/spatial_simulation.py GATE_CATALOG",
+    "data/raw/supplied/salinity_gate_compilation": "backend/services/spatial_simulation.py GATE_CATALOG",
     "data/metadata/contracts": "backend/services/workspace.py read_json(data/metadata/contracts/*)",
     "runs/local_ec_backtest": "backend/services/workspace.py (experiment runs shown on web)",
 }
@@ -209,7 +209,7 @@ def units():
     out += children("data/models") + children("data/research") + children("data/holdout")
     out += [f"data/raw/{a.name}/{b.name}" for a in sorted((ROOT / "data/raw").iterdir()) if a.is_dir()
             for b in sorted(a.iterdir())]
-    out += ["data/live", "data/prospective", "data/archive/prospective_v3", "data/8file", "data/biengioi", "data/network",
+    out += ["data/live", "data/prospective", "data/archive/prospective_v3", "data/raw/supplied/salinity_gate_compilation", "data/biengioi", "data/network",
             "data/derived/pipeline_v1", "data/staging", "data/features", "data/metadata/contracts", "data/archive",
             "data/metadata/gates/irrigation_gates_template.csv"]
     out += children("runs")
