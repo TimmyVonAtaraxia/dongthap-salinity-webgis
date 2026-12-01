@@ -1,5 +1,22 @@
 # WebGIS và dự báo EC theo tháng
 
+## Bắt đầu từ đây
+
+| Cần gì | Mở |
+|---|---|
+| Bản đồ dự án: chạy gì, file nào, hàm nào | [PROJECT_MAP.md](PROJECT_MAP.md) |
+| Sơ đồ kiến trúc và luồng AS-IS | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) |
+| Cơ sở dữ liệu `dongthap_gis` và `dongthap_gis_acc` | [docs/DATABASE_GUIDE.md](docs/DATABASE_GUIDE.md) |
+| Danh mục dữ liệu (119 bộ, trạng thái, nơi dùng) | [docs/DATA_CATALOG.csv](docs/DATA_CATALOG.csv) |
+| Kết quả nghiên cứu: bản chính thức và bản đã thay | [docs/RESEARCH_GUIDE.md](docs/RESEARCH_GUIDE.md) |
+| Vận hành, scheduler, sự cố, sao lưu | [docs/OPERATIONS_GUIDE.md](docs/OPERATIONS_GUIDE.md) |
+| Worktree đã thu hồi, tài liệu đã thay | [docs/ARCHIVE_INDEX.md](docs/ARCHIVE_INDEX.md) |
+| Kiểm kê thư mục dự án trên máy | [docs/workspace_inventory.csv](docs/workspace_inventory.csv) |
+| Biên bản bàn giao chi tiết về mô hình và quy tắc khoa học | [CLAUDE.md](CLAUDE.md) |
+| Tổng quan toàn dự án (không đường dẫn) | [docs/tong_quan_du_an_2026-12-01.md](docs/tong_quan_du_an_2026-12-01.md) |
+
+Phần dưới đây là hướng dẫn chạy và giới hạn của mô hình tháng (viết trước đợt dự báo ngày; vẫn đúng cho phần tháng).
+
 [Hướng dẫn WebGIS và hồ sơ giảm sai số](docs/HUONG_DAN_LUONG_WEBGIS_VA_THU_NGHIEM_GIAM_SAI_SO.md) là tài liệu đọc đầu tiên cho giao diện hiện tại. [Bản đồ tài liệu](docs/README.md) tách mô hình chính đang dùng khỏi các thử nghiệm cũ được giữ để truy nguồn.
 
 Ứng dụng tiểu luận kết hợp WebGIS và **dự báo EC tháng bằng mô hình đa biến**. Luồng chính: chọn trạm/tháng → tải khí tượng và, với Mỹ Tho, thủy văn Kratie/Tân Châu của tháng `t−2` → chạy Random Forest đã huấn luyện → xem EC dự báo, đầu vào, sai số lịch sử và vị trí trên bản đồ → xuất JSON/CSV. Mô hình chính Mỹ Tho là [RF khí tượng + thủy văn](docs/mytho_hydrology_primary_2026-11-08.md); các thí nghiệm RF_compact cũ không phải mô hình chính.
