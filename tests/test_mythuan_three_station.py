@@ -6,6 +6,7 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
+from backend.paths import locate
 
 from scripts.evaluate_mythuan_three_station import (
     OUTPUT, ROOT, endpoint_interpolation, geometry, interpolation_benchmark,
@@ -104,7 +105,7 @@ class GeneratedEvidenceChecks(unittest.TestCase):
         missing_sources = []
         for relative, expected in self.manifest["input_sha256"].items():
             with self.subTest(source=relative):
-                current = ROOT / relative
+                current = locate(ROOT, relative)
                 if not current.exists() or hashlib.sha256(current.read_bytes()).hexdigest() != expected:
                     current = OUTPUT / 'source_snapshots' / relative
                 if not current.exists():

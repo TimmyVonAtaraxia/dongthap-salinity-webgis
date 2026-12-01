@@ -21,7 +21,7 @@ from scripts.experiment_ec_no_recent_label import WEATHER
 
 TARGET = pd.Timestamp("2026-11-01")
 WEATHER_MONTH = TARGET - pd.DateOffset(months=2)
-EXTRA = ROOT / "data/external/ec_hydrology_current_20261029/era5_extra_MyTho_2026-09.json"
+EXTRA = ROOT / "data/raw/meteorology/ec_hydrology_current_20261029/era5_extra_MyTho_2026-09.json"
 OUT = ROOT / "outputs/ec_hydrology_forecast_20261029"
 COLUMNS = WEATHER + FLOW + STAGE[:2]
 
@@ -86,7 +86,7 @@ def main():
         model="RF_flow_stage_no_ec")]).to_csv(OUT / "forecast_2026_11.csv", index=False)
     sources = [ROOT / "data/research/mrc_ec_monthly_samples.csv", EXTRA,
         ROOT / "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv",
-        ROOT / "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
+        ROOT / "data/raw/hydrology/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
         ROOT / "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv"]
     (OUT / "manifest.json").write_text(json.dumps(dict(
         model="RandomForestRegressor", parameters=dict(n_estimators=100, max_depth=7,

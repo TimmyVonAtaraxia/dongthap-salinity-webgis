@@ -269,7 +269,7 @@ def build_run(delay, output_dir=None):
                     ROOT / "tools/backtest_protocols.py",
                     ROOT / "data/external/multivariate_weather/manifest.json",
                     ROOT / "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv",
-                    ROOT / "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
+                    ROOT / "data/raw/hydrology/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
                     ROOT / "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv"]
     split_rows = [dict(split="train", start=initial.month_start.min().date().isoformat(),
                        end=initial.month_start.max().date().isoformat(),

@@ -17,9 +17,9 @@ from tools.backtest_protocols import available_date_for, split_for
 from tools.feature_building import OWN, build_matrix, ec_features
 from scripts.experiment_ec_upstream_asof import fit_predict
 
-SOURCE = ROOT / "data/external/tien_multisite_20261029_verified"
-SUPPLEMENT = ROOT / "data/external/tien_multisite_supplement_20261029"
-HISTORY = ROOT / "data/external/tien_manual_history_20261029"
+SOURCE = ROOT / "data/raw/observations/tien_multisite_20261029_verified"
+SUPPLEMENT = ROOT / "data/raw/observations/tien_multisite_supplement_20261029"
+HISTORY = ROOT / "data/raw/hydrology/tien_manual_history_20261029"
 OUT = ROOT / "outputs/tien_multisite_asof_20261029"
 PREVIOUS = ROOT / "outputs/ec_upstream_asof_20261029/predictions.csv"
 MID = ["mt_latest", "mt_previous", "mt_age_months", "mt_lag12", "mt_mean3", "mt_mean12"]

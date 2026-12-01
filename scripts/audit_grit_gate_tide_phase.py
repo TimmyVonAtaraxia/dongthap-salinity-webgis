@@ -14,8 +14,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs/grit_gate_audit_20261029"
-FOLDERS = [ROOT/"data/external/tien_multisite_20261029_verified",
-           ROOT/"data/external/tien_multisite_supplement_20261029"]
+FOLDERS = [ROOT/"data/raw/observations/tien_multisite_20261029_verified",
+           ROOT/"data/raw/observations/tien_multisite_supplement_20261029"]
 SITES = {"my_thuan":"019804", "vam_kenh":"985203"}
 TIMEZONE = "Asia/Ho_Chi_Minh"
 

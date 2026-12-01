@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "data/external/climate_indices_20261029"
+OUT = ROOT / "data/raw/climate/climate_indices_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
 

@@ -33,7 +33,7 @@ sys.path.insert(0, str(ROOT))
 from tools.backtest_protocols import available_date_for
 from tools.feature_building import data_matrix
 
-CLI = ROOT / "data/external/climate_indices_20261029/climate_indices_combined.csv"
+CLI = ROOT / "data/raw/climate/climate_indices_20261029/climate_indices_combined.csv"
 OUT = ROOT / "outputs/ec_feature_enhanced_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 

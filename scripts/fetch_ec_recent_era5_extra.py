@@ -12,7 +12,7 @@ from urllib.request import Request, urlopen
 import certifi
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "data/external/ec_hydrology_current_20261029"
+OUT = ROOT / "data/raw/meteorology/ec_hydrology_current_20261029"
 URL = "https://archive-api.open-meteo.com/v1/archive?" + urlencode(dict(
     latitude=10.36, longitude=106.36, start_date="2026-09-01", end_date="2026-09-30",
     daily="soil_moisture_0_to_100cm_mean,wind_speed_10m_mean,wind_direction_10m_dominant",

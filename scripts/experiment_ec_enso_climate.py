@@ -35,7 +35,7 @@ from scripts.experiment_ec_no_recent_label import WEATHER, FLOW, STAGE
 OUT = ROOT / "outputs/ec_enso_experiment_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
-CLIMATE = ROOT / "data/external/climate_indices_20261029/climate_indices_combined.csv"
+CLIMATE = ROOT / "data/raw/climate/climate_indices_20261029/climate_indices_combined.csv"
 
 COMPACT = ["month_sin", "month_cos", "rainfall_mm", "kratie_q_t2",
            "kratie_q3_t2", "kratie_q_ratio_t2", "tc_stage_t2", "tc_stage3_t2"]

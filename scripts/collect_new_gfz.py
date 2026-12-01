@@ -11,7 +11,7 @@ import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "data/external/new_data_search_20261029/gfz_apel_2024"
+OUT = ROOT / "data/research/source_discovery/new_data_search_20261029/gfz_apel_2024"
 BASE = "https://datapub.gfz-potsdam.de/download/10.5880.GFZ.4.4.2024.004-QWn/"
 FILES = ["2024-004_Apel_salinity_SONDOC_1996-2016.csv",
          "2024-004_Apel-et-al_discharge_Qmonthly_TanChau_1964-2017_gaps-filled.csv"]

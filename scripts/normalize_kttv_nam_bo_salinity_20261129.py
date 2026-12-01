@@ -9,7 +9,7 @@ import re
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "data/external/nchmf_salinity_20261129"
+FOLDER = ROOT / "data/raw/observations/nchmf_salinity_20261129"
 SEARCH = "https://kttv-nb.org.vn/index.php/component/search/"
 LOCAL = timezone(timedelta(hours=7))
 STATIONS = ("Tuyên Nhơn", "Bến Trại", "Vàm Kênh", "Trà Kha", "Đại Ngãi", "Sông Đốc", "Gò Quao", "Rạch Giá")

@@ -46,11 +46,11 @@ def main():
         raise ValueError("Reloaded artifact forecast differs")
     source = [ROOT / "data/research/mrc_ec_monthly_samples.csv",
               ROOT / "data/external/multivariate_weather/manifest.json",
-              ROOT / "data/external/ec_feature_research_20261019/era5_extra_MyTho.json",
+              ROOT / "data/research/source_discovery/ec_feature_research_20261019/era5_extra_MyTho.json",
               ROOT / "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv",
-              ROOT / "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
+              ROOT / "data/raw/hydrology/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
               ROOT / "data/external/tien_manual_2024_2026_20261029/019803_Water_Level_Manual_3bd17f3a.csv",
-              ROOT / "data/external/ec_hydrology_current_20261029/era5_extra_MyTho_2026-09.json",
+              ROOT / "data/raw/meteorology/ec_hydrology_current_20261029/era5_extra_MyTho_2026-09.json",
               ROOT / "scripts/experiment_ec_extreme_robust.py",
               ROOT / "tools/feature_building.py",
               ROOT / "tools/backtest_protocols.py"]

@@ -10,6 +10,10 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 DATASETS = ("tiengiang_dry_bulletins_20261129", "tiengiang_dry_notices_20261129")
 OUT = ROOT / "outputs/enrichment_time_audit_20261129"
 FIELDS = ("input_dataset", "source_row", "source_url", "observation_time", "available_at",
@@ -100,7 +104,7 @@ def main() -> None:
         writer = csv.writer(target, lineterminator="\n")
         writer.writerow(FIELDS)
         for dataset in DATASETS:
-            folder = ROOT / "data/external" / dataset
+            folder = source_dir(dataset)
             with (folder / "observed_salinity.csv").open(newline="", encoding="utf-8-sig") as stream:
                 for line, row in enumerate(csv.DictReader(stream), 2):
                     obs, available = row["observation_time"], row["available_at"]

@@ -18,7 +18,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 FOLDERS = [ROOT / "data/external/tiengiang_dry_bulletins_20261129",
-           ROOT / "data/external/tiengiang_dry_notices_20261129"]
+           ROOT / "data/raw/observations/tiengiang_dry_notices_20261129"]
 VALUE_RE = re.compile(r"^\s*(\d+(?:[,.]\d+)?)\s*(?:\(([^)]*)\))?")
 HEADER_RE = re.compile(r"(Sáng|Chiều)\s+(\d{1,2})/(\d{1,2})", re.IGNORECASE)
 

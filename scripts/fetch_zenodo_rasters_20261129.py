@@ -10,13 +10,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 
 from scripts.fetch_gated_sources_20261129 import download_byte_ranges, downloaded_bytes, hash_file, save_manifest
 from scripts.utilities.salinity_ec import ec_from_salinity
 
 BASE = ROOT / "data/external"
-FOLDER = BASE / "zenodo_salinity_rasters_20261129"
-RECORD = BASE / "zenodo_salinity_maps_metadata_20261129/zenodo_record.json"
+FOLDER = source_dir("zenodo_salinity_rasters_20261129")
+RECORD = source_dir("zenodo_salinity_maps_metadata_20261129") / "zenodo_record.json"
 CATALOGUE = "https://zenodo.org/records/20003854"
 STATIONS = ROOT / "data/metadata/station_master_v2.csv"
 FILE = re.compile(r"mekong_salinity_12months_waterbody_(20\d{2})(\.tif|_flags\.tif|\.metadata\.json)")

@@ -23,7 +23,7 @@ from tools.feature_building import data_matrix
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs/ec_issue_daily_hydro_20261030"
 Q_PATH = ROOT / "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv"
-H_PATH = ROOT / "data/external/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv"
+H_PATH = ROOT / "data/raw/hydrology/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv"
 QH_COMPACT = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2",
               "tc_stage_t2", "tc_stage3_t2"]
 QH_AVAILABLE = [f"available_{name}" for name in QH_COMPACT]

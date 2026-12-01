@@ -61,7 +61,7 @@ def main():
         f=ec[ec.site_code.eq(site['site_code'])]
         report['series'].append(dict(source=site['provider'],station=site['site_code'],parameter='EC',unit='mS/m',
             **summarize(f,'observed_date','ec_mS_m')))
-    fresh=ROOT/'data/external/mrc_20261014_network'
+    fresh=ROOT/'data/raw/observations/mrc_20261014_network'
     for p in fresh.glob('*.csv'):
         if 'pairs' in p.name or 'quarantine' in p.name:continue
         f=pd.read_csv(p)
@@ -73,9 +73,9 @@ def main():
             report['mrc_recheck'].append(dict(station=f.site_code.iloc[0],rows=len(merged),
                 unmatched=int(merged['_merge'].ne('both').sum()),
                 changed_values=int((merged.ec_mS_m-merged.value).abs().gt(1e-9).sum())))
-    paths=list((ROOT/'data/raw/dahiti').glob('*.csv'))+list((ROOT/'data/raw/meteorology/openmeteo').glob('*.csv'))
-    paths+=list((ROOT/'data/raw/tide/uhslc').glob('*.csv'))
-    paths += [ROOT/'data/external/research_tls_20261010_215230'/n for n in ['sondoc_observations.csv','tanchau_discharge_monthly.csv']]
+    paths=list((ROOT/'data/raw/hydrology/dahiti').glob('*.csv'))+list((ROOT/'data/raw/meteorology/openmeteo').glob('*.csv'))
+    paths+=list((ROOT/'data/raw/tides/uhslc').glob('*.csv'))
+    paths += [ROOT/'data/research/source_discovery/research_tls_20261010_215230'/n for n in ['sondoc_observations.csv','tanchau_discharge_monthly.csv']]
     for p in paths:
         f=pd.read_csv(p);datecol=next(c for c in ['observed_at','date','month_start'] if c in f)
         sitecol=next((c for c in ['site_code','station'] if c in f),None)

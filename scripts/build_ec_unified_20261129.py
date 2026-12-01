@@ -16,6 +16,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+# Frozen version: provenance columns keep the pre-refactor paths (backend/paths.py recorded_path).
+from backend.paths import recorded_path, resolve, source_dir  # noqa: E402
 
 from scripts.build_enrichment_metadata_20261129 import station_key
 from scripts.utilities.salinity_ec import convert_frame, pss78_ec25
@@ -89,13 +91,13 @@ def observation_date(timestamp: str, audit: dict | None = None) -> tuple[str, st
 
 
 def input_files() -> list[tuple[str, Path]]:
-    raw = ROOT / "data/raw/ec/mrc"
+    raw = ROOT / "data/raw/observations/mrc_conductivity"
     sources = [("mrc_raw", path) for path in sorted(raw.glob("Conductivity.Water Quality@*.csv"))]
-    sources += [("mrc_inventory_20261129", EXTERNAL / "mrc_inventory_20261129/observations.csv")]
-    sources += [(source, EXTERNAL / source / name) for source, name in SOURCES.items()
-                if source != "nchmf_salinity_20261129" or (EXTERNAL / source / name).is_file()]
-    wet_manifest = EXTERNAL / WET / "official_tiengiang_salinity_manifest.json"
-    wet = (ROOT / json.loads(wet_manifest.read_text(encoding="utf-8"))["output"]).resolve()
+    sources += [("mrc_inventory_20261129", source_dir("mrc_inventory_20261129") / "observations.csv")]
+    sources += [(source, source_dir(source) / name) for source, name in SOURCES.items()
+                if source != "nchmf_salinity_20261129" or (source_dir(source) / name).is_file()]
+    wet_manifest = source_dir(WET) / "official_tiengiang_salinity_manifest.json"
+    wet = resolve(json.loads(wet_manifest.read_text(encoding="utf-8"))["output"]).resolve()
     if wet.parent != wet_manifest.parent:
         raise ValueError("Unexpected wet season source path")
     return sources + [(WET, wet)]
@@ -146,7 +148,7 @@ def read_source(source: str, path: Path, aliases: dict, audits: dict) -> list:
         station = aliases.get(station_id, "TAN_CHAU" if station_id == "MRC_019803" else station_key(station_id))
         entries.append({
             "station": station, "observation_date": observed, "observation_time_local": clock,
-            "aggregation": aggregation, "source_id": source, "source_file": path.relative_to(ROOT).as_posix(),
+            "aggregation": aggregation, "source_id": source, "source_file": recorded_path(path),
             "source_row": line, "value": value, "unit": unit, "raw_cell": raw_cell,
             "reject_reason": reason, "is_mrc": raw_mrc or inventory_mrc,
             "available_at": row.get("available_at", "unknown"),
@@ -216,7 +218,7 @@ def build(out_dir: Path, inputs: list[tuple[str, Path]] | None = None,
                 "Interpolated transects indexed by depth and distance, not station time series."
         },
         "duplicate_rows": len(duplicates), "source_counts": dict(Counter(all_rows.source_id)),
-        "sha256_inputs": {path.relative_to(ROOT).as_posix(): sha(path) for path in
+        "sha256_inputs": {recorded_path(path): sha(path) for path in
                           dict.fromkeys([STATIONS, AUDIT, *(p for _, p in inputs)])},
         "source_example_rows": kept[list(FIELDS)].head(3).to_dict("records"), "coverage": cover,
     }

@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data/external/uhslc_vungtau_hourly_20261030/h383b.csv"
+SOURCE = ROOT / "data/raw/tides/uhslc_vungtau_hourly_20261030/h383b.csv"
 OUT = SOURCE.parent
 
 
@@ -49,7 +49,7 @@ def main() -> None:
         "valid_daily_ranges": int(daily.daily_range_mm.notna().sum()),
         "availability_caution": "Research-quality archive has no historical daily publication vintages; use only pre-issue windows with an explicit assumed delay in forecast backtests.",
         "datum_caution": "Station zero is not a common river gauge datum; do not subtract absolute FES or MRC stage without datum calibration.",
-        "mislabelled_legacy_file": "data/raw/tide/uhslc/uhslc_tides_VungTau_id142_daily.csv is UHSLC id142 Langkawi, Malaysia, not Vung Tau.",
+        "mislabelled_legacy_file": "data/raw/tides/uhslc/uhslc_tides_VungTau_id142_daily.csv is UHSLC id142 Langkawi, Malaysia, not Vung Tau.",
     }
     (OUT / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: manifest[k] for k in ("source_rows", "missing_sentinel_rows", "valid_daily_ranges", "first_time_utc", "last_time_utc")}, indent=2))

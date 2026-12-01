@@ -937,7 +937,7 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
 
 
 def simulation_raster_points(year_month):
-    path = ROOT / 'data/external/zenodo_salinity_rasters_20261129/point_values.csv'
+    path = ROOT / 'data/raw/salinity_models/zenodo_salinity_rasters_20261129/point_values.csv'
     items = []
     if path.is_file():
         with path.open(encoding='utf-8', newline='') as stream:

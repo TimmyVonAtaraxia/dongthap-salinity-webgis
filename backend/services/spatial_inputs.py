@@ -94,7 +94,7 @@ def _wind_file(path, mtime_ns, size):
 
 
 def _winds(station):
-    path = ROOT / f'data/external/ec_feature_research_20261019/era5_extra_{station}.json'
+    path = ROOT / f'data/research/source_discovery/ec_feature_research_20261019/era5_extra_{station}.json'
     if not path.exists():
         return {}
     stat = path.stat()
@@ -363,7 +363,7 @@ def source_stamp(today=None):
     registry = json.loads(registry_path.read_text(encoding='utf-8'))
     model_files = [ROOT / entry[key] for entry in registry['models'].values()
                    for key in ('model_path', 'manifest_path')]
-    wind_files = [ROOT / f'data/external/ec_feature_research_20261019/era5_extra_{station}.json'
+    wind_files = [ROOT / f'data/research/source_discovery/ec_feature_research_20261019/era5_extra_{station}.json'
                   for station in STATIONS]
     return (local_day, workspace_store.bundle_stamp(),
             _file_stamp(ROOT / 'data/models/future_ec_forecast_2024_2026.csv'),

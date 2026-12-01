@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-RAW = ROOT / 'data/external/ec_recovery_20261011'
+RAW = ROOT / 'data/raw/observations/ec_recovery_20261011'
 OUT = ROOT / 'data/research'
 
 
@@ -91,7 +91,7 @@ def compile_data():
     for code, short, name, role in [('MRC_VN_019805', 'MYTHO', 'Mỹ Tho', 'Trạm lịch sử khu vực Tiền Giang'),
                                     ('MRC_VN_019803', 'TANCHAU', 'Tân Châu', 'Trạm thượng lưu tham chiếu; không đồng nhất với điểm Đồng Tháp')]:
         group = [r for r in mrc if r['site_code'] == code]
-        kml = next((ROOT / 'data/raw/ec/mrc').glob('*' + code[-6:] + '*.kml'))
+        kml = next((ROOT / 'data/raw/observations/mrc_conductivity').glob('*' + code[-6:] + '*.kml'))
         xml = ET.parse(kml)
         coord = xml.find('.//{http://www.opengis.net/kml/2.2}Point/{http://www.opengis.net/kml/2.2}coordinates')
         lon, lat, *_ = map(float, coord.text.strip().split(','))
@@ -114,7 +114,7 @@ def compile_data():
                 ec_temperature_basis=r['ec_temperature_basis'], water_temperature_degC=None,
                 source_id=source_id, source_locator='MRC corrected data timestamp ' + stamp.isoformat(),
                 source_sha256=r['source_sha256'], gate_decision_eligible=False))
-    supplement = read_json(ROOT / 'data/metadata/ria2_issue12_transcription.json')
+    supplement = read_json(ROOT / 'data/raw/observations/ria2_issue12_transcription.json')
     if digest(ROOT / supplement['file']) != supplement['sha256']:
         raise ValueError('Supplemental RIA2 original checksum mismatch.')
     download_manifest = read_json((ROOT / supplement['file']).parent / 'manifest.json')

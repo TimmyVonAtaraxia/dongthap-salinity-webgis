@@ -13,6 +13,10 @@ import re
 from zipfile import is_zipfile, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 BASE = ROOT / "data/external"
 FOLDERS = {"cmems": "copernicus_marine_cuatieu_20261129", "era5": "era5_hourly_cuatieu_20261129",
            "glofas": "glofas_multipoint_20261129", "gtsm": "gtsm_cuatieu_20261129"}
@@ -150,8 +154,8 @@ def era5_area_plan(start: str, end: str) -> dict:
 
 
 def downloaded_bytes() -> int:
-    folders = [BASE / FOLDERS[key] for key in ("cmems", "era5", "glofas")]
-    folders += [BASE / name for name in ("mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129",
+    folders = [source_dir(FOLDERS[key]) for key in ("cmems", "era5", "glofas")]
+    folders += [source_dir(name) for name in ("mrc_vamkenh_wl_2024_2026_20261129", "openmeteo_cuatieu_daily_20261129",
                                         "zenodo_salinity_rasters_20261129", "nchmf_salinity_20261129",
                                         "gebco_2024_cuatieu_20261129")]
     return sum(path.stat().st_size for folder in folders for path in folder.rglob("*") if path.is_file())
@@ -177,7 +181,7 @@ def new_manifest(source: str) -> dict:
 
 
 def note_deferred() -> None:
-    folder = BASE / FOLDERS["gtsm"]
+    folder = source_dir(FOLDERS["gtsm"])
     folder.mkdir(parents=True, exist_ok=True)
     existing = folder / "manifest.json"
     if existing.exists() and json.loads(existing.read_text(encoding="utf-8")).get("qa_status") != "DEFERRED":
@@ -394,7 +398,7 @@ def write_daily(source: str, folder: Path, manifest: dict) -> None:
                     "missing_days": len(missing), "first_missing_day": missing[0] if len(missing) else None,
                     "extra_days": len(extra),
                 }
-        gauge = next((BASE / "mrc_kratie_discharge_20261029").glob("014901_*.csv"), None)
+        gauge = next((source_dir("mrc_kratie_discharge_20261029")).glob("014901_*.csv"), None)
         if gauge:
             observed = pd.read_csv(gauge).assign(date_local=lambda f: f.observed_at.str[:10]).rename(
                 columns={"value": "observed"})
@@ -456,7 +460,7 @@ def execute(plan: dict, queue_depth: int = 1) -> int:
     if source == "gtsm":
         note_deferred()
         return 0
-    folder = BASE / FOLDERS[source]
+    folder = source_dir(FOLDERS[source])
     folder.mkdir(parents=True, exist_ok=True)
     existing = folder / "manifest.json"
     manifest = json.loads(existing.read_text(encoding="utf-8")) if existing.is_file() else new_manifest(source)

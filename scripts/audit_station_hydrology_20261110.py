@@ -6,6 +6,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 
 import numpy as np
 import pandas as pd
@@ -104,7 +105,7 @@ def run():
         ("tien_manual_2024_2026_20261029", "019803_Water_Level_Manual_*.csv"),
         *[(folder, "019804_Water_Level_Manual_*.csv") for folder in
           ("tien_manual_long_20261029", "tien_manual_history_20261029", "tien_multisite_supplement_20261029")]]:
-        source_paths.extend(p for p in (ROOT / "data/external" / folder).glob(pattern)
+        source_paths.extend(p for p in (source_dir(folder)).glob(pattern)
                             if not p.stem.endswith("_daily"))
     protocol = dict(stations=contracts, windows=WINDOWS, ec_delay_days=[5, 35],
         input_lag_months=2, sklearn_version=sklearn.__version__, pandas_version=pd.__version__,

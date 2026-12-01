@@ -29,13 +29,13 @@ class UnifiedECTests(unittest.TestCase):
         self.assertIn("OBSERVATION_TIME_MISSING", set(rejected.reject_reason))
 
     def test_interpolated_sections_remain_separate(self):
-        from scripts.build_ec_unified_20261129 import ROOT
+        from backend.paths import source_dir
 
         source = "zenodo_salinity_sections_20261129"
         for name in ("ec_unified", "duplicates", "rejected"):
             rows = pd.read_csv(self.out / f"{name}.csv")
             self.assertNotIn(source, set(rows.source_id))
-        sections = pd.read_csv(ROOT / "data/external" / source / "sections_long.csv")
+        sections = pd.read_csv(source_dir(source) / "sections_long.csv")
         self.assertEqual(len(sections), 2700)
         self.assertTrue({"depth_m", "distance_from_sea_km"} <= set(sections))
         self.assertNotIn(source, self.manifest["source_counts"])

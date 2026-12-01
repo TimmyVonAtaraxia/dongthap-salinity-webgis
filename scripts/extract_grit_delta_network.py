@@ -9,7 +9,7 @@ import pyogrio
 from pyproj import Transformer
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "data/external/grit_20261029/GRITv1.0_segments_simple_GLOBAL_EPSG4326.gpkg.zip"
+SOURCE = ROOT / "data/raw/spatial/grit_20261029/GRITv1.0_segments_simple_GLOBAL_EPSG4326.gpkg.zip"
 SOURCE_MANIFEST = SOURCE.with_name("manifest.json")
 OUT = ROOT / "outputs/grit_delta_network_20261029"
 BBOX = (105.0, 9.5, 107.0, 11.5)  # wider than Tien mouths; edge links remain truncated

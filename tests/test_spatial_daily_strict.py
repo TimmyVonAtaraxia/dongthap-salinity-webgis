@@ -12,6 +12,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.paths import current_path, recorded_path
 from backend.domain import daily_anchors as da
 from backend.services import spatial_simulation as simulation
 
@@ -29,6 +30,19 @@ B0_CUA_TIEU_KM = {'VAM_KENH': 1.850856, 'LONG_HAI': 12.190876, 'VAM_GIONG': 24.4
 STRICT_DAY_5 = '2026-01-15'   # VK, LH, VG, HD, TMC (+ RM off route) have both tidal peaks
 TYPICAL_DAY_4 = '2026-05-28'  # LH, VG, HD, TMC (+ RM)
 SPARSE_DAY_2 = '2026-09-18'   # VK, LH (+ RM)
+
+
+def moved(value, convert=current_path):
+    """Provenance path strings mapped across the refactor of 02/12/2026 (``current_path`` or
+    ``recorded_path``); other values unchanged. The snapshot was taken before the refactor."""
+    if isinstance(value, dict):
+        return {moved(k, convert): moved(v, convert) for k, v in value.items()}
+    if isinstance(value, list):
+        return [moved(v, convert) for v in value]
+    if isinstance(value, str) and value.startswith('data/'):
+        path, sep, rest = value.partition(':')
+        return convert(path) + sep + rest
+    return value
 
 
 def h(value):
@@ -502,7 +516,7 @@ class MonthlyContextTests(StrictEnvironment):
         for month, expected in snapshot['months'].items():
             frame = simulation.simulation_frame(month)
             with self.subTest(month=month):
-                self.assertEqual(frame['inputs'], expected['inputs'])
+                self.assertEqual(moved(frame['inputs']), moved(expected['inputs']))
                 self.assertEqual(h(frame['river_segments']), expected['river_segments_sha256'])
                 self.assertEqual(frame['boundary_conditions'], expected['boundary_conditions'])
                 self.assertEqual(h(frame['isohaline_boundaries']), expected['isohaline_boundaries_sha256'])
@@ -511,7 +525,7 @@ class MonthlyContextTests(StrictEnvironment):
                 self.assertEqual({g['gate_code']: [g['chainage_km'], g['distance_to_axis_km']] for g in frame['gates']},
                                  {k: v for k, v in expected['gate_projection'].items()})
         timeline = [i for i in simulation.simulation_timeline()['items'] if i['year_month'] <= '2026-02']
-        self.assertEqual(h(timeline), snapshot['timeline_items_sha256_upto_2026_02'])
+        self.assertEqual(h(moved(timeline, recorded_path)), snapshot['timeline_items_sha256_upto_2026_02'])
 
     def test_monthly_frame_gains_context_labels(self):
         model = simulation.simulation_frame('2024-04')

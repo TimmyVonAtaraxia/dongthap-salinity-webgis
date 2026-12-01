@@ -16,6 +16,7 @@ from backend.domain import ec_gap_evaluation, multivariate_ec
 from backend.main import app
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
+from backend.paths import resolve
 from scripts.evaluate_frozen_ec_gap import (
     FEATURES, MODELS, OUTPUT, ROOT, forecast_gap, freeze_training, spatial_predictions,
 )
@@ -148,10 +149,10 @@ class FrozenEvidenceChecks(unittest.TestCase):
                     if relative.startswith('scripts/'):
                         self.assertIn(expected, archived_script_hashes(relative))
                     else:
-                        self.assertEqual(hashlib.sha256((ROOT / relative).read_bytes()).hexdigest(), expected)
+                        self.assertEqual(hashlib.sha256(resolve(relative).read_bytes()).hexdigest(), expected)
         for relative, expected in self.manifest['weather_source_sha256'].items():
             with self.subTest(weather=relative):
-                self.assertEqual(hashlib.sha256((ROOT / relative).read_bytes()).hexdigest(), expected)
+                self.assertEqual(hashlib.sha256(resolve(relative).read_bytes()).hexdigest(), expected)
         for filename, expected in self.manifest['output_sha256'].items():
             self.assertEqual(hashlib.sha256((OUTPUT / filename).read_bytes()).hexdigest(), expected)
         historical_paths = {'MYTHO': 'runs/multivariate_ec/mytho/20261023T041813Z/model.joblib',

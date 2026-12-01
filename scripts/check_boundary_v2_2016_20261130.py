@@ -15,7 +15,7 @@ from backend.services.spatial_simulation import _anchors
 from scripts.compare_estuary_boundaries_20261129 import downstream_profile
 from scripts.calibrate_estuary_boundary_v2_20261129 import score
 
-OBSERVED = ROOT / "data/external/bulletins_2016_2020_20261129/observed_salinity.csv"
+OBSERVED = ROOT / "data/raw/observations/bulletins_2016_2020_20261129/observed_salinity.csv"
 MONTHLY = ROOT / "data/research/mrc_ec_monthly_samples.csv"
 STATIONS = ROOT / "data/metadata/station_master_v2.csv"
 CONFIG = ROOT / "data/models/estuary_boundary_v2.json"

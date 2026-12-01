@@ -9,10 +9,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST_DIRS = {
-    "bulletins": ROOT / "data/external/bulletins_2016_2020_20261129",
-    "bathymetry_search": ROOT / "data/external/riverbed_bathymetry_20261129",
+    "bulletins": ROOT / "data/raw/observations/bulletins_2016_2020_20261129",
+    "bathymetry_search": ROOT / "data/raw/terrain/riverbed_bathymetry_20261129",
     "unep_dhi": ROOT / "docs/open_items/source_verification_unep_dhi",
-    "nchmf_ocr": ROOT / "data/external/nchmf_ocr_20261129",
+    "nchmf_ocr": ROOT / "data/raw/observations/nchmf_ocr_20261129",
 }
 
 

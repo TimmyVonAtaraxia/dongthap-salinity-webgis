@@ -145,7 +145,7 @@ def artifact(experiment_id: str, filename: str):
 @core_router.get('/gate-source')
 def gate_source():
     return FileResponse(
-        workspace.ROOT / 'data/raw/gates/dongthap_gate_catalog_2025.pdf',
+        workspace.ROOT / 'data/raw/spatial/gates/dongthap_gate_catalog_2025.pdf',
         media_type='application/pdf',
     )
 

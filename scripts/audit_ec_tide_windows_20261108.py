@@ -90,7 +90,7 @@ def tide_features(root: Path) -> pd.DataFrame:
 
 
 def sample_day_summary(root: Path) -> dict:
-    path = root / "data/raw/ec/mrc/Conductivity.Water Quality@VN_019805_[My Tho].csv"
+    path = root / "data/raw/observations/mrc_conductivity/Conductivity.Water Quality@VN_019805_[My Tho].csv"
     with path.open(encoding="utf-8-sig", newline="") as file:
         samples = list(csv.DictReader(file))
     days = np.array([int(row["Timestamp (UTC+07:00)"][8:10]) for row in samples])
@@ -159,8 +159,8 @@ def evaluate(root: Path, monthly: pd.DataFrame, output: Path) -> None:
                    source_root=str(root),
                    source_sha256={str(path.relative_to(root)).replace("\\", "/"): digest(path)
                        for path in (
-                           root / "data/raw/ec/mrc/Conductivity.Water Quality@VN_019805_[My Tho].csv",
-                           root / "data/raw/tide/fes2022b/collection_status.json",
+                           root / "data/raw/observations/mrc_conductivity/Conductivity.Water Quality@VN_019805_[My Tho].csv",
+                           root / "data/raw/tides/fes2022b/collection_status.json",
                            root / "config/fes2022b_full.yaml",
                            root / "data/research/mrc_ec_monthly_samples.csv",
                            root / "outputs/ec_fes_day15_fixed_20261030/fes_south_feature_days13_17_1985_2023.csv",

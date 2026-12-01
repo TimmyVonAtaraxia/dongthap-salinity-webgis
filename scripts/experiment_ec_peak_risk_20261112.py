@@ -52,7 +52,7 @@ from tools.feature_building import (  # noqa: E402
 from tools.model_training import pipeline  # noqa: E402
 
 OUTPUT = ROOT / "outputs/ec_peak_risk_20261112"
-ONI = ROOT / "data/external/climate_indices_20261029/oni_monthly.csv"
+ONI = ROOT / "data/raw/climate/climate_indices_20261029/oni_monthly.csv"
 PROTOCOL = "FROZEN_EC_PEAK_RISK_RESEARCH_V2"
 WEATHER = ["rainfall_mm", "temperature_degC", "wind_source_units"]
 HYDRO = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2", "tc_stage_t2", "tc_stage3_t2"]

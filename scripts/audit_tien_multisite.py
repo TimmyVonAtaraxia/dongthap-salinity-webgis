@@ -8,12 +8,12 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-INPUTS = [ROOT / "data/external/tien_multisite_20261029_verified",
-          ROOT / "data/external/tien_multisite_supplement_20261029",
-          ROOT / "data/external/tien_manual_history_20261029",
-          ROOT / "data/external/tien_manual_long_20261029",
+INPUTS = [ROOT / "data/raw/observations/tien_multisite_20261029_verified",
+          ROOT / "data/raw/observations/tien_multisite_supplement_20261029",
+          ROOT / "data/raw/hydrology/tien_manual_history_20261029",
+          ROOT / "data/raw/hydrology/tien_manual_long_20261029",
           ROOT / "data/external/tien_manual_2024_2026_20261029",
-          ROOT / "data/external/tien_ec_extended_20261029",
+          ROOT / "data/raw/observations/tien_ec_extended_20261029",
           ROOT / "data/external/mrc_kratie_discharge_20261029"]
 OUT = ROOT / "outputs/tien_multisite_audit_20261029"
 

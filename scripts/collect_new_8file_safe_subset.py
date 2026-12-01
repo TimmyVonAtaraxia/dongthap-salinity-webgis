@@ -15,7 +15,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/8file/06_river_and_interior_salinity_ec_observations_759.csv"
 STATIONS = ROOT / "data/8file/02_stations_master_catalog_63.csv"
-DEST = ROOT / "data/external/new_data_search_20261029"
+DEST = ROOT / "data/research/source_discovery/new_data_search_20261029"
 TARGETS = {"ST_TIEN_VAMKENH", "ST_TIEN_LONGHAI", "ST_CUATRUNG_RACHMUONG"}
 REGIMES = {"PEAK_MORNING_TIDE", "PEAK_AFTERNOON_TIDE", "FIXED_07H00"}
 

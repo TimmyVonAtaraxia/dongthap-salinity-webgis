@@ -7,9 +7,9 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-MANUAL_TC = ROOT / "data/external/tien_manual_long_20261029"
-MANUAL_OTHER = ROOT / "data/external/tien_multisite_supplement_20261029"
-TELEMETRY_TC = ROOT / "data/external/tien_multisite_20261029_verified"
+MANUAL_TC = ROOT / "data/raw/hydrology/tien_manual_long_20261029"
+MANUAL_OTHER = ROOT / "data/raw/observations/tien_multisite_supplement_20261029"
+TELEMETRY_TC = ROOT / "data/raw/observations/tien_multisite_20261029_verified"
 OUT = ROOT / "outputs/tien_multisite_audit_20261029/manual_telemetry_agreement.json"
 
 

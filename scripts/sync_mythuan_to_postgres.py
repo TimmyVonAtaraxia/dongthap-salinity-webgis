@@ -33,7 +33,7 @@ def synchronize(apply=False):
             source_type='OFFICIAL',is_demo=False,reference=source['url']),'source_id',apply,changes)
         metadata = dict(time_precision='DATE_ONLY', ec_temperature_basis='UNKNOWN',
             timestamp_storage_warning='Midnight+07 is a date placeholder; sampling hour is unknown.',
-            quality_flag='UNVERIFIED', source_manifest='data/external/tien_multisite_20261029_verified/manifest.json',
+            quality_flag='UNVERIFIED', source_manifest='data/raw/observations/tien_multisite_20261029_verified/manifest.json',
             rows=rows, station=station)
         did = ensure_row(conn,'source_dataset',{'sha256':sha(SOURCE_FILE)},dict(dataset_code='MRC_MYTHUAN_EC_'+sha(SOURCE_FILE)[:16],
             source_id=sid,is_demo=False,dataset_kind='RAW_EC',data_product_kind='IN_SITU_OBSERVATION',

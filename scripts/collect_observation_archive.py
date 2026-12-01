@@ -57,7 +57,7 @@ def is_document(url):
 
 def inventory(out, records):
     """Hash verified documents and exact-file overlap, not claimed new samples."""
-    previous = ROOT / 'data/external/ec_recovery_20261011/ec_recovery_manifest.json'
+    previous = ROOT / 'data/raw/observations/ec_recovery_20261011/ec_recovery_manifest.json'
     known = {r['sha256'] for r in json.loads(previous.read_text(encoding='utf-8'))['sources']} if previous.exists() else set()
     documents = []
     for record in records:

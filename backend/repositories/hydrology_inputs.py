@@ -23,7 +23,7 @@ LABELS = {"kratie_q_t2": "Lưu lượng Kratie tháng đầu vào",
 
 def source_paths():
     folders = [ROOT / "data/external/mrc_kratie_discharge_20261029",
-               ROOT / "data/external/tien_manual_long_20261029",
+               ROOT / "data/raw/hydrology/tien_manual_long_20261029",
                ROOT / "data/external/tien_manual_2024_2026_20261029"]
     patterns = ["014901_Discharge_Calculated daily discharge_????????.csv",
                 "019803_Water_Level_Manual_????????.csv",

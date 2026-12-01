@@ -11,11 +11,11 @@ import pandas as pd
 
 SOURCES = {
     "mytho": Path(
-        "data/external/mrc_20261014_network/"
+        "data/raw/observations/mrc_20261014_network/"
         "019805_Conductivity_Water_Quality_acce65db.csv"
     ),
     "mythuan": Path(
-        "data/external/tien_multisite_20261029_verified/"
+        "data/raw/observations/tien_multisite_20261029_verified/"
         "019804_Conductivity_Water Quality_4c105414.csv"
     ),
 }

@@ -12,12 +12,17 @@ import struct
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+# station_master_v2 is locked: recorded paths keep the pre-refactor form (backend/paths.py recorded_path).
+from backend.paths import recorded_path, source_dir  # noqa: E402
 META = ROOT / "data/metadata"
 EXTERNAL = ROOT / "data/external"
 COORDINATES = META / "stations/station_coordinates_manual_20261129.csv"
 ALIASES = META / "stations/station_alias_20261129.csv"
 GRIT = ROOT / "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
-GRIT_SOURCE = GRIT.relative_to(ROOT).as_posix()
+GRIT_SOURCE = recorded_path(GRIT)
 AXIS_CLASSES = {"TIEN_MAIN_AXIS", "CUA_TIEU_AXIS"}
 STATION_KEYS = {
     "MRC_019804": "MY_THUAN", "MRC_019805": "MY_THO", "MRC_019827": "HOA_BINH",
@@ -45,7 +50,7 @@ def open_items_aliases() -> pd.DataFrame:
     """Map bulletin IDs to canonical IDs while leaving source CSVs untouched."""
     rows = []
     for dataset in ("bulletins_2016_2020_20261129", "nchmf_ocr_20261129"):
-        path = EXTERNAL / dataset / "observed_salinity.csv"
+        path = source_dir(dataset) / "observed_salinity.csv"
         if not path.is_file():
             continue
         source = pd.read_csv(path, usecols=["station_id", "station_name"], dtype=str)
@@ -177,8 +182,8 @@ def with_canonical_stations(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def stations() -> pd.DataFrame:
-    inventory = pd.read_csv(EXTERNAL / "mrc_inventory_20261129/target_inventory.csv", dtype={"stationCode": str})
-    odm = pd.read_csv(EXTERNAL / "odm_salinity_20261129/period_maxima.csv", dtype=str)
+    inventory = pd.read_csv(source_dir("mrc_inventory_20261129") / "target_inventory.csv", dtype={"stationCode": str})
+    odm = pd.read_csv(source_dir("odm_salinity_20261129") / "period_maxima.csv", dtype=str)
     distances = {name.strip().lower(): (part.iloc[0].river_distance_to_mouth_km, part.iloc[0].source_url)
                  for name, part in odm.groupby(odm.station_name.str.strip().str.lower())}
     rows = []
@@ -196,7 +201,7 @@ def stations() -> pd.DataFrame:
             "river_distance_match_status": "NAME_MATCH_UNVERIFIED" if distance is not None else "UNKNOWN",
             "available_variables": ";".join(sorted(set(part.parameter.dropna()))),
             "station_role": "observation_station"})
-    bulletin = pd.read_csv(EXTERNAL / "new_data_search_20261029/official_tiengiang_salinity_2026_sep_oct_preserved.csv")
+    bulletin = pd.read_csv(source_dir("new_data_search_20261029") / "official_tiengiang_salinity_2026_sep_oct_preserved.csv")
     for code, part in bulletin.groupby("station_code"):
         first = part.iloc[0]
         distance, distance_source = distances.get(str(first.station_name).strip().lower(), (None, "unknown"))
@@ -220,7 +225,7 @@ def stations() -> pd.DataFrame:
             "river_distance_match_status": "SOURCE_REPORTED",
             "available_variables": "reported_period_max_salinity_g/L", "station_role": "reported_station"})
     for dataset in ("tiengiang_dry_bulletins_20261129", "tiengiang_dry_notices_20261129"):
-        path = EXTERNAL / dataset / "observed_salinity.csv"
+        path = source_dir(dataset) / "observed_salinity.csv"
         if not path.exists():
             continue
         bulletin_rows = pd.read_csv(path, usecols=["station_id", "station_name", "source_url"])
@@ -234,7 +239,7 @@ def stations() -> pd.DataFrame:
                 "coordinate_source": "unknown", "river_branch": "unknown",
                 "river_distance_to_mouth_km": None, "river_distance_source": "unknown",
                 "available_variables": "reported_salinity_g/L", "station_role": "bulletin_station"})
-    fes = json.loads((EXTERNAL / "fes2022b_mouths_20261129/manifest.json").read_text(encoding="utf-8"))
+    fes = json.loads((source_dir("fes2022b_mouths_20261129") / "manifest.json").read_text(encoding="utf-8"))
     for name, point in fes["grid_selection"].items():
         rows.append({"station_id": "FES_" + name.upper(), "original_name": name,
             "canonical_name": name.replace("_", " ").title(), "source": "FES2022b",
@@ -287,7 +292,7 @@ def catalog() -> pd.DataFrame:
     rows = []
     for folder_name, variables, units, dtype, source in specs:
         folder = (ROOT / "docs/open_items/source_verification_unep_dhi"
-                  if folder_name == "source_verification_unep_dhi" else EXTERNAL / folder_name)
+                  if folder_name == "source_verification_unep_dhi" else source_dir(folder_name))
         path = folder / "manifest.json"
         if not path.exists() and folder_name == "new_data_search_20261029":
             path = folder / "official_tiengiang_salinity_manifest.json"
@@ -309,7 +314,7 @@ def catalog() -> pd.DataFrame:
         rows.append({"dataset_id": folder_name, "source": source, "variables": variables, "units": units,
             "data_type": dtype, "time_start": min(starts) if starts else "unknown",
             "time_end": max(ends) if ends else "unknown", "license": str(manifest.get("license", manifest.get("license_status", "unknown"))),
-            "manifest_path": str(path.relative_to(ROOT)).replace("\\", "/"),
+            "manifest_path": recorded_path(path),
             "qa_status": manifest.get("qa_status", "legacy_not_reaudited"),
             "rows": manifest.get("normalized_rows", sum(f.get("rows") or 0 for f in manifest.get("files", [])
                 if f.get("kind") == "normalized") if manifest.get("files") else manifest.get("rows", "unknown")),

@@ -30,7 +30,7 @@ NORMALIZER_PATH = MAIN_REPO / "scripts/normalize_tiengiang_dry_bulletins_2026112
 if not NORMALIZER_PATH.exists():
     NORMALIZER_PATH = ROOT / "scripts/normalize_tiengiang_dry_bulletins_20261129.py"
 
-OUT = ROOT / "data/external/bulletins_2016_2020_20261129"
+OUT = ROOT / "data/raw/observations/bulletins_2016_2020_20261129"
 
 EXPECTED_COLUMNS = [
     "station_id",

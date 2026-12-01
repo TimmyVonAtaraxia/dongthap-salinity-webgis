@@ -23,11 +23,11 @@ sys.path.insert(0, str(ROOT))
 from scripts.fetch_mrc_public import BASE, INVENTORY, normalize
 from scripts.fetch_public_research_data import write_json
 
-DEFAULT = ROOT / "data/external/tien_multisite_20261029"
-SUPPLEMENT_DEFAULT = ROOT / "data/external/tien_multisite_supplement_20261029"
-HISTORICAL_DEFAULT = ROOT / "data/external/tien_manual_history_20261029"
-FULL_MANUAL_DEFAULT = ROOT / "data/external/tien_manual_long_20261029"
-EXTENDED_EC_DEFAULT = ROOT / "data/external/tien_ec_extended_20261029"
+DEFAULT = ROOT / "data/raw/observations/tien_multisite_20261029"
+SUPPLEMENT_DEFAULT = ROOT / "data/raw/observations/tien_multisite_supplement_20261029"
+HISTORICAL_DEFAULT = ROOT / "data/raw/hydrology/tien_manual_history_20261029"
+FULL_MANUAL_DEFAULT = ROOT / "data/raw/hydrology/tien_manual_long_20261029"
+EXTENDED_EC_DEFAULT = ROOT / "data/raw/observations/tien_ec_extended_20261029"
 KRATIE_DEFAULT = ROOT / "data/external/mrc_kratie_discharge_20261029"
 RECENT_MANUAL_DEFAULT = ROOT / "data/external/tien_manual_2024_2026_20261029"
 WANTED = [

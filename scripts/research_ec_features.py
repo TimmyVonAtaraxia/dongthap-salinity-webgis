@@ -20,7 +20,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs/ec_feature_research_20261019"
-EXTERNAL = ROOT / "data/external/ec_feature_research_20261019"
+EXTERNAL = ROOT / "data/research/source_discovery/ec_feature_research_20261019"
 STATIONS = {"MYTHO": "MyTho", "TANCHAU": "TanChau"}
 SEASON = ["month_sin", "month_cos"]
 EC = ["ec_latest", "ec_previous", "ec_age_months", "ec_lag12", "ec_mean3", "ec_mean12"]
@@ -147,10 +147,10 @@ def prepare():
     save_json(OUT / "protocol.json", PROTOCOL)
     source_paths = [ROOT / "data/research/mrc_ec_monthly_samples.csv", ROOT / "data/derived/pipeline_v1/features/10_monthly_feature_v2.csv",
                     ROOT / "data/raw/meteorology/openmeteo/openmeteo_all_stations_daily.csv",
-                    ROOT / "data/external/uhslc_vungtau_hourly_20261030/vungtau_383b_daily_max.csv",
-                    ROOT / "data/external/research_tls_20261010_215230/tanchau_discharge_monthly.csv"]
+                    ROOT / "data/raw/tides/uhslc_vungtau_hourly_20261030/vungtau_383b_daily_max.csv",
+                    ROOT / "data/research/source_discovery/research_tls_20261010_215230/tanchau_discharge_monthly.csv"]
     source_paths += [EXTERNAL / "noaa_nino34_anomaly.txt"] + sorted(EXTERNAL.glob("era5_extra_*.json"))
-    source_paths += sorted((ROOT / "data/raw/dahiti").glob("*.csv"))
+    source_paths += sorted((ROOT / "data/raw/hydrology/dahiti").glob("*.csv"))
     target = pd.read_csv(source_paths[0], parse_dates=["month_start"])
     if target.duplicated(["station", "month_start"]).any(): raise ValueError("Duplicate EC station-month")
     if target.sample_count.gt(1).any(): raise ValueError("Target is no longer one sample per month; review target definition")
@@ -191,7 +191,7 @@ def prepare():
         f["glofas_quality"] = "SUSPECT_GRID_UNVALIDATED" if station == "TANCHAU" else "MISSING"
         tide_cutoff = calendar - pd.Timedelta(days=91)
         f["vungtau_daily_max_mean30_m"] = tide_rolled.reindex(tide_cutoff).to_numpy()
-        dpath = next((ROOT / "data/raw/dahiti").glob(f"*_{local}_*.csv"))
+        dpath = next((ROOT / "data/raw/hydrology/dahiti").glob(f"*_{local}_*.csv"))
         d = pd.read_csv(dpath, parse_dates=["date"]).sort_values("date")
         values, ages = [], []
         for t in calendar:

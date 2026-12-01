@@ -40,9 +40,12 @@ WORKTREE = Path(__file__).resolve().parents[2]
 # dependency on the main checkout D:\Study\TLCN or on another worktree).
 sys.path.insert(0, str(WORKTREE / "scripts" / "ops"))
 import access_guard  # noqa: E402
+sys.path.insert(0, str(WORKTREE))
+from backend.paths import locate  # noqa: E402
 UNIFIED_CODE = "EC_UNIFIED_20261129"
 MYTHUAN_CODE = "MRC_MYTHUAN_TIEN_MULTISITE_20261029"
 MYTHUAN_SOURCE = "mrc_tien_multisite_20261029"
+# Recorded source path (stored in dongthap_gis_acc as source_file); opened through locate().
 MYTHUAN_FILE = "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv"
 GRIT_FILE = "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
 GRIT_CODE = "GRIT_V1_LOWER_MEKONG_SUBSET_20261029"
@@ -857,7 +860,7 @@ def read_unified(unified_dir: Path, data_root: Path) -> dict:
         rows = list(csv.DictReader(stream))
     files = {}
     for relative, expected_sha in manifest["sha256_inputs"].items():
-        path = data_root / relative
+        path = locate(data_root, relative)
         actual = sha256_file(path) if path.is_file() else None
         files[relative] = dict(exists=path.is_file(), sha256_ok=actual == expected_sha)
     return dict(rows=rows, manifest=manifest, manifest_path=manifest_path, csv_path=csv_path, sha256=digest,
@@ -880,7 +883,7 @@ def build_unified_rows(unified: dict, data_root: Path, master_aliases: dict):
             if not status.get("sha256_ok"):
                 raise ValueError("SOURCE_CHECKSUM_MISMATCH")
             if source_file not in cache:
-                cache[source_file] = read_csv_rows(data_root / source_file)
+                cache[source_file] = read_csv_rows(locate(data_root, source_file))
             source = cache[source_file].get(source_row)
             if row["source_id"] not in SOURCES:
                 raise ValueError(f"UNKNOWN_SOURCE {row['source_id']}")
@@ -1712,7 +1715,7 @@ def build_plan(args) -> tuple[dict, dict]:
     if invalid or dups:
         raise SystemExit(f"Stop: {len(invalid)} invalid unified rows, {len(dups)} duplicate keys; see report")
     # Mỹ Thuận supplementary dataset.
-    my_path = data_root / MYTHUAN_FILE
+    my_path = locate(data_root, MYTHUAN_FILE)
     multisite = read_mythuan(my_path)
     unified_mt = [dict(date=r["observation_date"].isoformat(), value=r["ec_ms_m"]) for r in rows
                   if r["station"] == "MY_THUAN" and r["source_id"] in MRC_SOURCES]

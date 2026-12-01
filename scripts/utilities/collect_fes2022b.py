@@ -21,7 +21,7 @@ from urllib.error import HTTPError
 from urllib.request import HTTPBasicAuthHandler, HTTPPasswordMgrWithDefaultRealm, build_opener
 
 ROOT = Path(__file__).resolve().parents[2]
-BASE = ROOT / "data/raw/tide/fes2022b"
+BASE = ROOT / "data/raw/tides/fes2022b"
 DATA = BASE / "ocean_tide_extrapolated"
 URL = ("https://tds-odatis.aviso.altimetry.fr/thredds/fileServer/"
        "dataset-auxiliary-fes-tide-model/fes2022b/ocean_tide_extrapolated/")

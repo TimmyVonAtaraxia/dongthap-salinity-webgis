@@ -12,7 +12,7 @@ import argparse
 import openpyxl
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT = ROOT / 'data/external/user_v3_review_20261015'
+DEFAULT = ROOT / 'data/raw/supplied/user_v3_review_20261015'
 
 
 def normalize(workbook, workbook_sha):

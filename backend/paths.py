@@ -34,3 +34,45 @@ def current_path(recorded):
 def resolve(recorded):
     """Absolute path of a recorded repo-relative path after the refactor."""
     return ROOT / current_path(recorded)
+
+
+def recorded_path(path):
+    """Inverse of current_path(): the repo-relative path a file had before the refactor.
+
+    Builders of frozen dataset versions (e.g. ec_unified_20261129) write this form into their
+    provenance columns so that a rebuild stays byte-identical to the locked version.
+    """
+    path = Path(path)
+    text = (path.relative_to(ROOT) if path.is_absolute() else path).as_posix()
+    for old, new in sorted(_moves(), key=lambda r: -len(r[1])):
+        if text == new or text.startswith(new + '/'):
+            return old + text[len(new):]
+    return text
+
+
+def locate(root, recorded):
+    """Recorded path under another checkout ``root`` (e.g. the acceptance worktree): the moved
+    location when it exists there, otherwise the recorded one (a checkout made before the refactor)."""
+    moved = Path(root) / current_path(recorded)
+    return moved if moved.exists() else Path(root) / str(recorded)
+
+
+# Downloaded source datasets keep their folder name (provider_dataset_YYYYMMDD) and live in one of
+# these places: data/raw/<domain>/ (organised), data/external/ (pinned until the 2026-27 season is
+# scored, see data/external/README.md) or data/research/source_discovery/ (search and review logs).
+SOURCE_PARENTS = ('data/external', 'data/raw/*', 'data/research/source_discovery')
+NEW_SOURCE_PARENT = 'data/staging'
+
+
+def source_dir(name):
+    """Folder of a downloaded source dataset by folder name, e.g. ``source_dir('odm_salinity_20261129')``.
+
+    A name that does not exist yet (a new collection) resolves to ``data/staging/<name>``: newly
+    received data stays in staging until it is verified and filed under data/raw/<domain>/.
+    """
+    name = str(name)
+    for parent in SOURCE_PARENTS:
+        for folder in sorted(ROOT.glob(f'{parent}/{name}')):
+            if folder.is_dir():
+                return folder
+    return ROOT / NEW_SOURCE_PARENT / name

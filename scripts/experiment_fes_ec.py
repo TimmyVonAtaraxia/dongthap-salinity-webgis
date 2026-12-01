@@ -29,9 +29,9 @@ from backend.domain.multivariate_ec import FEATURES
 from tools.model_training import pipeline, training_frame
 
 
-ATLAS = ROOT / "data/raw/tide/fes2022b/ocean_tide_extrapolated"
+ATLAS = ROOT / "data/raw/tides/fes2022b/ocean_tide_extrapolated"
 MASK = ATLAS / "mask_fes2022B.nc"
-STATUS = ROOT / "data/raw/tide/fes2022b/collection_status.json"
+STATUS = ROOT / "data/raw/tides/fes2022b/collection_status.json"
 CONFIG = ROOT / "config/fes2022b_full.yaml"
 OUTPUT = ROOT / "outputs/fes_ec_experiment_20261026"
 MOUTH = (106.7503834, 10.2635303)

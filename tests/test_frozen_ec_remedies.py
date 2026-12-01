@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from backend.domain import ec_gap_evaluation, ec_gap_remedies
+from backend.paths import locate
 from scripts.evaluate_frozen_ec_gap_remedies import (
     CANDIDATES, OUTPUT, forecast_candidates, neighbor_asof_features,
 )
@@ -72,7 +73,7 @@ class RemedyChecks(unittest.TestCase):
         manifest = json.loads((OUTPUT / "run_manifest.json").read_text("utf-8"))
         root = Path(__file__).resolve().parents[1]
         for relative, digest in manifest["source_sha256"].items():
-            current = root / relative
+            current = locate(root, relative)
             if hashlib.sha256(current.read_bytes()).hexdigest() != digest:
                 current = OUTPUT / 'source_snapshots' / relative
             self.assertEqual(hashlib.sha256(current.read_bytes()).hexdigest(), digest)

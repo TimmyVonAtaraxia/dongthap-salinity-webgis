@@ -201,7 +201,7 @@ def audit_project(root):
     raw_by_area, manifest_files = {}, {}
     for code, meta in STATIONS.items():
         base = "Conductivity.Water Quality@VN_" + code + "_[" + meta["filename_label"] + "]"
-        path = (root / "data/raw/ec/mrc" if (root / "data/raw/ec/mrc").is_dir() else root / "data/raw/mrc_conductivity") / (base + ".csv")
+        path = (root / "data/raw/observations/mrc_conductivity" if (root / "data/raw/observations/mrc_conductivity").is_dir() else root / "data/raw/mrc_conductivity") / (base + ".csv")
         try:
             capture(path)
             rows, rejects, total = etl_csv.validate(path.read_bytes(), "raw", code)
@@ -219,10 +219,10 @@ def audit_project(root):
         except (OSError, ValueError, csv.Error, UnicodeError) as exc:
             check("FAIL", "raw_" + code, str(exc))
         try:
-            kml = root / "data/raw/ec/mrc" / (base + "__station-location.kml")
+            kml = root / "data/raw/observations/mrc_conductivity" / (base + "__station-location.kml")
             capture(kml)
             feature = station_feature(kml, code)
-            original = (root / "data/raw/ec/mrc" if (root / "data/raw/ec/mrc").is_dir() else root / "data/raw/mrc_conductivity") / kml.name
+            original = (root / "data/raw/observations/mrc_conductivity" if (root / "data/raw/observations/mrc_conductivity").is_dir() else root / "data/raw/mrc_conductivity") / kml.name
             if original.read_bytes() != kml.read_bytes():
                 raise ValueError("The two copies of the station KML differ")
             report["stations"].append(feature)

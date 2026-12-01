@@ -32,8 +32,8 @@ from tools.model_training import pipeline
 
 OUTPUT = ROOT / "outputs/mythuan_three_station_20261104"
 WEATHER = ROOT / "data/external/mythuan_weather_20261104"
-MID_SOURCE = ROOT / "data/external/tien_multisite_20261029_verified"
-END_SOURCE = ROOT / "data/external/mrc_20261014_network"
+MID_SOURCE = ROOT / "data/raw/observations/tien_multisite_20261029_verified"
+END_SOURCE = ROOT / "data/raw/observations/mrc_20261014_network"
 SOURCES = {
     "TANCHAU": END_SOURCE / "019803_Conductivity_Water_Quality_bc365241.csv",
     "MYTHUAN": MID_SOURCE / "019804_Conductivity_Water Quality_4c105414.csv",

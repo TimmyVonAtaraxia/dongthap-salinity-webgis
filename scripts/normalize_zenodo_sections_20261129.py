@@ -9,7 +9,7 @@ import math
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FOLDER = ROOT / "data/external/zenodo_salinity_sections_20261129"
+FOLDER = ROOT / "data/raw/salinity_models/zenodo_salinity_sections_20261129"
 
 
 def main() -> None:

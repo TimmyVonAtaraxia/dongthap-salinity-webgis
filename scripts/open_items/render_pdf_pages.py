@@ -7,9 +7,9 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-LOCAL_RAW = ROOT / "data/external/nchmf_ocr_20261129/source_pdf"
-MAIN_RAW = ROOT / "data/external/nchmf_salinity_20261129/raw"
-OUT = ROOT / "data/external/nchmf_ocr_20261129/pages"
+LOCAL_RAW = ROOT / "data/raw/observations/nchmf_ocr_20261129/source_pdf"
+MAIN_RAW = ROOT / "data/raw/observations/nchmf_salinity_20261129/raw"
+OUT = ROOT / "data/raw/observations/nchmf_ocr_20261129/pages"
 PAGE_SPECS = (("22905", 2), ("22905", 4), ("22844", 2), ("22844", 4),
               ("19054", 1), ("19054", 2))
 

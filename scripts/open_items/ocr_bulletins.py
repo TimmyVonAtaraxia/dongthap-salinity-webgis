@@ -9,8 +9,8 @@ from pathlib import Path
 from scripts.open_items.collect_bulletins_2016_2020 import normalize_station_id
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN = Path(r"D:\Study\TLCN\data\external\nchmf_salinity_20261129")
-OUT = ROOT / "data/external/nchmf_ocr_20261129"
+MAIN = Path(r"D:\Study\TLCN\data\raw\observations\nchmf_salinity_20261129")
+OUT = ROOT / "data/raw/observations/nchmf_ocr_20261129"
 TRANSCRIPTION_COLUMNS = ("file", "page", "row", "column", "raw_cell", "station_name", "period_or_date", "kind", "peak_date", "distance_to_mouth_km")
 KEY_COLUMNS = ("file", "page", "row", "column")
 BULLETIN_DATES = {"22905.pdf": "2025-03-10", "22844.pdf": "2025-02-28", "19054.pdf": "2024-03-10"}

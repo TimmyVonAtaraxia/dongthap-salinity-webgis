@@ -7,7 +7,7 @@ from pathlib import Path
 
 import requests
 
-OUT = Path(__file__).resolve().parents[2] / "data/external/riverbed_bathymetry_20261129"
+OUT = Path(__file__).resolve().parents[2] / "data/raw/terrain/riverbed_bathymetry_20261129"
 TERMS = (
     "Mekong bathymetry", "Mekong riverbed", "Mekong channel bed",
     "multibeam Mekong delta", "Tien river bathymetry", "riverbed incision Mekong",

@@ -9,6 +9,7 @@ import pandas as pd
 
 from backend.domain import ec_gap_evaluation, ec_gap_followup
 from scripts.evaluate_frozen_ec_followup import OUTPUT, NEW_CANDIDATES, predict_extensions, sha
+from backend.paths import locate
 
 
 ARCHIVE_COMMIT = "705ee7320c6ffcac67e0685861c513af15c11c6e"
@@ -34,7 +35,7 @@ class FollowupChecks(unittest.TestCase):
             if relative.startswith("scripts/"):
                 self.assertIn(digest, archived_script_hashes(root, relative))
             else:
-                self.assertEqual(sha(root / relative), digest)
+                self.assertEqual(sha(locate(root, relative)), digest)
         for name, digest in manifest["output_sha256"].items():
             self.assertEqual(hashlib.sha256((OUTPUT / name).read_bytes()).hexdigest(), digest)
         study = ec_gap_followup.summary("gap_2022_2023", 5)

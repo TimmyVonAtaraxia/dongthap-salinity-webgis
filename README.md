@@ -137,7 +137,7 @@ Không chạy các lệnh này với tài sản khóa: protocol, registry, `runs
 | Đóng gói RF_compact cũ | `python -m tools model package-rf --lag 5` hoặc `--lag 35` | `runs/local_ec_backtest/` |
 | Hồi cứu rolling | `python -m tools backtest rolling` | `outputs/` |
 | Cập nhật khí tượng | `python -m tools weather update` | `data/external/multivariate_weather/` |
-| Tải FES2022b | `python -m tools source fes --download` | `data/raw/tide/fes2022b/` (11 GB) |
+| Tải FES2022b | `python -m tools source fes --download` | `data/raw/tides/fes2022b/` (11 GB) |
 | Mô hình ngày | `scripts/train_daily_ec_v2_20261129.py` | `runs/daily_ec/` (**tài sản khóa**: không chạy trong mùa) |
 | Thí nghiệm nghiên cứu | `scripts/experiment_*`, `scripts/evaluate_*` | `outputs/<thí nghiệm>/` |
 | Danh mục dữ liệu | `scripts/utilities/build_data_catalog.py` | `docs/DATA_CATALOG.csv` (🟡) |

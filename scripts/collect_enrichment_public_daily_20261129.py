@@ -10,8 +10,12 @@ import pandas as pd
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 BASE = ROOT / "data/external"
-INVENTORY = BASE / "mrc_inventory_20261129/inventory.json"
+INVENTORY = source_dir("mrc_inventory_20261129") / "inventory.json"
 MRC = "https://timeseries.api.mrcmekong.org/api/v1/ts/data/timeSeriesCorrectedData"
 HFWQM = "https://data-services.mrcmekong.org/api/v1/hfwqm/export"
 WEATHER = "https://archive-api.open-meteo.com/v1/archive"
@@ -122,7 +126,7 @@ def main() -> None:
     parser.add_argument("--retry-failed", action="store_true")
     args = parser.parse_args()
     source = args.source
-    folder = BASE / FOLDERS[source]
+    folder = source_dir(FOLDERS[source])
     previous = {}
     if args.retry_failed:
         manifest_path = folder / "manifest.json"

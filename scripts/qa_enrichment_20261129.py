@@ -9,6 +9,10 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+import sys  # noqa: E402
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from backend.paths import source_dir  # noqa: E402
 BASE = ROOT / "data/external"
 DATASETS = ["mrc_inventory_20261129", "noaa_psl_indices_20261129", "fes2022b_mouths_20261129",
             "odm_salinity_20261129", "tiengiang_dry_bulletins_20261129",
@@ -55,9 +59,9 @@ def compare(left: pd.Series, right: pd.Series) -> dict:
 def main() -> None:
     results = {"datasets": {}, "cross_checks": {}, "issues": []}
     locations = DATASETS + [name for name in OPTIONAL_DATASETS + GRID_DATASETS
-                            if (BASE / name / "manifest.json").is_file()]
+                            if (source_dir(name) / "manifest.json").is_file()]
     for location in locations:
-        folder = (BASE / location).resolve()
+        folder = (source_dir(location)).resolve()
         name = folder.name
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         checked = 0
@@ -76,7 +80,7 @@ def main() -> None:
             "normalized_rows": manifest.get("normalized_rows", manifest.get("rows"))}
         if name == "glofas_multipoint_20261129" and manifest.get("kratie_mrc_comparison"):
             results["cross_checks"]["glofas_vs_mrc_kratie"] = manifest["kratie_mrc_comparison"]
-    mrc = pd.read_csv(BASE / "mrc_inventory_20261129/observations.csv")
+    mrc = pd.read_csv(source_dir("mrc_inventory_20261129") / "observations.csv")
     preserved = mrc[(mrc.station_id == "MRC_019805") & (mrc.parameter == "Conductivity")
                    & (mrc.observation_time.str.startswith("2020-03-15"))]
     results["cross_checks"]["my_tho_2020_extreme"] = {"rows": len(preserved),
@@ -89,15 +93,15 @@ def main() -> None:
     }
     if not results["cross_checks"]["unified_my_tho_2020_extreme"]["preserved_692"]:
         results["issues"].append("Unified EC did not preserve a single original 692 mS/m sample")
-    fes = daily_range(BASE / "fes2022b_mouths_20261129/hourly_tide.csv", "observation_time", "value", 1.0, 24,
+    fes = daily_range(source_dir("fes2022b_mouths_20261129") / "hourly_tide.csv", "observation_time", "value", 1.0, 24,
                       station="FES_CUA_TIEU")
-    vam = daily_range(BASE / "tien_multisite_20261029_verified/985203_Water_Level_Telemetry_9305ab16.csv",
+    vam = daily_range(source_dir("tien_multisite_20261029_verified") / "985203_Water_Level_Telemetry_9305ab16.csv",
                       "observed_at", "value", 100.0, 80)
-    vung = daily_range(BASE / "uhslc_vungtau_hourly_20261030/vungtau_383b_hourly.csv",
+    vung = daily_range(source_dir("uhslc_vungtau_hourly_20261030") / "vungtau_383b_hourly.csv",
                        "time_local", "sea_level_mm", 0.1, 20)
     results["cross_checks"]["fes_vs_vam_kenh"] = compare(fes, vam)
     results["cross_checks"]["fes_vs_uhslc_vung_tau"] = compare(fes, vung)
-    fes_manifest = json.loads((BASE / "fes2022b_mouths_20261129/manifest.json").read_text(encoding="utf-8"))
+    fes_manifest = json.loads((source_dir("fes2022b_mouths_20261129") / "manifest.json").read_text(encoding="utf-8"))
     coords = [(p["lon"], p["lat"]) for p in fes_manifest["grid_selection"].values()]
     results["cross_checks"]["fes_distinct_cells"] = len(set(coords)) == len(coords)
     path = ROOT / "docs/enrichment_qa_20261129.json"

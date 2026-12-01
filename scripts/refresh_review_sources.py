@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     out = ROOT / 'data/external' / datetime.now(timezone.utc).strftime('source_review_%Y%m%dT%H%M%SZ')
     out.mkdir(exist_ok=False)
-    raw = ROOT / 'data/external/ec_recovery_20261011'
+    raw = ROOT / 'data/raw/observations/ec_recovery_20261011'
     manifest = json.loads((raw / 'ec_recovery_manifest.json').read_text(encoding='utf-8'))
     jobs = [(s['url'], out / s['file'], s['sha256']) for s in manifest['sources']]
     jobs += [('https://thuyloitiengiang.vn/en/web/thuyloitiengiang/chi-tiet-tin-tuc?id=522066', out/'tiengiang_20261013.html', None),

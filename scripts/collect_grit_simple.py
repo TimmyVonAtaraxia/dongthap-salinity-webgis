@@ -11,7 +11,7 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "data/external/grit_20261029"
+OUT = ROOT / "data/raw/spatial/grit_20261029"
 NAME = "GRITv1.0_segments_simple_GLOBAL_EPSG4326.gpkg.zip"
 URL = "https://zenodo.org/records/17435232/files/" + NAME + "?download=1"
 EXPECTED_BYTES = 111044252

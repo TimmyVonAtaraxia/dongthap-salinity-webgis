@@ -5,7 +5,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query
 
 ROOT = Path(__file__).resolve().parents[1]
-INTAKE = ROOT / 'data/external/user_v3_review_20261015'
+INTAKE = ROOT / 'data/raw/supplied/user_v3_review_20261015'
 router = APIRouter(prefix='/intake', tags=['Data intake'])
 
 

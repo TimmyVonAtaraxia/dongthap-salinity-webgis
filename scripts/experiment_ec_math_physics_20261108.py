@@ -45,7 +45,7 @@ def recent_daily_features(root: Path, months: pd.Series) -> pd.DataFrame:
 
     qpath = next((root / "data/external/mrc_kratie_discharge_20261029").glob(
         "014901_Discharge_Calculated daily discharge_*.csv"))
-    stagepath = next((root / "data/external/tien_manual_long_20261029").glob(
+    stagepath = next((root / "data/raw/hydrology/tien_manual_long_20261029").glob(
         "019803_Water_Level_Manual_*.csv"))
     q, stage = daily_series(qpath, "mean"), daily_series(stagepath, "median")
     records = []
@@ -233,7 +233,7 @@ def evaluate(root: Path, output: Path) -> None:
                root / "outputs/frozen_ec_remedies_20261108/predictions.csv",
                next((root / "data/external/mrc_kratie_discharge_20261029").glob(
                    "014901_Discharge_Calculated daily discharge_*.csv")),
-               next((root / "data/external/tien_manual_long_20261029").glob(
+               next((root / "data/raw/hydrology/tien_manual_long_20261029").glob(
                    "019803_Water_Level_Manual_*.csv"))]
     manifest = dict(protocol="FROZEN_MYTHO_MATH_PHYSICS_RESEARCH_V1",
         issue="day 6 of month before target", daily_assumed_publication_lag_days=5,

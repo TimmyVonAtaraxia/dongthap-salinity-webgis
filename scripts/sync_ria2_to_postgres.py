@@ -26,7 +26,7 @@ from backend.domain.workspace import validate_bundle
 from run_webgis import load_local_env
 
 SOURCE_CODE = "RIA2_CATFISH_MONITORING"
-DIRECTORY = ROOT / "data/external/ec_recovery_20261011"
+DIRECTORY = ROOT / "data/raw/observations/ec_recovery_20261011"
 CSV_NAME = "ec_dongthap_ria2_2025.csv"
 LOCAL_TZ = timezone(timedelta(hours=7))
 
@@ -90,7 +90,7 @@ def load_snapshot():
     require(digest == manifest["sha256"], "Workspace manifest hash mismatch")
     bundle = validate_bundle(json.loads(raw))
     sources = {s["source_id"]: s for s in bundle["sources"] if s.get("provider") == "RIA2"}
-    issue12 = json.loads((ROOT / "data/metadata/ria2_issue12_transcription.json").read_text(encoding="utf-8"))
+    issue12 = json.loads((ROOT / "data/raw/observations/ria2_issue12_transcription.json").read_text(encoding="utf-8"))
     verified_documents = {}
     for code, source in sources.items():
         path = ROOT / issue12["file"] if code == issue12["source_id"] else DIRECTORY / source["file"]
@@ -194,7 +194,7 @@ def synchronize(apply=False):
         source_id = ensure_row(conn, "data_source", {"source_code": SOURCE_CODE}, {
             "source_name": "RIA2 catfish water-quality monitoring",
             "source_type": "OFFICIAL", "is_demo": False,
-            "reference": "RIA2 bulletins 15-18/2025; local hash-verified recovery manifest: data/external/ec_recovery_20261011/ec_recovery_manifest.json",
+            "reference": "RIA2 bulletins 15-18/2025; local hash-verified recovery manifest: data/raw/observations/ec_recovery_20261011/ec_recovery_manifest.json",
         }, "source_id", apply, changes)
         dataset_id = ensure_row(conn, "source_dataset", {"sha256": digest}, {
             "dataset_code": "RIA2_WORKSPACE_EC_" + digest[:16], "source_id": source_id,

@@ -38,7 +38,7 @@ class OcrContractTests(unittest.TestCase):
             self.assertTrue(all(p.stat().st_size > 0 for p in paths))
 
     def test_committed_page_hashes(self):
-        folder = Path(__file__).resolve().parents[1] / "data/external/nchmf_ocr_20261129"
+        folder = Path(__file__).resolve().parents[1] / "data/raw/observations/nchmf_ocr_20261129"
         manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
         pages = {item["file"]: item["sha256"] for item in manifest["files"] if item["file"].startswith("pages/")}
         self.assertEqual(set(pages), {f"pages/{stem}_p{page}.png" for stem, page in PAGE_SPECS})

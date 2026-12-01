@@ -12,8 +12,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from backend.paths import locate  # noqa: E402
 AUDIT = ROOT / 'outputs/mythuan_three_station_20261104'
-SOURCE = ROOT / 'data/external/tien_multisite_20261029_verified'
+SOURCE = ROOT / 'data/raw/observations/tien_multisite_20261029_verified'
 WEATHER = ROOT / 'data/external/mythuan_weather_20261104'
 SOURCE_FILE = SOURCE / '019804_Conductivity_Water Quality_4c105414.csv'
 VERSION = '20261104T_MYTHUAN_3STATION'
@@ -70,7 +71,7 @@ def archive_audit_inputs():
         archive = AUDIT / 'source_snapshots' / relative
         if archive.exists() and sha(archive) == expected:
             continue
-        current = ROOT / relative
+        current = locate(ROOT, relative)
         raw = current.read_bytes()
         if hashlib.sha256(raw).hexdigest() != expected:
             raw = subprocess.check_output(['git', 'show', 'HEAD:' + relative], cwd=ROOT)

@@ -20,8 +20,8 @@ POINTS = {k: (v["lon"], v["lat"]) for k,v in json.loads(
 
 
 def observed_hourly():
-    folders = [ROOT / "data/external/tien_multisite_20261029_verified",
-               ROOT / "data/external/tien_multisite_supplement_20261029"]
+    folders = [ROOT / "data/raw/observations/tien_multisite_20261029_verified",
+               ROOT / "data/raw/observations/tien_multisite_supplement_20261029"]
     files = [p for folder in folders for p in folder.glob("985203_Water_Level_Telemetry_*.csv")
              if "observed_at" in p.open(encoding="utf-8-sig").readline()]
     if len(files) != 2:
@@ -132,10 +132,10 @@ def main():
     grouped["fes_daily_range_cm"] = grouped["max"] - grouped["min"]
     grouped["scaled_vamkenh_daily_range_cm"] = south_factor * grouped.fes_daily_range_cm
     grouped.to_csv(OUT / "south_daily_boundary_2019_2026.csv",index_label="date_local")
-    source_files = [ROOT / "data/raw/tide/fes2022b/collection_status.json", CONFIG,
+    source_files = [ROOT / "data/raw/tides/fes2022b/collection_status.json", CONFIG,
         ROOT / "outputs/fes_ec_multipoint_20261026/summary.json",
-        ROOT / "data/external/tien_multisite_20261029_verified/985203_Water_Level_Telemetry_9305ab16.csv",
-        ROOT / "data/external/tien_multisite_supplement_20261029/985203_Water_Level_Telemetry_9305ab16.csv"]
+        ROOT / "data/raw/observations/tien_multisite_20261029_verified/985203_Water_Level_Telemetry_9305ab16.csv",
+        ROOT / "data/raw/observations/tien_multisite_supplement_20261029/985203_Water_Level_Telemetry_9305ab16.csv"]
     (OUT / "manifest.json").write_text(json.dumps(dict(
         point="south", longitude=POINTS["south"][0], latitude=POINTS["south"][1],
         source_product="FES2022b ocean_tide_extrapolated, 34 components, pyfes native four-node cell",

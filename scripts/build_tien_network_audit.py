@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "data/spatial/river_network/tien_osm_waterways_source.json"
-INVENTORY = ROOT / "data/external/tien_multisite_20261029_verified/inventory.json"
+INVENTORY = ROOT / "data/raw/observations/tien_multisite_20261029_verified/inventory.json"
 OUT = ROOT / "outputs/tien_network_20261029"
 SITES = ["019803", "019804", "019805", "019827", "985203"]
 LAT0 = 10.5

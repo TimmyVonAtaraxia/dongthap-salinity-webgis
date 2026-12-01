@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = ROOT / "data/external/ec_feature_research_20261019"
+DEFAULT_OUT = ROOT / "data/research/source_discovery/ec_feature_research_20261019"
 
 
 def main():

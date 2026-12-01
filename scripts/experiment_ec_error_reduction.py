@@ -44,11 +44,11 @@ SOURCE_FILES = (
 )
 SOURCE_DIRS = (
     "data/external/multivariate_weather",
-    "data/external/ec_feature_research_20261019",
+    "data/research/source_discovery/ec_feature_research_20261019",
     "data/external/mrc_kratie_discharge_20261029",
-    "data/external/tien_manual_long_20261029",
-    "data/external/tien_manual_history_20261029",
-    "data/external/tien_multisite_supplement_20261029",
+    "data/raw/hydrology/tien_manual_long_20261029",
+    "data/raw/hydrology/tien_manual_history_20261029",
+    "data/raw/observations/tien_multisite_supplement_20261029",
     "data/external/tien_manual_2024_2026_20261029",
 )
 

@@ -181,7 +181,7 @@ class TestOpenItemsBulletins(unittest.TestCase):
         self.assertFalse(is_verified_station("Vàm"))
 
     def test_single_month_april_bulletin_forecast_is_kept(self) -> None:
-        pdf = Path(__file__).resolve().parents[1] / "data/external/bulletins_2016_2020_20261129/siwrr/raw/siwrr_369.pdf"
+        pdf = Path(__file__).resolve().parents[1] / "data/raw/observations/bulletins_2016_2020_20261129/siwrr/raw/siwrr_369.pdf"
         _, forecasts = parse_siwrr_pdf(pdf.read_bytes(), "https://siwrr.org.vn/source.pdf", "2016-04-25")
         matches = [row for row in forecasts if row["station_id"] == "BINH_DAI"
                    and row["observation_time"] == "2016-05-01" and row["raw_cell"] == "22-24"]

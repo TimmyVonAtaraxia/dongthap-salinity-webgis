@@ -16,15 +16,15 @@ from tools.backtest_protocols import (
     TARGET_PATH, WEATHER_MANIFEST, available_date_for, issue_date_for, training_frame,
 )
 
-LONG = ROOT / "data/external/tien_manual_long_20261029"
-HISTORY = ROOT / "data/external/tien_manual_history_20261029"
-RECENT = ROOT / "data/external/tien_multisite_supplement_20261029"
+LONG = ROOT / "data/raw/hydrology/tien_manual_long_20261029"
+HISTORY = ROOT / "data/raw/hydrology/tien_manual_history_20261029"
+RECENT = ROOT / "data/raw/observations/tien_multisite_supplement_20261029"
 RECENT_TC = ROOT / "data/external/tien_manual_2024_2026_20261029"
 KRATIE = ROOT / "data/external/mrc_kratie_discharge_20261029"
 STAGE = ["tc_stage_t2", "tc_stage3_t2", "mt_stage_t2", "mt_stage3_t2",
          "vk_stage_t2", "vk_stage3_t2", "vn_stage_t2", "vn_stage3_t2"]
 FLOW = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2"]
-EXTRA = ROOT / "data/external/ec_feature_research_20261019"
+EXTRA = ROOT / "data/research/source_discovery/ec_feature_research_20261019"
 OWN = ["month_sin", "month_cos", "rainfall_mm", "temperature_degC", "wind_source_units",
        "soil_t2", "wind_u_t2", "wind_v_t2", "ec_latest", "ec_previous", "ec_age_months",
        "ec_lag12", "ec_mean3", "ec_mean12"]

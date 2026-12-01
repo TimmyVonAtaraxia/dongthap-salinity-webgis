@@ -24,7 +24,7 @@ def unified(source_id, source_file, status):
 
 class StrictProvenanceTest(unittest.TestCase):
     def check(self, status, reason, source_id="odm_salinity_20261129"):
-        data = unified(source_id, "data/external/odm_salinity_20261129/period_maxima.csv", status)
+        data = unified(source_id, "data/raw/observations/odm_salinity_20261129/period_maxima.csv", status)
         valid, invalid = acc.build_unified_rows(data, ROOT, {})
         self.assertEqual(valid, [])
         self.assertEqual([r["reason"] for r in invalid], [reason])
