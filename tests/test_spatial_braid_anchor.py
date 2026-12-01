@@ -122,10 +122,10 @@ class RealDayPlacementTests(unittest.TestCase):
         self.assertTrue(ctct['is_anchor'])
         self.assertEqual(ctct['route_membership'], 'BRAID_PARALLEL')
         tieu = next(a for a in by_route['CUA_TIEU'] if a['station'] == 'CAU_TRUONG_CHINH_TRI')
-        self.assertAlmostEqual(tieu['chainage_km'], 49.925)
-        self.assertEqual(tieu['braid_span_km'], [44.4, 54.286])
+        self.assertAlmostEqual(tieu['chainage_km'], 49.925, delta=0.002)
+        self.assertEqual([round(x, 3) for x in tieu['braid_span_km']], [44.4, 54.286])
         dai = next(a for a in by_route['CUA_DAI'] if a['station'] == 'CAU_TRUONG_CHINH_TRI')
-        self.assertAlmostEqual(dai['chainage_km'], 50.957)
+        self.assertAlmostEqual(dai['chainage_km'], 50.957, delta=0.002)
 
     def test_strict_policy_never_uses_the_station(self):
         by_route, _ = da.place_anchors(self.values[self.day], self.locations, 'STRICT', self.network, 2.0)
@@ -141,6 +141,20 @@ class RealDayPlacementTests(unittest.TestCase):
         for feature in inside:
             self.assertIsNone(feature['properties']['ec_mS_m'])
             self.assertEqual(feature['properties']['status'], 'PARALLEL_CHANNEL_NOT_CONNECTED')
+
+    def test_shared_trunk_gets_one_value_from_both_routes(self):
+        """Both routes reach the braid anchor through the same confluence: no ROUTE_CONFLICT from km rounding."""
+        by_route, _ = da.place_anchors(self.values[self.day], self.locations, 'RESEARCH', self.network, 2.0)
+        features = da.strict_segments(self.network, by_route, 'LINEAR', 1.0, {}, 20.0)
+        self.assertFalse([f['properties']['route_chainage_km'] for f in features
+                          if f['properties']['status'] == 'ROUTE_CONFLICT'])
+
+    def test_decided_chainage_is_measured_from_the_exact_confluence(self):
+        decisions = self.network.route_decisions['LV3_CAU_TRUONG_CHINH_TRI__CAT']
+        offsets = {r: d['chainage_km'] - d['braid_span_km'][0] for r, d in decisions.items()}
+        self.assertAlmostEqual(offsets['CUA_TIEU'], offsets['CUA_DAI'], places=9)
+        self.assertAlmostEqual(decisions['CUA_TIEU']['chainage_km'], 49.925, delta=0.002)
+        self.assertAlmostEqual(decisions['CUA_DAI']['chainage_km'], 50.957, delta=0.002)
 
 
 if __name__ == '__main__':

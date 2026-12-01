@@ -33,6 +33,8 @@ CONTRACT_COLUMNS = (
 # Sources whose EC is a direct conductivity record; every other daily source is a g/L report / 0.0064.
 DIRECT_EC_SOURCES = frozenset({'mrc_raw', 'mrc_inventory_20261129'})
 CHAINAGE_BASIS = 'GRIT_ROUTE_KM_FROM_OUTLET'
+# Two routes sharing a line give the same value up to the 1 mm rounding of route km; larger gaps are conflicts.
+ROUTE_VALUE_TOLERANCE_MS_M = 1e-3
 
 
 # ---------------- value transforms ----------------
@@ -307,9 +309,29 @@ class RouteNetwork:
         self.route_decisions = route_decisions or {}
         self._positions = {}
 
+    def _route_node_km(self, route_id, km, tolerance_km=0.002):
+        """Exact chainage of the route node (a line end) nearest to a rounded km value."""
+        ends = [x for line in self.lines if route_id in line['routes'] for x in line['routes'][route_id]]
+        best = min(ends, key=lambda x: abs(x - km)) if ends else None
+        if best is None or abs(best - km) > tolerance_km:
+            raise ValueError(f'No {route_id} node within {tolerance_km} km of km {km}')
+        return best
+
     def with_route_decisions(self, decisions):
-        """Same network with approved research route members on parallel branches."""
-        return RouteNetwork(self.lines, self.routes, self.manifest, decisions)
+        """Same network with approved research route members on parallel branches.
+
+        The decision file rounds km to 0.001. Each braid anchor is placed at the exact chainage of the braid's
+        confluence on its route plus the decided offset, which is the same on every route, so routes that share
+        the trunk below the confluence give the same value there (no ROUTE_CONFLICT from rounding)."""
+        exact = {}
+        for location_id, by_route in decisions.items():
+            exact[location_id] = {}
+            for route_id, d in by_route.items():
+                low, high = d['braid_span_km']
+                node_low, node_high = self._route_node_km(route_id, low), self._route_node_km(route_id, high)
+                exact[location_id][route_id] = dict(d, chainage_km=node_low + (d['chainage_km'] - low),
+                                                    braid_span_km=[node_low, node_high])
+        return RouteNetwork(self.lines, self.routes, self.manifest, exact)
 
     @classmethod
     def from_dir(cls, directory):
@@ -475,7 +497,7 @@ def _merge(evaluations):
         return next(iter(values.values())), 'INTERPOLATED'
     if len(values) > 1:
         numbers = [e['ec_mS_m'] for e in values.values()]
-        if max(numbers) - min(numbers) <= 1e-6:
+        if max(numbers) - min(numbers) <= ROUTE_VALUE_TOLERANCE_MS_M:
             return next(iter(values.values())), 'INTERPOLATED'
         return None, 'ROUTE_CONFLICT'
     statuses = {e['status'] for e in evaluations.values()}
