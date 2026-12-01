@@ -52,7 +52,8 @@ function nearestPoint(point, items, getCoordinate) {
 
 export function inspectWaterPoint(coordinate, frame, stationFeatures = []) {
   if (!validCoordinate(coordinate) || frame?.simulation_layer !== true) return null;
-  const river = nearestRiverPoint(coordinate, frame.river_segments);
+  // The strict daily layer has no monthly ribbon; inspect its own route pieces instead.
+  const river = nearestRiverPoint(coordinate, frame.mode === 'DAILY_STRICT' ? frame.strict_segments : frame.river_segments);
   if (!river) return null;
   return {
     coordinate: [...coordinate], yearMonth: frame.year_month, river,

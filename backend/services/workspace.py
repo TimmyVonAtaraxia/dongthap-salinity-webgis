@@ -170,7 +170,12 @@ def gate_template(kind: str, gate_code: str | None = None):
 
 
 def database_gates():
-    return store.database_gates()
+    result = store.database_gates()
+    # Records are returned unchanged; the reviewed map flag only tells the map to hide placeholder points.
+    from backend.services.spatial_simulation import gate_map_status
+    statuses = gate_map_status()
+    return dict(result, items=[dict(row, map_coordinate_status=statuses.get(row.get('gate_code'), 'UNREVIEWED'))
+                               for row in result['items']])
 
 
 def candidate_stations(gate_code: str, radius_km: float = 50):

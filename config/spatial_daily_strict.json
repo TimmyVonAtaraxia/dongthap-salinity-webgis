@@ -1,0 +1,34 @@
+{
+  "version": "DAILY_STRICT_V1_20261201",
+  "station_location_file": "data/metadata/station_location_v5_20261201/station_location_v5.csv",
+  "station_location_note": "Bản đã được chủ dự án duyệt (station_location_v5_20261201, 01/12/2026): 5 neo RESEARCH theo ngày gồm Cầu Trường Chính Trị trên nhánh song song, tập STRICT rỗng. v4 giữ nguyên để truy vết. Chưa có tệp này thì lớp ngày không có neo nào. Ghi đè bằng biến môi trường WEBGIS_STATION_LOCATION_FILE.",
+  "route_decision_file": "data/metadata/route_decision_20261201/route_decision.csv",
+  "route_decision_note": "Thành viên tuyến nghiên cứu trên nhánh song song (BRAID_PARALLEL). Chỉ nội suy dọc đường nối qua điểm hợp lưu hoặc phân lưu; đoạn tuyến trong khoảng nhánh là nhánh còn lại và không có giá trị. Không xác nhận liên thông thủy lực.",
+  "gate_river_link_file": "data/metadata/gate_river_link_reviewed.csv",
+  "gate_crosswalk_file": "data/metadata/gate_crosswalk_db_catalog.csv",
+  "route_artifact_dir": "data/network/routes_v1",
+  "default_observation_type": "daily_max_2peaks",
+  "default_anchor_policy": "STRICT",
+  "snap_max_km": 2.0,
+  "segment_step_km": 1.0,
+  "interpolation_method": "LINEAR",
+  "interpolation_method_status": "PROVISIONAL_DEFAULT_AFTER_B1",
+  "interpolation_method_label": "Tuyến tính theo EC giữa hai neo kề nhau trên cùng tuyến: phương pháp mặc định tạm thời của nguyên mẫu sau B1. B1 cho thấy tuyến tính có xu hướng ước tính cao ở giữa hai neo; log-tuyến tính không được chọn vì bỏ sót nhiều ngày mặn cao.",
+  "max_anchor_spacing_km": 20.0,
+  "max_anchor_spacing_status": "TECHNICAL_LIMIT_NOT_CALIBRATED",
+  "max_anchor_spacing_label": "Hai neo kề nhau cách quá 20 km thì đoạn giữa không có giá trị (thiếu hỗ trợ không gian). Đây là giới hạn kỹ thuật tạm thời, chưa được hiệu chuẩn khoa học: B1 không chấm được ca nào ở giới hạn này.",
+  "loglinear_scale_mS_m": 1.0,
+  "daily_source": "CSV",
+  "daily_source_note": "CSV (mặc định, bản demo) hoặc POSTGRES_ACCEPTANCE (chỉ nhánh nghiệm thu, đọc dongthap_gis_acc qua WEBGIS_ACC_DSN, không tự quay về CSV khi lỗi). Ghi đè bằng WEBGIS_DAILY_SOURCE.",
+  "default_label_rule": "LEGACY",
+  "label_rule_note": "LEGACY: max mọi giá trị đỉnh sáng và chiều trong ngày (cần đủ hai pha), như lớp CSV trước đây. CORRECTED: nhãn ngày đã sửa (max giá trị công bố lần đầu của các sự kiện đỉnh triều, chỉ ngày COMPLETE).",
+  "peak_event_dir": "data/derived/ec_peak_events_20261201",
+  "acceptance": {
+    "observation_dataset_codes": [
+      "EC_UNIFIED_20261129"
+    ],
+    "label_dataset_codes": [
+      "EC_PEAK_EVENTS_20261201"
+    ]
+  }
+}

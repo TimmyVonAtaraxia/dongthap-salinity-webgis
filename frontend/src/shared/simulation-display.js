@@ -18,6 +18,8 @@ export function salinityColor(ec) {
 }
 
 export function advisoryColor(gate) {
+  // A gate without a verified river link has no EC estimate and must never look like a risk level.
+  if (gate.advisory_code === 'NO_ESTIMATE' || (gate.ec_status === 'NO_ESTIMATE' && gate.simulated_outside_ec_mS_m == null)) return '#94a3b8';
   if (['#10b981', '#f59e0b', '#ef4444'].includes(gate.advisory_color)) return gate.advisory_color;
   return gate.advisory_color === 'green' || gate.simulated_gate_state === 'OPEN_INTAKE' ? '#10b981'
     : gate.advisory_color === 'amber' || gate.simulated_gate_state === 'CAUTION_TRANSITION' ? '#f59e0b' : '#ef4444';
