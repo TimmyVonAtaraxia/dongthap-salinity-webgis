@@ -509,8 +509,11 @@ class DatabaseTests(unittest.TestCase):
     def test_frozen_rows_are_immutable(self):
         import psycopg
 
-        dv, ids = self.seed(frozen=True)
+        # Rows are inserted before the version is frozen; since migration 46 an INSERT into a frozen
+        # version is rejected as well (tests/test_db_acceptance_v2.py).
+        dv, ids = self.seed()
         self.obs(dv, ids["TEST_A"], 2, "at_07h", 100.0)
+        self.q("UPDATE dss_reference.dataset_version SET frozen=true WHERE dataset_version_id=%s", (dv,))
         for statement in ("UPDATE dss_reference.station_observation SET ec_ms_m = 1 WHERE dataset_version_id=%s",
                           "DELETE FROM dss_reference.station_observation WHERE dataset_version_id=%s",
                           "UPDATE dss_reference.dataset_version SET frozen=false WHERE dataset_version_id=%s"):
