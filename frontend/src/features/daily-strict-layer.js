@@ -57,6 +57,25 @@ export function gateEstimateText(gate, unit = 'ec') {
   return `${formatWater(gate.simulated_outside_ec_mS_m, unit)}${basis}`;
 }
 
+const LABEL_RULE_TEXT = {
+  LEGACY: 'LEGACY (max mọi giá trị đỉnh sáng và chiều trong ngày)',
+  CORRECTED: 'CORRECTED (max giá trị công bố lần đầu của các sự kiện đỉnh, chỉ ngày đủ hai đỉnh)',
+};
+
+// Every daily frame states where its values come from (CSV demo source or the acceptance database).
+export function dataSourceText(frame) {
+  const source = frame?.data_source;
+  const rule = `quy tắc nhãn ngày ${LABEL_RULE_TEXT[frame?.label_rule] || frame?.label_rule || 'chưa nêu'}`;
+  if (!source?.kind) return `Nguồn dữ liệu: chưa nêu nguồn · ${rule}.`;
+  if (source.kind === 'POSTGRES_ACCEPTANCE') {
+    const versions = [...(source.observations?.dataset_versions || []), ...(source.labels?.dataset_versions || [])]
+      .map(version => version.dataset_code).filter(Boolean);
+    return `Nguồn dữ liệu: PostgreSQL nghiệm thu ${source.database?.name || ''}${source.database?.port ? ` (cổng ${source.database.port})` : ''}`
+      + `${versions.length ? ` · phiên bản dữ liệu ${versions.join(', ')}` : ''} · ${rule}.`;
+  }
+  return `Nguồn dữ liệu: CSV ${source.labels?.path || source.observations?.path || ''} · ${rule}.`;
+}
+
 export function strictLegendItems(frame) {
   if (frame?.mode !== 'DAILY_STRICT') return [];
   const anchors = (frame.routes || []).flatMap(route => route.anchors || []);
@@ -67,6 +86,7 @@ export function strictLegendItems(frame) {
   const routes = (frame.routes || []).map(route => `${route.label || route.route_id}: ${route.n_anchors} neo${route.anchor_spacing_km?.length ? `, khoảng cách ${route.anchor_spacing_km.map(spacingText).join(' · ')}` : ''}${route.n_anchors < 2 ? ' · không tô màu' : ''}`);
   return [
     `Ngày ${frame.observation_date} · kiểu: ${typeLabel(frame.observation_type)} · không trộn kiểu, không dùng neo tháng hay biên cửa sông.`,
+    dataSourceText(frame),
     `Nguồn: ${sources.length ? sources.join(', ') : 'không có neo'}${anchors.some(anchor => anchor.converted_from_g_l) ? ' · giá trị quy đổi từ g/L (÷ 0,0064)' : ''}.`,
     `Phương pháp: ${frame.interpolation_method}${frame.interpolation_method_status === 'AWAITING_BENCHMARK' ? ' · lựa chọn cuối chờ benchmark B1' : ''}${frame.interpolation_method_status === 'PROVISIONAL_DEFAULT_AFTER_B1' ? ' · mặc định tạm thời của nguyên mẫu' : ''}. ${frame.interpolation_method_label || ''}`.trim(),
     ...(limit != null ? [`Khoảng cách tối đa giữa hai neo kề nhau: ${numberVi(limit)} km. ${frame.max_anchor_spacing_label || 'Giới hạn kỹ thuật tạm thời, chưa hiệu chuẩn.'}`.trim()] : []),
