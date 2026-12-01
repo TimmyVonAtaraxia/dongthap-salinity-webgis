@@ -1392,7 +1392,7 @@ def reconcile_db(cur) -> dict:
             """SELECT location_id FROM dss_reference.v_station_location_current_v4
                WHERE research_use='DAILY_ANCHOR_RESEARCH' ORDER BY 1""")])
     out["route_decisions"] = dict(
-        rows=one("SELECT count(*) FROM dss_reference.station_route_decision"),
+        rows=one("SELECT count(*) FROM dss_reference.station_route_decision")[0],
         resolved_research_anchors={r["location_id"]: r["resolved_route_code"] for r in rows(
             """SELECT l.location_id, a.resolved_route_code
                FROM dss_reference.v_station_location_current_v4 l

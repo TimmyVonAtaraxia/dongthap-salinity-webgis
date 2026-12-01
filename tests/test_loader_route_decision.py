@@ -2,6 +2,7 @@
 import csv
 import importlib.util
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -77,6 +78,22 @@ class RouteDecisionLoaderTests(unittest.TestCase):
         self.assertNotRegex(up, r"(?i)create\s+(or\s+replace\s+)?view")
         self.assertIn("SET connectivity_status = 'ON_BRAID', resolved_route_code = 'NONE'", down)
         self.assertIn("DROP TABLE IF EXISTS dss_reference.station_route_decision", down)
+
+
+
+@unittest.skipUnless(os.environ.get("ACC_DB_DSN") and os.environ.get("ACC_EXPECT_REAL_LOAD") == "1",
+                     "needs dongthap_gis_acc after the real load (ACC_DB_DSN, ACC_EXPECT_REAL_LOAD=1)")
+class RealLoadExpectedChecksTests(unittest.TestCase):
+    def test_reconciliation_counts_are_plain_numbers_and_all_expected_checks_pass(self):
+        import psycopg
+        with psycopg.connect(os.environ["ACC_DB_DSN"]) as conn:
+            cur = conn.cursor()
+            cur.execute("SET TRANSACTION READ ONLY")
+            rec = acc.reconcile_db(cur)
+            conn.rollback()
+        self.assertEqual(rec["route_decisions"]["rows"], 2)
+        result = acc.compare_expected(rec)
+        self.assertTrue(result["all_ok"], {k: v for k, v in result["checks"].items() if not v["ok"]})
 
 
 if __name__ == "__main__":

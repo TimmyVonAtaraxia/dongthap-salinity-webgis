@@ -36,6 +36,8 @@ REVIEWED = {
 }
 REVIEWED_SHA_FILE = ROOT / "tests/fixtures_reviewed_migrations.json"
 DAILY_RESEARCH = {"LV3_VAM_KENH__BULLETIN", "LV3_LONG_HAI__CAT", "LV3_VAM_GIONG__GATE", "LV3_TAN_MY_CHANH__CAT"}
+# The real load uses station_location_v5 (owner decision 01/12/2026 section 3): Cau Truong Chinh Tri is added.
+DAILY_RESEARCH_V5 = DAILY_RESEARCH | {"LV3_CAU_TRUONG_CHINH_TRI__CAT"}
 
 
 def _load(name, relative):
@@ -799,12 +801,13 @@ class RealLoadTests(unittest.TestCase):
                          (13, 0, 103))
         self.cur.execute("""SELECT location_id FROM dss_reference.v_station_location_current_v4
                             WHERE research_use='DAILY_ANCHOR_RESEARCH' ORDER BY 1""")
-        self.assertEqual({r[0] for r in self.cur.fetchall()}, DAILY_RESEARCH)
+        self.assertEqual({r[0] for r in self.cur.fetchall()}, DAILY_RESEARCH_V5)
         row = self.one("""SELECT river_system_code, resolved_route_code, connectivity_status, route_review_status,
                                  anchor_eligibility, braid_route_codes
                           FROM dss_reference.v_station_river_structure
                           WHERE location_id='LV3_CAU_TRUONG_CHINH_TRI__CAT'""")
-        self.assertEqual(row, ("TIEN", "NONE", "ON_BRAID", "PENDING_OWNER", "NONE", ["CUA_DAI", "CUA_TIEU"]))
+        self.assertEqual(row, ("TIEN", "CUA_DAI;CUA_TIEU", "ON_BRAID_APPROVED", "OWNER_ROUTE_CONDITION",
+                               "RESEARCH_IF_APPROVED", ["CUA_DAI", "CUA_TIEU"]))
         self.assertEqual(self.one("""SELECT count(DISTINCT network_version_id) FROM (
                                        SELECT network_version_id FROM dss_reference.river_route
                                        UNION ALL SELECT network_version_id FROM dss_reference.station_route_membership
