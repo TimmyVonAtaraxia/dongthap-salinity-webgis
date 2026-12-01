@@ -15,5 +15,18 @@
   "max_anchor_spacing_km": 20.0,
   "max_anchor_spacing_status": "TECHNICAL_LIMIT_NOT_CALIBRATED",
   "max_anchor_spacing_label": "Hai neo kề nhau cách quá 20 km thì đoạn giữa không có giá trị (thiếu hỗ trợ không gian). Đây là giới hạn kỹ thuật tạm thời, chưa được hiệu chuẩn khoa học: B1 không chấm được ca nào ở giới hạn này.",
-  "loglinear_scale_mS_m": 1.0
+  "loglinear_scale_mS_m": 1.0,
+  "daily_source": "CSV",
+  "daily_source_note": "CSV (mặc định, bản demo) hoặc POSTGRES_ACCEPTANCE (chỉ nhánh nghiệm thu, đọc dongthap_gis_acc qua WEBGIS_ACC_DSN, không tự quay về CSV khi lỗi). Ghi đè bằng WEBGIS_DAILY_SOURCE.",
+  "default_label_rule": "LEGACY",
+  "label_rule_note": "LEGACY: max mọi giá trị đỉnh sáng và chiều trong ngày (cần đủ hai pha), như lớp CSV trước đây. CORRECTED: nhãn ngày đã sửa (max giá trị công bố lần đầu của các sự kiện đỉnh triều, chỉ ngày COMPLETE).",
+  "peak_event_dir": "data/derived/ec_peak_events_20261201",
+  "acceptance": {
+    "observation_dataset_codes": [
+      "EC_UNIFIED_20261129"
+    ],
+    "label_dataset_codes": [
+      "EC_PEAK_EVENTS_20261201"
+    ]
+  }
 }

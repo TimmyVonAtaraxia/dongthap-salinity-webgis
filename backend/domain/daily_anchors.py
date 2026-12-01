@@ -214,6 +214,41 @@ def typed_station_values(rows, observation_type):
     return dict(result)
 
 
+# ---------------- daily_max_2peaks label rules ----------------
+# LEGACY: max of every AM and PM value of the day (both phases required), typed_station_values above.
+# CORRECTED: the corrected daily label of ec_peak_events_20261201, i.e. the max of the first-published
+# values of the day's tide peak events; a value exists only for COMPLETE days. A republished peak is one
+# event, so it is counted once.
+LABEL_RULES = ('LEGACY', 'CORRECTED')
+PEAK_PHASES = ('tidal_peak_am', 'tidal_peak_pm')
+
+
+def corrected_station_values(label_rows, provenance):
+    """{date: {station: value record}} for daily_max_2peaks from corrected label rows.
+
+    Each label row: station, label_date, status, value_ec_ms_m, n_events, event_ids, peak_times, source_ids,
+    n_appearances. The location scope of the value is checked for both peak phases of each event source;
+    those scope rows carry no value of their own (ec_mS_m None)."""
+    result = defaultdict(dict)
+    for row in label_rows:
+        if row['status'] != 'COMPLETE' or row['value_ec_ms_m'] is None:
+            continue
+        day, station, value = str(row['label_date']), row['station'], _ec(row['value_ec_ms_m'])
+        sources = sorted(row['source_ids'] or ())
+        result[day][station] = dict(
+            station=station, observation_date=day, observation_type='daily_max_2peaks', ec_mS_m=value,
+            aggregations=list(PEAK_PHASES), multi_value_day=False, value_count=int(row['n_events']),
+            source_ids=sources,
+            source_rows=[dict(source_id=source, source_file=provenance, source_row=None, aggregation=phase,
+                              ec_mS_m=None, observation_time_local=None, role='LOCATION_SCOPE_CHECK')
+                         for source in sources for phase in PEAK_PHASES],
+            observation_time_local=None, value_aggregation='daily_max_2peaks',
+            converted_from_g_l=all(source not in DIRECT_EC_SOURCES for source in sources),
+            label_rule='CORRECTED', label_status=row['status'], event_ids=list(row['event_ids'] or ()),
+            peak_times=list(row['peak_times'] or ()), n_appearances=row.get('n_appearances'))
+    return dict(result)
+
+
 # ---------------- GRIT route network (committed artifacts) ----------------
 def _km(lon1, lat1, lon2, lat2):
     p1, p2, dl, dp = map(math.radians, (lat1, lat2, lon2 - lon1, lat2 - lat1))

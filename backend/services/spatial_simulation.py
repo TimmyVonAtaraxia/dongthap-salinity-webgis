@@ -6,6 +6,7 @@ simulation assumptions. No result is written to observations or gate policies.
 from bisect import bisect_right
 import csv
 from datetime import date
+import hashlib
 from functools import lru_cache
 import json
 import math
@@ -25,6 +26,7 @@ GATE_CATALOG = ROOT / 'data/8file/03_sluice_gates_190_and_27_verified_gis.csv'
 ESTUARY_CONFIG_PATH = ROOT / 'data/models/estuary_boundary_v2.json'
 DAILY_EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
 STRICT_CONFIG_PATH = ROOT / 'config/spatial_daily_strict.json'
+DAILY_SOURCES = ('CSV', 'POSTGRES_ACCEPTANCE')
 METHODOLOGY = 'Piecewise 3-Station River-Axis Linear Interpolation & Empirical EC-Salinity Conversion (0.0064 g/L per mS/m)'
 # Axis anchors are orthogonal feet on the cached OSM centerline, not bank pins.
 # Keep the station features themselves at their original catalog coordinates.
@@ -490,11 +492,29 @@ def strict_config():
         raise WorkspaceError(503, 'Strict daily map configuration is unavailable.') from exc
     overrides = dict(station_location_file='WEBGIS_STATION_LOCATION_FILE',
                      gate_river_link_file='WEBGIS_GATE_RIVER_LINK_FILE',
-                     interpolation_method='WEBGIS_DAILY_INTERPOLATION_METHOD')
+                     interpolation_method='WEBGIS_DAILY_INTERPOLATION_METHOD',
+                     daily_source='WEBGIS_DAILY_SOURCE', peak_event_dir='WEBGIS_PEAK_EVENT_DIR')
+    config.setdefault('daily_source', 'CSV')
+    config.setdefault('default_label_rule', 'LEGACY')
+    config.setdefault('peak_event_dir', 'data/derived/ec_peak_events_20261201')
+    acceptance = dict(config.get('acceptance') or {})
+    acceptance.setdefault('observation_dataset_codes', ['EC_UNIFIED_20261129'])
+    acceptance.setdefault('label_dataset_codes', ['EC_PEAK_EVENTS_20261201'])
     for key, variable in overrides.items():
         if os.environ.get(variable):
             config[key] = os.environ[variable]
             config[f'{key}_overridden_by'] = variable
+    for key, variable in (('observation_dataset_codes', 'WEBGIS_ACC_OBSERVATION_DATASETS'),
+                          ('label_dataset_codes', 'WEBGIS_ACC_LABEL_DATASETS')):
+        if os.environ.get(variable):
+            acceptance[key] = [item.strip() for item in os.environ[variable].split(',') if item.strip()]
+            acceptance[f'{key}_overridden_by'] = variable
+    config['acceptance'] = acceptance
+    if config['daily_source'] not in DAILY_SOURCES:
+        raise WorkspaceError(503, dict(code='DAILY_SOURCE_INVALID', data_source=config['daily_source'],
+                                       fallback='NONE', message=f'daily_source must be one of {list(DAILY_SOURCES)}.'))
+    if config['default_label_rule'] not in daily_anchors.LABEL_RULES:
+        raise WorkspaceError(503, 'Configured default label rule is not supported.')
     if config['interpolation_method'] not in daily_anchors.METHODS:
         raise WorkspaceError(503, 'Configured daily interpolation method is not supported.')
     limit = config.get('max_anchor_spacing_km')
@@ -613,12 +633,174 @@ def _daily_values(observation_type):
         raise WorkspaceError(503, 'Daily station observations are unavailable.') from exc
 
 
+@lru_cache(maxsize=4)
+def _file_sha256(path, mtime):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _relative(path):
+    path = Path(path)
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def _label_provenance(dataset_code):
+    return f'{dataset_code}:daily_peak_corrected'
+
+
+@lru_cache(maxsize=2)
+def _read_corrected_labels(directory, mtime):
+    """Corrected daily labels from ec_peak_events_20261201 (CSV mode); same row shape as the DB view."""
+    directory = Path(directory)
+    with (directory / 'tide_peak_event.csv').open(encoding='utf-8-sig', newline='') as stream:
+        events = {r['event_id']: (r['source_id'], int(r['n_appearances'])) for r in csv.DictReader(stream)}
+    rows = []
+    with (directory / 'daily_peak_corrected.csv').open(encoding='utf-8-sig', newline='') as stream:
+        for r in csv.DictReader(stream):
+            ids = [item for item in r['event_ids'].split(';') if item]
+            complete = r['status'] == 'COMPLETE'
+            rows.append(dict(station=r['station'], label_date=r['date'], status=r['status'],
+                             value_ec_ms_m=float(r['ec_max_first_published']) if complete else None,
+                             n_events=int(r['n_events']), event_ids=ids,
+                             peak_times=[item for item in r['peak_times'].split(';') if item],
+                             source_ids=sorted({events[i][0] for i in ids}) if ids else [],
+                             n_appearances=sum(events[i][1] for i in ids) if ids else None))
+    code = directory.name.upper()
+    values = daily_anchors.corrected_station_values(rows, _label_provenance(code))
+    manifest = directory / 'manifest.json'
+    return values, dict(kind='CSV', path=_relative(directory), dataset_code=code,
+                        manifest_sha256=_file_sha256(manifest, _mtime(manifest)), rows=len(rows))
+
+
+def _csv_corrected_values(config):
+    directory = _resolve(config['peak_event_dir'])
+    try:
+        return _read_corrected_labels(directory, _mtime(directory / 'daily_peak_corrected.csv'))
+    except (OSError, KeyError, ValueError) as exc:
+        raise WorkspaceError(503, dict(code='CORRECTED_LABELS_UNAVAILABLE', data_source='CSV', fallback='NONE',
+                                       message='Corrected daily peak labels (ec_peak_events_20261201) are '
+                                               'unavailable; the LEGACY rule is not substituted.')) from exc
+
+
+def _route_artifact_info(config, network):
+    return dict(route_artifact_version=network.manifest['version'],
+                route_artifact_source_sha256=network.manifest['source']['sha256'],
+                route_artifact_dir=config['route_artifact_dir'],
+                chainage_basis=daily_anchors.CHAINAGE_BASIS)
+
+
+def _csv_inputs(config, network, observation_type, label_rule):
+    locations, location_file = _locations(config)
+    if label_rule == 'CORRECTED':
+        values, labels = _csv_corrected_values(config)
+    else:
+        values, labels = _daily_values(observation_type), None
+    source = dict(kind='CSV', label_rule=label_rule,
+                  observations=dict(path=_relative(DAILY_EC_PATH),
+                                    sha256=_file_sha256(DAILY_EC_PATH, _mtime(DAILY_EC_PATH))),
+                  locations=dict(location_file, path=_relative(location_file['path'])),
+                  network=_route_artifact_info(config, network))
+    if labels:
+        source['labels'] = labels
+    return values, locations, location_file, source
+
+
+def _acceptance_error(error):
+    return WorkspaceError(503, dict(code=error.code, data_source='POSTGRES_ACCEPTANCE', fallback='NONE',
+                                    message=error.message))
+
+
+def _postgres_inputs(config, network, observation_type, label_rule, day=None):
+    """Values, locations and the source report from dongthap_gis_acc; no CSV fallback on any failure."""
+    import psycopg
+    from backend.repositories import acceptance as acc
+
+    codes = config['acceptance']['observation_dataset_codes']
+    label_codes = config['acceptance']['label_dataset_codes']
+    corrected = label_rule == 'CORRECTED'
+    try:
+        conn, target = acc.daily_connection()
+    except acc.AcceptanceSourceError as error:
+        raise _acceptance_error(error) from error
+    try:
+        with conn:
+            wanted = label_codes if corrected else codes
+            datasets = acc.fetch_datasets(conn, wanted)
+            missing = sorted(set(wanted) - {d['dataset_code'] for d in datasets})
+            if missing:
+                raise acc.AcceptanceSourceError('ACCEPTANCE_DATASET_MISSING',
+                                                f'Dataset versions not in the acceptance database: {missing}')
+            if corrected:
+                rows = acc.fetch_corrected_labels(conn, label_codes, day)
+                values = {}
+                for code in label_codes:
+                    part = daily_anchors.corrected_station_values(
+                        [r for r in rows if r['dataset_code'] == code], _label_provenance(code))
+                    for key, stations in part.items():
+                        values.setdefault(key, {}).update(stations)
+            else:
+                values = daily_anchors.typed_station_values(acc.fetch_daily_rows(conn, codes, day), observation_type)
+            locations, raw = acc.fetch_locations(conn)
+            networks = acc.fetch_network_versions(conn)
+            conn.rollback()
+    except acc.AcceptanceSourceError as error:
+        raise _acceptance_error(error) from error
+    except psycopg.OperationalError as exc:
+        raise _acceptance_error(acc.AcceptanceSourceError(
+            'ACCEPTANCE_DB_UNAVAILABLE', f'Acceptance database connection lost: {type(exc).__name__}')) from exc
+    except psycopg.Error as exc:
+        raise _acceptance_error(acc.AcceptanceSourceError(
+            'ACCEPTANCE_QUERY_FAILED', f'Acceptance query failed: {type(exc).__name__} '
+                                       f'SQLSTATE={exc.sqlstate or "unknown"}')) from exc
+    location_codes = sorted({(r['location_dataset_code'], r['location_dataset_sha256']) for r in raw},
+                            key=lambda item: tuple(str(v) for v in item))
+    location_file = dict(source='POSTGRES_ACCEPTANCE', view='dss_reference.v_daily_anchor_location_v4',
+                         status='LOADED', rows=len(locations))
+    source = dict(kind='POSTGRES_ACCEPTANCE', label_rule=label_rule,
+                  database=dict(target, guard='current_database() = dongthap_gis_acc'),
+                  locations=dict(view=location_file['view'], rows=len(locations),
+                                 location_dataset_codes=[dict(dataset_code=c, sha256=s) for c, s in location_codes],
+                                 daily_use_blocked={r['location_id']: r['daily_use_blocked'] for r in locations
+                                                    if r['daily_use_blocked']},
+                                 resolved_route_code={r['location_id']: r['resolved_route_code'] for r in locations
+                                                      if not r['daily_use_blocked']},
+                                 rule='research_use DAILY_ANCHOR_RESEARCH or the STRICT rule (migration 49)'),
+                  network=dict(_route_artifact_info(config, network), db_network_versions=networks,
+                               note='Chainage from the routes_v1 artifacts (same as CSV mode); the DB '
+                                    'resolved_route_code is reported per location.'))
+    if corrected:
+        source['observations'] = dict(view='dss_reference.v_observation_analysis', dataset_codes=codes, used=False,
+                                      note='CORRECTED values come from the label view only.')
+        source['labels'] = dict(kind='POSTGRES_ACCEPTANCE', view='dss_reference.v_daily_peak_label_sources_v4',
+                                dataset_codes=label_codes, dataset_versions=datasets)
+    else:
+        source['observations'] = dict(view='dss_reference.v_observation_analysis', dataset_codes=codes,
+                                      dataset_versions=datasets)
+    return values, locations, location_file, source
+
+
+def _daily_inputs(config, network, observation_type, label_rule, day=None):
+    if config['daily_source'] == 'POSTGRES_ACCEPTANCE':
+        return _postgres_inputs(config, network, observation_type, label_rule, day)
+    return _csv_inputs(config, network, observation_type, label_rule)
+
+
 @lru_cache(maxsize=16)
 def _anchor_counts(observation_type, anchor_policy, ec_mtime, location_key, network_key, snap_max_km):
     config = strict_config()
     values = _daily_values(observation_type)
     locations, _ = _locations(config)
     network = _network(config)
+    return _count_anchors(values, locations, anchor_policy, network, snap_max_km)
+
+
+def _count_anchors(values, locations, anchor_policy, network, snap_max_km):
     counts = {}
     for day, day_values in values.items():
         by_route, _ = daily_anchors.place_anchors(day_values, locations, anchor_policy, network, snap_max_km)
@@ -628,38 +810,50 @@ def _anchor_counts(observation_type, anchor_policy, ec_mtime, location_key, netw
 
 def clear_daily_caches():
     for cached in (_read_gate_links, _read_crosswalk, _route_network, _read_locations, _read_ec_rows, _typed_values,
-                   _anchor_counts):
+                   _anchor_counts, _file_sha256, _read_corrected_labels):
         cached.cache_clear()
 
 
-def _daily_choice(observation_type, anchor_policy, config):
+def _daily_choice(observation_type, anchor_policy, config, label_rule=None):
     observation_type = observation_type or config['default_observation_type']
     anchor_policy = anchor_policy or config['default_anchor_policy']
+    label_rule = label_rule or config['default_label_rule']
     if observation_type not in daily_anchors.OBSERVATION_TYPES:
         raise WorkspaceError(422, f'observation_type must be one of {sorted(daily_anchors.OBSERVATION_TYPES)}.')
     if anchor_policy not in daily_anchors.POLICIES:
         raise WorkspaceError(422, f'anchor_policy must be one of {list(daily_anchors.POLICIES)}.')
-    return observation_type, anchor_policy
+    if label_rule not in daily_anchors.LABEL_RULES:
+        raise WorkspaceError(422, f'label_rule must be one of {list(daily_anchors.LABEL_RULES)}.')
+    if label_rule == 'CORRECTED' and observation_type != 'daily_max_2peaks':
+        raise WorkspaceError(422, 'label_rule CORRECTED applies to observation_type daily_max_2peaks only.')
+    return observation_type, anchor_policy, label_rule
 
 
-def simulation_daily_dates(observation_type=None, anchor_policy=None):
+def simulation_daily_dates(observation_type=None, anchor_policy=None, label_rule=None):
     config = strict_config()
-    observation_type, anchor_policy = _daily_choice(observation_type, anchor_policy, config)
-    values = _daily_values(observation_type)
-    _, location_file = _locations(config)
-    location_path = _resolve(config['station_location_file'])
-    artifact = _resolve(config['route_artifact_dir']) / 'manifest.json'
-    counts = _anchor_counts(observation_type, anchor_policy, _mtime(DAILY_EC_PATH),
-                            (str(location_path), _mtime(location_path)), (str(artifact), _mtime(artifact)),
-                            config['snap_max_km'])
+    observation_type, anchor_policy, label_rule = _daily_choice(observation_type, anchor_policy, config, label_rule)
+    network = _network(config)
+    if config['daily_source'] == 'CSV' and label_rule == 'LEGACY':
+        values = _daily_values(observation_type)
+        _, location_file = _locations(config)
+        location_path = _resolve(config['station_location_file'])
+        artifact = _resolve(config['route_artifact_dir']) / 'manifest.json'
+        counts = _anchor_counts(observation_type, anchor_policy, _mtime(DAILY_EC_PATH),
+                                (str(location_path), _mtime(location_path)), (str(artifact), _mtime(artifact)),
+                                config['snap_max_km'])
+        _, _, _, source = _csv_inputs(config, network, observation_type, label_rule)
+    else:
+        values, locations, location_file, source = _daily_inputs(config, network, observation_type, label_rule)
+        counts = _count_anchors(values, locations, anchor_policy, network, config['snap_max_km'])
     items = sorted(values)
     return dict(items=items, anchor_counts={day: counts[day] for day in items},
                 observed_station_counts={day: len(values[day]) for day in items},
-                observation_type=observation_type, anchor_policy=anchor_policy, location_file=location_file)
+                observation_type=observation_type, anchor_policy=anchor_policy, label_rule=label_rule,
+                location_file=location_file, data_source=source)
 
 
 def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, observation_type=None,
-                           anchor_policy=None):
+                           anchor_policy=None, label_rule=None):
     try:
         if date.fromisoformat(day).isoformat() != day:
             raise ValueError
@@ -667,11 +861,11 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
         raise WorkspaceError(422, 'date must be YYYY-MM-DD with a valid calendar date.') from exc
     _validate_thresholds(open_below_ec, close_above_ec)
     config = strict_config()
-    observation_type, anchor_policy = _daily_choice(observation_type, anchor_policy, config)
+    observation_type, anchor_policy, label_rule = _daily_choice(observation_type, anchor_policy, config, label_rule)
     method = config['interpolation_method']
     network = _network(config)
-    locations, location_file = _locations(config)
-    day_values = _daily_values(observation_type).get(day, {})
+    values, locations, location_file, source = _daily_inputs(config, network, observation_type, label_rule, day)
+    day_values = values.get(day, {})
     by_route, observations = daily_anchors.place_anchors(day_values, locations, anchor_policy, network,
                                                          config['snap_max_km'])
     routes = [daily_anchors.route_summary(route_id, network, by_route[route_id]) for route_id in network.routes]
@@ -699,7 +893,8 @@ def simulation_daily_frame(day, open_below_ec=120.0, close_above_ec=150.0, obser
                                     observation_type=observation_type, anchor_policy=anchor_policy))
     month = monthly_inputs().get(day[:7]) or {}
     return dict(mode='DAILY_STRICT', observation_date=day, year_month=day[:7],
-                observation_type=observation_type, anchor_policy=anchor_policy,
+                observation_type=observation_type, anchor_policy=anchor_policy, label_rule=label_rule,
+                data_source=source,
                 policy_label=POLICY_LABELS[anchor_policy], layer_fully_verified=anchor_policy == 'STRICT',
                 interpolation_method=method, interpolation_method_status=config['interpolation_method_status'],
                 interpolation_method_label=config['interpolation_method_label'],

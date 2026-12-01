@@ -49,7 +49,7 @@ class SourceEnvironment(unittest.TestCase):
 
 class RouterRegistrationTests(unittest.TestCase):
     def test_acceptance_router_is_registered(self):
-        paths = {route.path for route in app.routes}
+        paths = set(app.openapi()['paths'])
         self.assertIn('/api/v1/acceptance/anchors', paths)
         self.assertIn('/api/v1/acceptance/daily-anchors', paths)
 
@@ -213,7 +213,8 @@ class Migration49FileTests(unittest.TestCase):
         text = (SQL / '49_daily_anchor_v4_acc.sql').read_text(encoding='utf-8')
         for privilege, role in re.findall(r'(?is)\bgrant\s+(.*?)\s+on\s+.*?\s+to\s+(\w+)', text):
             self.assertEqual((privilege.strip().upper(), role.lower()), ('SELECT', 'webgis_reader'))
-        for view in ('v_daily_anchor_location_v4', 'v_daily_anchor_v4', 'v_daily_peak_label_sources_v4'):
+        for view in ('v_daily_anchor_location_v4', 'v_daily_anchor_v4', 'v_daily_peak_label_sources_v4',
+                     'v_acceptance_source_versions'):
             self.assertIn(f'CREATE VIEW dss_reference.{view}', text)
             self.assertIn(view, (SQL / '49_daily_anchor_v4_acc_down.sql').read_text(encoding='utf-8'))
         self.assertIn('resolved_route_code', text)

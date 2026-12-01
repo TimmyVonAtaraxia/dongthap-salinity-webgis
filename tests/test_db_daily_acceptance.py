@@ -393,6 +393,23 @@ class RealDataTests(AcceptanceEnvironment):
                                                        observation_datasets=OBS_DATASETS))
         self.assertEqual(differences, [])
 
+    def test_equivalence_of_every_day_anchor_counts(self):
+        """daily-dates over the whole series: same days, same anchor and station counts in both sources."""
+        out, differences = {}, []
+        for policy in ('STRICT', 'RESEARCH'):
+            for observation_type in TYPES:
+                for rule in ('LEGACY', 'CORRECTED') if observation_type == 'daily_max_2peaks' else ('LEGACY',):
+                    params = dict(anchor_policy=policy, observation_type=observation_type, label_rule=rule)
+                    pg = strip(self.get(DATES, 'POSTGRES_ACCEPTANCE', **params))
+                    csv_body = strip(self.get(DATES, 'CSV', **params))
+                    key = f'{policy}/{observation_type}/{rule}'
+                    out[key] = dict(days=len(pg['items']), days_with_2plus_anchors=sum(
+                        v >= 2 for v in pg['anchor_counts'].values()), equal=pg == csv_body)
+                    if pg != csv_body:
+                        differences.append(key)
+        self._evidence('equivalence_daily_dates.json', dict(combinations=out, differences=differences))
+        self.assertEqual(differences, [])
+
     def test_equivalence_corrected_postgres_equals_csv_labels(self):
         with (PEAK_DIR / 'daily_peak_corrected.csv').open(encoding='utf-8-sig', newline='') as stream:
             complete = {(r['date'], r['station']): float(r['ec_max_first_published'])
