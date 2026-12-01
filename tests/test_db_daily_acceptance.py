@@ -27,6 +27,8 @@ APP_DSN = os.environ.get('ACC_APP_DSN')
 REAL = os.environ.get('ACC_EXPECT_DAILY_DATA') == '1'
 OBS_DATASETS = os.environ.get('ACC_OBSERVATION_DATASETS', 'EC_UNIFIED_20261129')
 V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
+# The approved location file of the acceptance load (owner decision 01/12/2026 section 3).
+V5 = ROOT / 'data/metadata/station_location_v5_20261201/station_location_v5.csv'
 PEAK_DIR = Path(__file__).resolve().parents[1] / 'data/derived/ec_peak_events_20261201'
 EVIDENCE = ROOT / 'outputs/acceptance_integration_20261201'
 FRAME = '/api/v1/workspace/simulation/daily-frame'
@@ -71,7 +73,7 @@ class AcceptanceEnvironment(unittest.TestCase):
     def setUp(self):
         environment = {k: v for k, v in os.environ.items()
                        if not k.startswith(('WEBGIS_DAILY', 'WEBGIS_ACC', 'WEBGIS_PEAK', 'WEBGIS_STATION_LOCATION'))}
-        environment.update(WEBGIS_RESEARCH_MODE='snapshot', WEBGIS_STATION_LOCATION_FILE=str(V4),
+        environment.update(WEBGIS_RESEARCH_MODE='snapshot', WEBGIS_STATION_LOCATION_FILE=str(V5),
                            WEBGIS_PEAK_EVENT_DIR=str(PEAK_DIR), WEBGIS_ACC_DSN=APP_DSN,
                            WEBGIS_ACC_OBSERVATION_DATASETS=self.datasets)
         configured = patch.dict(os.environ, environment, clear=True)
@@ -328,23 +330,32 @@ class RealDataTests(AcceptanceEnvironment):
             self.assertEqual(conn.execute("SELECT count(*) FROM dss_reference.v_daily_anchor_location_v4 "
                                           "WHERE daily_strict_ok").fetchone()[0], 0)
 
-    def test_rejected_and_display_only_locations_never_anchor(self):
+    def test_rejected_locations_never_anchor_and_ctct_only_in_research(self):
+        """v5: Hoa Dinh (REJECTED) and Tra Vinh (DISPLAY_ONLY) never anchor; Cau Truong Chinh Tri is a RESEARCH anchor
+        on the parallel branch and never a STRICT one."""
         import psycopg
         with psycopg.connect(APP_DSN) as conn:
-            rows = conn.execute("""SELECT canonical_station, daily_research_ok FROM dss_reference.v_daily_anchor_location_v4
-                                   WHERE canonical_station IN ('HOA_DINH', 'TRA_VINH', 'CAU_TRUONG_CHINH_TRI')""").fetchall()
+            rows = dict(conn.execute("""SELECT canonical_station, bool_or(daily_research_ok)
+                                        FROM dss_reference.v_daily_anchor_location_v4
+                                        WHERE canonical_station IN ('HOA_DINH', 'TRA_VINH', 'CAU_TRUONG_CHINH_TRI')
+                                        GROUP BY 1""").fetchall())
+            strict = conn.execute("""SELECT count(*) FROM dss_reference.v_daily_anchor_location_v4
+                                     WHERE canonical_station = 'CAU_TRUONG_CHINH_TRI' AND daily_strict_ok""").fetchone()[0]
             days = [r[0] for r in conn.execute("""SELECT DISTINCT observation_date::text FROM dss_reference.v_observation_analysis
                      WHERE canonical_station IN ('HOA_DINH', 'CAU_TRUONG_CHINH_TRI') AND aggregation_type='tidal_peak_pm'
                      ORDER BY 1 LIMIT 12""")]
-        self.assertTrue(rows)
-        self.assertFalse([r for r in rows if r[1]])
+        self.assertFalse(rows.get('HOA_DINH'))
+        self.assertFalse(rows.get('TRA_VINH'))
+        self.assertTrue(rows.get('CAU_TRUONG_CHINH_TRI'))
+        self.assertEqual(strict, 0)
         self.assertTrue(days)
         for day in days:
             for policy in ('STRICT', 'RESEARCH'):
                 observed = {o['station']: o for o in self.pg(day, policy)['daily_station_observations']}
-                for name in ('HOA_DINH', 'CAU_TRUONG_CHINH_TRI'):
-                    if name in observed:
-                        self.assertFalse(observed[name]['is_anchor'], (day, policy, name))
+                if 'HOA_DINH' in observed:
+                    self.assertFalse(observed['HOA_DINH']['is_anchor'], (day, policy))
+                if policy == 'STRICT' and 'CAU_TRUONG_CHINH_TRI' in observed:
+                    self.assertFalse(observed['CAU_TRUONG_CHINH_TRI']['is_anchor'], day)
 
     def test_insert_into_frozen_dataset_is_rejected(self):
         import psycopg
