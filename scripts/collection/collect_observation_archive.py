@@ -137,5 +137,5 @@ if __name__ == '__main__':
     parser.add_argument('--max-articles', type=int, choices=range(1, 51), default=24)
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
-    collect(args.out or ROOT / 'data/external' / datetime.now(timezone.utc).strftime('observation_archive_%Y%m%dT%H%M%S%fZ'),
+    collect(args.out or ROOT / 'data/staging' / datetime.now(timezone.utc).strftime('observation_archive_%Y%m%dT%H%M%S%fZ'),
             args.pages, args.max_articles)

@@ -52,13 +52,21 @@ TREE_NOTES = {
     "sql": "Migration 00–50 (42–50 chỉ nghiệm thu)", "scripts": "Thu thập, kiểm tra, vận hành, nghiên cứu",
     "scripts/prospective": "Chu kỳ V2, neo, chấm, snapshot", "scripts/live": "Thu dữ liệu sống",
     "scripts/acc": "Môi trường nghiệm thu 8016", "scripts/spatial": "Nghiên cứu nội suy, kiểm tài sản khóa",
+    "scripts/collection": "Tải nguồn một lần", "scripts/processing": "Chuẩn hóa, dựng bộ dữ liệu",
+    "scripts/training": "Huấn luyện, đóng gói mô hình (ghi artifact)", "scripts/evaluation": "Thí nghiệm, đánh giá nghiên cứu",
+    "scripts/audit": "Kiểm dữ liệu, nhãn, nguồn", "scripts/db": "Migration, quyền, đồng bộ PostgreSQL",
+    "scripts/ops": "Kiểm môi trường, sổ, truy cập",
     "tools": "CLI: python -m tools …", "data": "Dữ liệu (nhiều thư mục lớn không nằm trong Git)",
-    "data/raw": "Dữ liệu gốc", "data/external": "Nguồn ngoài, mỗi bộ có manifest.json",
+    "data/raw": "Dữ liệu nguồn theo lĩnh vực", "data/external": "10 nguồn bị ghim cho scheduler/chạy bóng (README)",
     "data/derived": "Dữ liệu dẫn xuất (EC hợp nhất 20261129 = phục vụ)", "data/live": "Kho dữ liệu sống (scheduler ghi)",
     "data/prospective": "Sổ phát hành V2 (append-only)", "data/holdout": "Protocol đóng băng",
-    "data/models": "Registry, biên cửa sông", "data/metadata": "Danh mục trạm, vị trí v3–v5, crosswalk",
+    "data/models": "Registry, biên cửa sông", "data/metadata": "Trạm, cống, nguồn, lược đồ, path_map.csv",
+    "data/spatial": "Ranh giới, mạng sông, tuyến", "data/research": "Snapshot phục vụ, mẫu EC tháng, nhật ký tìm nguồn",
+    "data/staging": "Dữ liệu mới, chưa xác minh", "data/archive": "Phiên bản đã bị thay thế",
     "runs": "Artifact mô hình", "runs/daily_ec": "Mô hình ngày V1/V2 (khóa)", "runs/multivariate_ec": "Mô hình tháng (khóa)",
-    "outputs": "Bằng chứng nghiên cứu theo đợt", "tests": "Test Python và Node", "docs": "Tài liệu",
+    "outputs": "Bằng chứng theo đề tài: tháng, ngày, không gian, chất lượng, nghiệm thu, vận hành", "tests": "Test Python và Node",
+    "docs": "Tài liệu: hub ở gốc; operations, research, thesis, system, history",
+    "reports": "Báo cáo sinh ra (UAT, dọn repo, bộ dựng Word 19/11)",
     "config": "Cấu hình lớp ngày, nguồn", "archive": "Lưu trữ có MANIFEST.json",
 }
 
@@ -114,7 +122,7 @@ RUN = [
 DOCS = [
     ("README.md", "Điểm bắt đầu: RUN / SETUP / REBUILD"), ("PROJECT_MAP.md", "File nào làm gì"),
     ("docs/SYSTEM_ARCHITECTURE.md", "10 sơ đồ Mermaid"), ("docs/SOURCE_OF_TRUTH.md", "Bản nào là gốc"),
-    ("docs/DATA_CATALOG.csv", "121 tài sản dữ liệu"), ("docs/DATABASE_GUIDE.md", "CSDL chính và nghiệm thu"),
+    ("docs/DATA_CATALOG.csv", "Danh mục tài sản dữ liệu (cột lifecycle)"), ("docs/DATABASE_GUIDE.md", "CSDL chính và nghiệm thu"),
     ("docs/RESEARCH_GUIDE.md", "Kết quả chính thức và bản đã thay"), ("docs/OPERATIONS_GUIDE.md", "Vận hành, sự cố, sao lưu"),
     ("docs/ARCHIVE_INDEX.md", "Thu hồi, lưu trữ, khôi phục"), ("docs/workspace_inventory.csv", "Kiểm kê thư mục"),
     ("CLAUDE.md", "Quy tắc khoa học, mô hình"), ("docs/thesis/tong_quan_du_an_2026-12-01.md", "Tổng quan không đường dẫn"),
@@ -123,7 +131,7 @@ DOCS = [
 
 
 def git_files():
-    out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
+    out = subprocess.run(["git", "-c", "core.quotepath=off", "ls-files"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8").stdout
     return [f for f in out.split("\n") if f and not f.startswith(EXCLUDE) and "/." not in f]
 
 
@@ -313,7 +321,7 @@ input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);bor
 <div class="two"><div class="box"><h4>Chính</h4><ul><li>Thư mục <code>D:\\Study\\TLCN</code>, nhánh <code>collectData</code></li><li>Web cổng 8000 (<code>start.ps1</code>), khởi động khi cần</li><li>CSDL <code>dongthap_gis</code>, migration 00–40; 41 chưa áp dụng</li><li>Lớp ngày đọc CSV (config <code>spatial_daily_strict.json</code>)</li></ul></div>
 <div class="box"><h4>Nghiệm thu</h4><ul><li>Thư mục <code>D:\\Study\\TLCN-acc</code>, nhánh <code>acceptance/wp-cd-20261201</code></li><li>Web cổng 8016 (<code>scripts/acc/serve_8016.py</code>)</li><li>CSDL <code>dongthap_gis_acc</code>, thêm migration 42–50</li><li>Chức năng ở đây <b>chưa</b> triển khai lên hệ thống chính</li></ul></div></div></section>
 <section id="csdl"><h2>CSDL <code>dongthap_gis</code> (catalog chỉ đọc 01/12/2026)</h2>{schemas}<p class="sub">Chi tiết: <a href="docs/DATABASE_GUIDE.md">DATABASE_GUIDE.md</a></p></section>
-<section id="du-lieu"><h2>Data Catalog và Source of Truth</h2><p class="sub">Xem bản nào là gốc: <a href="docs/SOURCE_OF_TRUTH.md">SOURCE_OF_TRUTH.md</a>. CSV đầy đủ (35 cột): <a href="docs/DATA_CATALOG.csv">DATA_CATALOG.csv</a>. "Số quan trắc" chỉ ghi khi đã xác minh tệp quan trắc chính.</p>
+<section id="du-lieu"><h2>Data Catalog và Source of Truth</h2><p class="sub">Xem bản nào là gốc: <a href="docs/SOURCE_OF_TRUTH.md">SOURCE_OF_TRUTH.md</a>. CSV đầy đủ (36 cột): <a href="docs/DATA_CATALOG.csv">DATA_CATALOG.csv</a>. "Số quan trắc" chỉ ghi khi đã xác minh tệp quan trắc chính.</p>
 <input id="cq" type="search" placeholder="Lọc catalog…" autocomplete="off">{catalog}</section>
 <section id="mo-hinh"><h2>Mô hình đang dùng</h2>{models}<h4 style="margin-top:14px">Benchmark chính (hồi cứu, không phải kiểm định mù)</h4>{bench}<p class="sub">Chỉ so trong cùng giao thức. Chi tiết: <a href="docs/RESEARCH_GUIDE.md">RESEARCH_GUIDE.md</a></p></section>
 <section id="lich"><h2>Scheduler và sổ phát hành</h2>{tasks}<h4 style="margin-top:14px">Sổ phát hành</h4>{logs}<p class="sub">Xử lý sự cố: <a href="docs/OPERATIONS_GUIDE.md">OPERATIONS_GUIDE.md</a> mục 4.</p></section>

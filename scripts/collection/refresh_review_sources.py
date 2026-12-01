@@ -10,7 +10,7 @@ from scripts.collection.fetch_public_research_data import download, write_json
 ROOT = Path(__file__).resolve().parents[2]
 
 def main():
-    out = ROOT / 'data/external' / datetime.now(timezone.utc).strftime('source_review_%Y%m%dT%H%M%SZ')
+    out = ROOT / 'data/staging' / datetime.now(timezone.utc).strftime('source_review_%Y%m%dT%H%M%SZ')
     out.mkdir(exist_ok=False)
     raw = ROOT / 'data/raw/observations/ec_recovery_20261011'
     manifest = json.loads((raw / 'ec_recovery_manifest.json').read_text(encoding='utf-8'))

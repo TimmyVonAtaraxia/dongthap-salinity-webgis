@@ -21,7 +21,8 @@ Cập nhật 01/12/2026 (nhánh `collectData`). Đây là điểm bắt đầu d
 | File nào làm gì, hàm nào, chạy gì | [PROJECT_MAP.md](PROJECT_MAP.md) |
 | Sơ đồ kiến trúc và 10 luồng | [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) |
 | Bản nào là gốc | [docs/SOURCE_OF_TRUTH.md](docs/SOURCE_OF_TRUTH.md) |
-| Danh mục 121 tài sản dữ liệu | [docs/DATA_CATALOG.csv](docs/DATA_CATALOG.csv) |
+| Danh mục tài sản dữ liệu (cột `lifecycle`: ACTIVE, FROZEN, RESEARCH, STAGING, SUPERSEDED, LEGACY, REPRODUCIBLE, DUPLICATE_CANDIDATE) | [docs/DATA_CATALOG.csv](docs/DATA_CATALOG.csv) |
+| Đường dẫn cũ (trước 02/12/2026) nay ở đâu | [data/metadata/path_map.csv](data/metadata/path_map.csv) |
 | CSDL | [docs/DATABASE_GUIDE.md](docs/DATABASE_GUIDE.md) |
 | Kết quả nghiên cứu chính thức và bản đã thay | [docs/RESEARCH_GUIDE.md](docs/RESEARCH_GUIDE.md) |
 | Vận hành, scheduler, sự cố, sao lưu | [docs/OPERATIONS_GUIDE.md](docs/OPERATIONS_GUIDE.md) |
@@ -35,6 +36,26 @@ Cập nhật 01/12/2026 (nhánh `collectData`). Đây là điểm bắt đầu d
 - 🔴 **ghi dữ liệu, CSDL hoặc artifact**: chỉ chạy khi chủ động muốn thay đổi.
 
 **Khung cấm:** không thao tác trong `D:\Study\TLCN` lúc **08:45–09:45 và 16:45–17:45** (giờ Việt Nam). Lúc đó các tác vụ dự báo đang chạy.
+
+## Cấu trúc thư mục
+
+```text
+backend/  frontend/  sql/  tests/  tools/  config/     mã ứng dụng, migration, test, CLI, cấu hình
+data/
+  raw/<lĩnh vực>/<bộ dữ liệu>   nguồn gốc: observations, hydrology, meteorology, tides, oceanography,
+                                terrain, climate, spatial, salinity_models, supplied
+  external/                     10 nguồn bị ghim cho scheduler/chạy bóng đến sau 31/05/2027
+  derived/  metadata/  spatial/  models/  research/  holdout/  live/  prospective/  staging/  archive/
+runs/                           artifact mô hình (khóa)
+outputs/                        bằng chứng: monthly_research, daily_research, spatial, data_quality,
+                                acceptance, operations
+scripts/                        prospective, live (scheduler); collection, processing, training,
+                                evaluation, audit, spatial, db, ops, acc, tuning, utilities
+docs/                           hub ở gốc; operations, research, thesis, system, history
+reports/  archive/              báo cáo sinh ra; tệp lưu trữ có MANIFEST
+```
+
+Mỗi thư mục lớn có `README.md` riêng: [data/](data/README.md), [data/external/](data/external/README.md), [outputs/](outputs/README.md), [scripts/](scripts/README.md). Các ngoại lệ vẫn ở vị trí cũ được ghi rõ lý do trong các README đó.
 
 ---
 
