@@ -94,6 +94,14 @@ def sql_side(dsn):
     return out
 
 
+def safe_sql_side(dsn):
+    """SQL-side counts; a connection failure here must not discard the frame comparison."""
+    try:
+        return sql_side(dsn)
+    except Exception as error:  # noqa: BLE001 - recorded in the evidence instead
+        return dict(error=f"{type(error).__name__}: {error}")
+
+
 def main():
     app_dsn, owner_dsn = os.environ.get("ACC_APP_DSN"), os.environ.get("ACC_DB_DSN")
     if not app_dsn or not owner_dsn:
@@ -148,7 +156,7 @@ def main():
             print(key, summary[key], flush=True)
     result = dict(checked_at_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
                   seconds=round(time.time() - started, 1), frames_compared=frames,
-                  differences=len(differences), combinations=summary, sql=sql_side(owner_dsn),
+                  differences=len(differences), combinations=summary, sql=safe_sql_side(owner_dsn),
                   rule="frames equal except data_source and location_file; every date of both sources")
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"reconciliation_full{TAG}.json").write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str) + "\n",
