@@ -219,7 +219,7 @@ def audit_project(root):
         except (OSError, ValueError, csv.Error, UnicodeError) as exc:
             check("FAIL", "raw_" + code, str(exc))
         try:
-            kml = (root / "data/raw/gis/spatial" if (root / "data/raw/gis/spatial").is_dir() else root / "data/raw/spatial") / (base + "__station-location.kml")
+            kml = root / "data/raw/ec/mrc" / (base + "__station-location.kml")
             capture(kml)
             feature = station_feature(kml, code)
             original = (root / "data/raw/ec/mrc" if (root / "data/raw/ec/mrc").is_dir() else root / "data/raw/mrc_conductivity") / kml.name
@@ -232,7 +232,7 @@ def audit_project(root):
             check("FAIL", "station_kml_" + code, str(exc))
     monthly_rows = []
     try:
-        path = root / "data/processed/master_timeseries.csv"
+        path = root / "data/derived/pipeline_v1/master_timeseries.csv"
         if not path.exists():
             path = root / "data/archive/legacy_analysis/master_timeseries.csv"
             check("WARN", "archived_master", "Auditing archived master explicitly; not an active training input")

@@ -145,7 +145,7 @@ def parse_nino():
 def prepare():
     OUT.mkdir(parents=True, exist_ok=True)
     save_json(OUT / "protocol.json", PROTOCOL)
-    source_paths = [ROOT / "data/research/mrc_ec_monthly_samples.csv", ROOT / "data/features/10_monthly_feature_v2.csv",
+    source_paths = [ROOT / "data/research/mrc_ec_monthly_samples.csv", ROOT / "data/derived/pipeline_v1/features/10_monthly_feature_v2.csv",
                     ROOT / "data/raw/meteorology/openmeteo/openmeteo_all_stations_daily.csv",
                     ROOT / "data/external/uhslc_vungtau_hourly_20261030/vungtau_383b_daily_max.csv",
                     ROOT / "data/external/research_tls_20261010_215230/tanchau_discharge_monthly.csv"]

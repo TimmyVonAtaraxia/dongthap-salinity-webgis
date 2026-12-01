@@ -38,7 +38,7 @@ RULES = [
     ("data/derived/ec_unified_20261130", "derived_observation", "RESEARCH", "Bộ EC hợp nhất bản nghiên cứu 30/11"),
     ("data/derived/ec_peak_events_20261201", "derived_observation", "ACCEPTANCE", "Sự kiện đỉnh triều, lần xuất hiện, bản sửa, nhãn ngày đã sửa (WP C)"),
     ("data/live", "live_store", "LIVE_APPEND", "Kho dữ liệu sống mùa 2026-27"),
-    ("data/prospective_v3", "protocol", "RESEARCH", "Bản nháp protocol chạy bóng V3 (chưa từng đăng ký scheduler)"),
+    ("data/archive/prospective_v3", "protocol", "RESEARCH", "Bản nháp protocol chạy bóng V3 (chưa từng đăng ký scheduler)"),
     ("data/prospective", "issue_log", "LIVE_APPEND", "Sổ phát hành V2, neo hash, điểm chấm, log chu kỳ"),
     ("data/holdout/prospective", "protocol", "FROZEN", "Protocol kiểm định triển vọng (V1 lưu vết, V2 hiệu lực)"),
     ("data/holdout", "protocol", "FROZEN", "Tập holdout đóng băng của mô hình ngày V1/V2"),
@@ -74,7 +74,7 @@ RULES = [
     ("data/8file", "metadata", "REFERENCE", "Bộ 8 tệp người dùng cung cấp (cống, trạm, quy tắc, quan trắc)"),
     ("data/biengioi", "gis", "SERVING", "Ranh giới hành chính và hành lang sông Tiền"),
     ("data/network", "gis", "ACCEPTANCE", "Tuyến sông routes_v1 (Cửa Tiểu, Cửa Đại)"),
-    ("data/processed", "derived_observation", "REFERENCE", "Dữ liệu đã xử lý (GIS, EC, GloFAS)"),
+    ("data/derived/pipeline_v1", "derived_observation", "REFERENCE", "Dữ liệu đã xử lý (GIS, EC, GloFAS)"),
     ("data/staging", "staging", "TEMP_OR_REBUILDABLE", "Dữ liệu trung gian"),
     ("data/features", "derived_observation", "RESEARCH", "Bảng đặc trưng tháng v2"),
     ("data/metadata/contracts", "config", "SERVING", "Hợp đồng dữ liệu cống"),
@@ -209,8 +209,8 @@ def units():
     out += children("data/models") + children("data/research") + children("data/holdout")
     out += [f"data/raw/{a.name}/{b.name}" for a in sorted((ROOT / "data/raw").iterdir()) if a.is_dir()
             for b in sorted(a.iterdir())]
-    out += ["data/live", "data/prospective", "data/prospective_v3", "data/8file", "data/biengioi", "data/network",
-            "data/processed", "data/staging", "data/features", "data/metadata/contracts", "data/archive",
+    out += ["data/live", "data/prospective", "data/archive/prospective_v3", "data/8file", "data/biengioi", "data/network",
+            "data/derived/pipeline_v1", "data/staging", "data/features", "data/metadata/contracts", "data/archive",
             "data/metadata/gates/irrigation_gates_template.csv"]
     out += children("runs")
     for tag, base in EXTRA_ROOTS.items():

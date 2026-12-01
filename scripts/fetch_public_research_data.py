@@ -195,7 +195,7 @@ def main():
     parser.add_argument("--out", type=Path, default=ROOT / "data/external/research_step07")
     parser.add_argument("--weather-start", default="1985-01-01")
     parser.add_argument("--weather-end", help="Optional completed date, e.g. 2026-09-30. Adds both stations' ERA5.")
-    parser.add_argument("--master", type=Path, default=ROOT / "data/processed/master_timeseries.csv")
+    parser.add_argument("--master", type=Path, default=ROOT / "data/derived/pipeline_v1/master_timeseries.csv")
     args = parser.parse_args()
     try:
         args.out.mkdir(parents=True, exist_ok=False)

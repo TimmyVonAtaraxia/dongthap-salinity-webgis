@@ -91,7 +91,7 @@ def compile_data():
     for code, short, name, role in [('MRC_VN_019805', 'MYTHO', 'Mỹ Tho', 'Trạm lịch sử khu vực Tiền Giang'),
                                     ('MRC_VN_019803', 'TANCHAU', 'Tân Châu', 'Trạm thượng lưu tham chiếu; không đồng nhất với điểm Đồng Tháp')]:
         group = [r for r in mrc if r['site_code'] == code]
-        kml = next((ROOT / 'data/raw/gis/spatial').glob('*' + code[-6:] + '*'))
+        kml = next((ROOT / 'data/raw/ec/mrc').glob('*' + code[-6:] + '*.kml'))
         xml = ET.parse(kml)
         coord = xml.find('.//{http://www.opengis.net/kml/2.2}Point/{http://www.opengis.net/kml/2.2}coordinates')
         lon, lat, *_ = map(float, coord.text.strip().split(','))

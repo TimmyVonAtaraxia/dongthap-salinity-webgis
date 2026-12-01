@@ -5,7 +5,7 @@ Two modes:
   --run      requires a committed search_space.json identical to a fresh declaration; fits, selects, packages.
 
 Never touches data/models/, runs/daily_ec/, the V2 protocol or serving code. Candidates go to
-runs/daily_ec_v3_candidates/ and data/prospective_v3/ inside the audit worktree.
+runs/daily_ec_v3_candidates/ and data/archive/prospective_v3/ inside the audit worktree.
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ from scripts.audit import common, temporal_coverage  # noqa: E402
 
 OUT = WORKTREE / "outputs/daily_v3_tuning"
 RUNS = WORKTREE / "runs/daily_ec_v3_candidates"
-SHADOW = WORKTREE / "data/prospective_v3"
+SHADOW = WORKTREE / "data/archive/prospective_v3"
 VERSION = "20261130T_DAILY_V3_CAND"
 STATIONS = ("RACH_MUONG", "VAM_KENH", "VAM_GIONG")  # LONG_HAI excluded: Task 2 gives < 100 pairs at every h
 HORIZONS = (1, 3, 7)
@@ -522,7 +522,7 @@ def write_shadow_protocol(model_hashes, selected) -> None:
         "comparison": "Score V3 and V2 on identical issue dates/station/h and the same V2 labels.",
         "interim_reports": v2["interim_reports"], "final_report": v2["final_report"],
         "no_mid_season_change": True,
-        "shadow_issue_log": "data/prospective_v3/shadow_issue_log.csv (separate from data/prospective/daily_issue_log.csv)",
+        "shadow_issue_log": "data/archive/prospective_v3/shadow_issue_log.csv (separate from data/prospective/daily_issue_log.csv)",
         "shadow_start_date": "set at commit time: the day after the commit date (Asia/Ho_Chi_Minh)",
         "v2_protocol_sha256": sha(common.SOURCE / "data/holdout/prospective_2026_27_protocol_v2.json"),
         "evaluation_status": "exploratory_after_holdout",
