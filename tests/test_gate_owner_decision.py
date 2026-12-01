@@ -6,9 +6,9 @@ from pathlib import Path
 from backend.domain import daily_anchors as da
 
 ROOT = Path(__file__).resolve().parents[1]
-DECISION = ROOT / "data/metadata/gate_link_review_20261201/owner_decision_20261201.csv"
-LINKS = ROOT / "data/metadata/gate_river_link_reviewed.csv"
-CROSSWALK = ROOT / "data/metadata/gate_crosswalk_db_catalog.csv"
+DECISION = ROOT / "data/metadata/gates/gate_link_review_20261201/owner_decision_20261201.csv"
+LINKS = ROOT / "data/metadata/gates/gate_river_link_reviewed.csv"
+CROSSWALK = ROOT / "data/metadata/gates/gate_crosswalk_db_catalog.csv"
 
 
 def rows(path):

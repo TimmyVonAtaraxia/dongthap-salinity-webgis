@@ -146,7 +146,7 @@ def gate_template(kind: str, gate_code: str | None = None):
         raise WorkspaceError(404, detail='Không có mẫu này.')
     name = 'station_gate_link.json' if kind == 'link' else 'gate_' + kind + '.json'
     try:
-        data = store.read_json(Path('data/contracts') / name)
+        data = store.read_json(Path('data/metadata/contracts') / name)
         if not isinstance(data, dict):
             raise ValueError('Template must be an object.')
         records = data.get('observations', {})

@@ -291,7 +291,7 @@ def audit_project(root):
             check("FAIL", "boundary_structure_" + path.name, str(exc))
     check("WARN", "boundary_provenance", "Source, effective dates, topology and database import need separate verification")
     try:
-        _, gates = read_csv(root / "data/irrigation_gates_template.csv")
+        _, gates = read_csv(root / "data/metadata/gates/irrigation_gates_template.csv")
         report["gate_template_rows"] = len(gates)
         check("WARN", "gate_catalog", "Template rows: " + str(len(gates)) + "; this is not the database gate count or evidence of real gates")
     except (OSError, ValueError, csv.Error, UnicodeError) as exc:

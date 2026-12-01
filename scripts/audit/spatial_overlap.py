@@ -23,7 +23,7 @@ from scripts.audit import common
 
 GRIT = common.SOURCE / "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
 MASTER = common.SOURCE / "data/metadata/station_master_v2.csv"
-COORDS = common.SOURCE / "data/metadata/station_coordinates_manual_20261129.csv"
+COORDS = common.SOURCE / "data/metadata/stations/station_coordinates_manual_20261129.csv"
 CANDIDATES = ["HOA_DINH", "XUAN_HOA", "TAN_MY_CHANH", "CAU_CHO_GAO", "RACH_MUONG", "BINH_DAI"]
 CURRENT_AXIS = {"MY_THUAN": 77.359, "DONG_TAM": 112.0, "MY_THO": 120.0, "VAM_GIONG": 150.566,
                 "LONG_HAI": 162.826, "VAM_KENH": 173.152}

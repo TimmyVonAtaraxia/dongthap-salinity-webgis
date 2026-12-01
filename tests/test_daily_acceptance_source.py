@@ -16,7 +16,7 @@ from backend.services import spatial_simulation as simulation
 
 ROOT = Path(__file__).resolve().parents[1]
 SQL = ROOT / 'sql'
-V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
+V4 = ROOT / 'data/archive/metadata/station_location_v4_20261201/station_location_v4.csv'
 PEAK_DIR = Path(__file__).resolve().parents[1] / 'data/derived/ec_peak_events_20261201'
 DAY = '2026-01-15'
 FRAME = '/api/v1/workspace/simulation/daily-frame'

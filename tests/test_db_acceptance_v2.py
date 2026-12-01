@@ -21,7 +21,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
 SQL = ROOT / "sql"
 SPATIAL = ROOT  # inputs now live in this acceptance worktree
-V4_FILE = SPATIAL / "data/metadata/station_location_v4_20261201/station_location_v4.csv"
+V4_FILE = SPATIAL / "data/archive/metadata/station_location_v4_20261201/station_location_v4.csv"
 PEAK_DIR = SPATIAL / "data/derived/ec_peak_events_20261201"
 TOPOLOGY_DIR = SPATIAL / "outputs/topology_review_20261201"
 # Same blobs as branch fix/daily-map-strict (worktree TLCN-mapfix removed 01/12/2026); read the tracked copy.

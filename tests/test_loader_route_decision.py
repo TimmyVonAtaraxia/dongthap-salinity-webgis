@@ -15,8 +15,8 @@ acc = importlib.util.module_from_spec(spec)
 sys.modules["load_acceptance"] = acc
 spec.loader.exec_module(acc)
 
-V4 = ROOT / "data/metadata/station_location_v4_20261201/station_location_v4.csv"
-V5 = ROOT / "data/metadata/station_location_v5_20261201/station_location_v5.csv"
+V4 = ROOT / "data/archive/metadata/station_location_v4_20261201/station_location_v4.csv"
+V5 = ROOT / "data/metadata/stations/station_location_v5_20261201/station_location_v5.csv"
 DECISIONS = ROOT / "data/spatial/river_network/route_decision_20261201/route_decision.csv"
 TOPOLOGY = ROOT / "outputs/topology_review_20261201"
 ROUTES = ROOT / "data/spatial/river_network/routes_v1"

@@ -8,7 +8,7 @@ from backend.domain import daily_anchors as da
 from backend.services import spatial_simulation as simulation
 
 ROOT = Path(__file__).resolve().parents[1]
-V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
+V4 = ROOT / 'data/archive/metadata/station_location_v4_20261201/station_location_v4.csv'
 DAY = '2026-01-15'  # VK, LH, VG, HD, TMC have both tidal peaks (HD is REJECTED)
 
 

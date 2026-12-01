@@ -14,8 +14,8 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 META = ROOT / "data/metadata"
 EXTERNAL = ROOT / "data/external"
-COORDINATES = META / "station_coordinates_manual_20261129.csv"
-ALIASES = META / "station_alias_20261129.csv"
+COORDINATES = META / "stations/station_coordinates_manual_20261129.csv"
+ALIASES = META / "stations/station_alias_20261129.csv"
 GRIT = ROOT / "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
 GRIT_SOURCE = GRIT.relative_to(ROOT).as_posix()
 AXIS_CLASSES = {"TIEN_MAIN_AXIS", "CUA_TIEU_AXIS"}
@@ -320,7 +320,7 @@ def catalog() -> pd.DataFrame:
 if __name__ == "__main__":
     META.mkdir(parents=True, exist_ok=True)
     station_path = META / "station_master_v2.csv"
-    catalog_path = META / "data_catalog_20261129.csv"
+    catalog_path = META / "sources/data_catalog_20261129.csv"
     station_frame = stations()
     station_frame.to_csv(station_path, index=False, encoding="utf-8-sig")
     aliases = pd.concat([station_frame[["source_station_id", "station_id", "canonical_station", "original_name"]],

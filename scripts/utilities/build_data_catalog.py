@@ -77,9 +77,9 @@ RULES = [
     ("data/processed", "derived_observation", "REFERENCE", "Dữ liệu đã xử lý (GIS, EC, GloFAS)"),
     ("data/staging", "staging", "TEMP_OR_REBUILDABLE", "Dữ liệu trung gian"),
     ("data/features", "derived_observation", "RESEARCH", "Bảng đặc trưng tháng v2"),
-    ("data/contracts", "config", "SERVING", "Hợp đồng dữ liệu cống"),
+    ("data/metadata/contracts", "config", "SERVING", "Hợp đồng dữ liệu cống"),
     ("data/archive", "legacy", "LEGACY", "Dữ liệu cũ DO_NOT_USE"),
-    ("data/irrigation_gates_template.csv", "config", "REFERENCE", "Mẫu nhập cống"),
+    ("data/metadata/gates/irrigation_gates_template.csv", "config", "REFERENCE", "Mẫu nhập cống"),
     ("runs/daily_ec_v3_candidates", "model_artifact", "RESEARCH", "Ứng viên mô hình ngày V3 (chỉ thực nghiệm)"),
     ("runs/daily_ec", "model_artifact", "FROZEN_SERVING", "Artifact mô hình EC ngày V1/V2"),
     ("runs/multivariate_ec", "model_artifact", "FROZEN_SERVING", "Artifact mô hình EC tháng 3 trạm"),
@@ -132,12 +132,12 @@ KNOWN = {
     "runs/multivariate_ec": dict(runtime_dependency="YES (web)", source_of_truth="YES",
         version="MYTHO 20261108T_HYDROLOGY_PRIMARY_V1; MYTHUAN 20261104T_MYTHUAN_3STATION; TANCHAU 20261023T041813Z"),
     "data/metadata/station_master_v2.csv": dict(coordinate_status="NOT_VERIFIED per station (see station_location_v5)", source_of_truth="YES (station identity)"),
-    "data/metadata/station_location_v5_20261201": dict(canonical_path="data/metadata/station_location_v5_20261201/station_location_v5.csv",
+    "data/metadata/stations/station_location_v5_20261201": dict(canonical_path="data/metadata/stations/station_location_v5_20261201/station_location_v5.csv",
         coordinate_status="VERIFIED/APPROXIMATE/PENDING per row (review_state)", runtime_dependency="YES (web 8000 CSV daily layer; acceptance 8016 via dongthap_gis_acc)",
         source_of_truth="YES (current station coordinates)", notes="Default in config/spatial_daily_strict.json; loaded into dongthap_gis_acc (integration acceptance 01/12: 103 rows, 5 RESEARCH anchors, STRICT 0)."),
-    "data/metadata/station_location_v4_20261201": dict(coordinate_status="per row", source_of_truth="NO (superseded by v5)",
+    "data/archive/metadata/station_location_v4_20261201": dict(coordinate_status="per row", source_of_truth="NO (superseded by v5)",
         notes="Used by the private-cluster trial load and tests/test_daily_acceptance_source.py; not the loaded version."),
-    "data/metadata/station_location_v3_20261201": dict(coordinate_status="per row", source_of_truth="NO (contract and history)",
+    "data/archive/metadata/station_location_v3_20261201": dict(coordinate_status="per row", source_of_truth="NO (contract and history)",
         notes="Manifest records original worktree paths (TLCN-spatial) as provenance."),
     "data/external/multivariate_weather": dict(parameter="precipitation, temperature, wind (ERA5 monthly)", runtime_dependency="YES (web)",
         consumers_verified="backend/repositories/multivariate_inputs.py"),
@@ -167,9 +167,9 @@ WEB_READS = {
     "data/external/zenodo_salinity_rasters_20261129": "backend/services/spatial_simulation.py point_values.csv",
     "data/derived/ec_peak_events_20261201": "config/spatial_daily_strict.json peak_event_dir (CORRECTED label rule)",
     "data/spatial/river_network/route_decision_20261201": "config/spatial_daily_strict.json route_decision_file",
-    "data/metadata/station_location_v5_20261201": "config/spatial_daily_strict.json station_location_file (daily strict layer, port 8000 CSV mode)",
-    "data/metadata/gate_river_link_reviewed.csv": "config/spatial_daily_strict.json gate_river_link_file",
-    "data/metadata/gate_crosswalk_db_catalog.csv": "config/spatial_daily_strict.json gate_crosswalk_file",
+    "data/metadata/stations/station_location_v5_20261201": "config/spatial_daily_strict.json station_location_file (daily strict layer, port 8000 CSV mode)",
+    "data/metadata/gates/gate_river_link_reviewed.csv": "config/spatial_daily_strict.json gate_river_link_file",
+    "data/metadata/gates/gate_crosswalk_db_catalog.csv": "config/spatial_daily_strict.json gate_crosswalk_file",
     "data/network": "config/spatial_daily_strict.json route_artifact_dir routes_v1",
     "data/models/frozen_ec_gap_evaluation.json": "backend/domain/ec_gap_evaluation.py INDEX",
     "data/models/future_ec_forecast_2024_2026.csv": "backend/repositories/workspace.py estimate_rows() (legacy estimates tab)",
@@ -180,7 +180,7 @@ WEB_READS = {
     "data/raw/gates/dongthap_gate_catalog_2025.pdf": "backend/api/workspace.py (file download)",
     "data/raw/meteorology/openmeteo": "backend/repositories/multivariate_inputs.py CANONICAL",
     "data/8file": "backend/services/spatial_simulation.py GATE_CATALOG",
-    "data/contracts": "backend/services/workspace.py read_json(data/contracts/*)",
+    "data/metadata/contracts": "backend/services/workspace.py read_json(data/metadata/contracts/*)",
     "runs/local_ec_backtest": "backend/services/workspace.py (experiment runs shown on web)",
 }
 NOT_WEB_READ = {
@@ -210,8 +210,8 @@ def units():
     out += [f"data/raw/{a.name}/{b.name}" for a in sorted((ROOT / "data/raw").iterdir()) if a.is_dir()
             for b in sorted(a.iterdir())]
     out += ["data/live", "data/prospective", "data/prospective_v3", "data/8file", "data/biengioi", "data/network",
-            "data/processed", "data/staging", "data/features", "data/contracts", "data/archive",
-            "data/irrigation_gates_template.csv"]
+            "data/processed", "data/staging", "data/features", "data/metadata/contracts", "data/archive",
+            "data/metadata/gates/irrigation_gates_template.csv"]
     out += children("runs")
     for tag, base in EXTRA_ROOTS.items():
         for rel in ("data/prospective_v4", "data/live_v4", "data/prospective_v5", "runs/daily_ec_v5_candidates"):
@@ -302,7 +302,7 @@ def tracked(rel, base):
 
 
 def old_catalog():
-    p = ROOT / "data/metadata/data_catalog_20261129.csv"
+    p = ROOT / "data/metadata/sources/data_catalog_20261129.csv"
     if not p.is_file():
         return {}
     with p.open(encoding="utf-8-sig") as s:

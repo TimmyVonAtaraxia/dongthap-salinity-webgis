@@ -146,7 +146,7 @@ def compile_data():
         site.update(observation_count=len(group), first_observed_date=str(min(dates)), last_observed_date=str(max(dates)),
             latest_ec_mS_m=group[-1]['ec_mS_m'], median_gap_days=statistics.median(gaps) if gaps else None,
             max_gap_days=max(gaps) if gaps else None, unit='mS/m')
-    catalog = read_json(ROOT / 'data/metadata/gate_catalog_reviewed.json')
+    catalog = read_json(ROOT / 'data/metadata/gates/gate_catalog_reviewed.json')
     if digest(ROOT / catalog['source']['file']) != catalog['source']['sha256']:
         raise ValueError('Gate catalog source changed.')
     sources[catalog['source']['source_id']] = catalog['source']

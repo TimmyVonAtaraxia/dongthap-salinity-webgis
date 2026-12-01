@@ -26,9 +26,9 @@ OWNER_DSN = os.environ.get('ACC_DB_DSN')
 APP_DSN = os.environ.get('ACC_APP_DSN')
 REAL = os.environ.get('ACC_EXPECT_DAILY_DATA') == '1'
 OBS_DATASETS = os.environ.get('ACC_OBSERVATION_DATASETS', 'EC_UNIFIED_20261129')
-V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
+V4 = ROOT / 'data/archive/metadata/station_location_v4_20261201/station_location_v4.csv'
 # The approved location file of the acceptance load (owner decision 01/12/2026 section 3).
-V5 = ROOT / 'data/metadata/station_location_v5_20261201/station_location_v5.csv'
+V5 = ROOT / 'data/metadata/stations/station_location_v5_20261201/station_location_v5.csv'
 PEAK_DIR = Path(__file__).resolve().parents[1] / 'data/derived/ec_peak_events_20261201'
 EVIDENCE = ROOT / 'outputs/acceptance_integration_20261201'
 FRAME = '/api/v1/workspace/simulation/daily-frame'

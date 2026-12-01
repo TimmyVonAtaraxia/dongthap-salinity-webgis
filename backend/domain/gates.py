@@ -1,6 +1,6 @@
 """Gate planning dossier review; never determines switching times.
 
-python run_gate_advisor.py --policy data/contracts/gate_policy.json --input data/contracts/gate_input.json
+python run_gate_advisor.py --policy data/metadata/contracts/gate_policy.json --input data/metadata/contracts/gate_input.json
 Thresholds belong to an evidenced gate-specific policy. No real thresholds are supplied.
 """
 from __future__ import annotations

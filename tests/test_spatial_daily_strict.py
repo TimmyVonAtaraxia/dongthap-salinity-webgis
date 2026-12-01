@@ -21,8 +21,8 @@ SNAPSHOT = ROOT / 'tests/fixtures/monthly_frame_snapshot_before_wpd.json'
 ROUTES = ROOT / 'data/spatial/river_network/routes_v1'
 B0_SNAPS = Path(__file__).resolve().parents[1] / 'outputs/spatial_b0_20261201/station_snaps.csv'
 EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
-GATE_LINKS = ROOT / 'data/metadata/gate_river_link_reviewed.csv'
-CROSSWALK = ROOT / 'data/metadata/gate_crosswalk_db_catalog.csv'
+GATE_LINKS = ROOT / 'data/metadata/gates/gate_river_link_reviewed.csv'
+CROSSWALK = ROOT / 'data/metadata/gates/gate_crosswalk_db_catalog.csv'
 # B0 network chainage (km from the Cua Tieu outlet) of the base-variant snaps, recomputed from line/along.
 B0_CUA_TIEU_KM = {'VAM_KENH': 1.850856, 'LONG_HAI': 12.190876, 'VAM_GIONG': 24.468746,
                   'HOA_DINH': 31.141466, 'TAN_MY_CHANH': 42.888138}
@@ -158,7 +158,7 @@ class LocationPolicyTests(unittest.TestCase):
         self.assertEqual(da.location_policy_tier(dict(verified, link_status='VERIFIED')), 'STRICT')
 
     def test_real_v3_file_parses_and_unapproved_rows_give_no_anchor(self):
-        real = Path(__file__).resolve().parents[1] / 'data/metadata/station_location_v3_20261201/station_location_v3.csv'
+        real = Path(__file__).resolve().parents[1] / 'data/archive/metadata/station_location_v3_20261201/station_location_v3.csv'
         if not real.exists():
             self.skipTest('v3 file not present on this machine')
         rows = da.read_station_locations(real)

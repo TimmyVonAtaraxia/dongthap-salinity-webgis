@@ -41,7 +41,7 @@ MIGRATIONS = ["42_station_master_acc", "43_station_observation_acc", "44_river_l
               "45_tide_peak_events_acc", "46_frozen_insert_guard_acc", "47_station_location_v4_acc",
               "48_river_structure_acc", "49_daily_anchor_v4_acc", "50_route_decision_acc"]
 BASELINE = WORKTREE / "outputs/db_acceptance_20261201/cluster/baseline_test_only.sql"
-V5 = WORKTREE / "data/metadata/station_location_v5_20261201/station_location_v5.csv"
+V5 = WORKTREE / "data/metadata/stations/station_location_v5_20261201/station_location_v5.csv"
 
 
 def port_open(port):

@@ -10,12 +10,12 @@ from scripts.live.collect_live import read_rows
 
 
 def main():
-    catalog=read_rows(ROOT/'data/metadata/data_catalog_20261129.csv')
+    catalog=read_rows(ROOT/'data/metadata/sources/data_catalog_20261129.csv')
     lines=['# Bằng chứng làm giàu dữ liệu và dự báo EC ngày — 29/11/2026','',
            'Dự báo tháng Mỹ Tho vẫn là luồng chính. EC đo, độ mặn báo cáo quy đổi, nội suy không gian và dự báo mô hình là các loại khác nhau. '
            'WebGIS cung cấp bối cảnh; vận hành cống cần EC và mực nước thực đo hai phía, trạng thái cơ khí và người chịu trách nhiệm.',
            '', '## Nguồn đã thu', '',
-           'Bảng sau trích trực tiếp [catalog](../data/metadata/data_catalog_20261129.csv). Số hàng là hàng của từng bộ, '
+           'Bảng sau trích trực tiếp [catalog](../data/metadata/sources/data_catalog_20261129.csv). Số hàng là hàng của từng bộ, '
            'không phải số quan trắc EC độc lập; đơn vị và kiểu tổng hợp được giữ theo nguồn.', '',
            '| Bộ | Loại | Đơn vị | Khoảng thời gian | Hàng | QA / bằng chứng |','| --- | --- | --- | --- | ---: | --- |']
     for row in catalog:

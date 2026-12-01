@@ -236,7 +236,7 @@ def main():
             master = pd.read_csv(args.master, usecols=["station", "month_start", "conductivity_mS_per_m"])
             merged = combine_targets(combined, master)
             merged.to_csv(args.out / "master_era5_research.csv", index=False)
-            registry = json.loads((ROOT / "data/metadata/forecast_sources.json").read_text(encoding="utf-8-sig"))
+            registry = json.loads((ROOT / "data/metadata/sources/forecast_sources.json").read_text(encoding="utf-8-sig"))
             for variable in [x[0] for x in WEATHER.values()]:
                 registry["variables"][variable].update(metadata_status="ERA5_REQUEST_RESPONSE_UNIT_GRID_TZ_RECORDED",
                     note="Full replacement weather series from explicit ERA5. Monthly aggregates verified; historical issue-time vintages unavailable. Five-day availability remains a retrospective scenario.")
