@@ -1,6 +1,6 @@
 """Task 5: tamper scenarios on COPIES of the prospective issue log and live store.
 
-Copies go to outputs/data_readiness_audit/tmp/ (git-ignored by the audit, never committed). The
+Copies go to outputs/data_quality/data_readiness_audit/tmp/ (git-ignored by the audit, never committed). The
 verification and scoring functions are imported from this worktree's scripts/prospective/, whose
 code is identical (modulo line endings) to the main checkout at the audited commit.
 """
@@ -126,7 +126,7 @@ def main() -> list[dict]:
     results.append({"scenario": "score_issues_on_copy", "detected": None,
                     "evidence": f"{len(scores)} scored rows written to tmp/scores.csv", "rows": len(scores)})
     lines = ["# Toàn vẹn kiểm định triển vọng (Task 5)", "",
-             "Mọi phép thử chạy trên **bản chép** trong `outputs/data_readiness_audit/tmp/` (không commit). Hàm gọi: "
+             "Mọi phép thử chạy trên **bản chép** trong `outputs/data_quality/data_readiness_audit/tmp/` (không commit). Hàm gọi: "
              "`scripts/prospective/run_daily_cycle.verify_log`, `scripts/prospective/score_issues.v2_labels`, `score_issues`.", "",
              "SHA-256 bản chép:", ""]
     lines += [f"- `{k}`: `{v}`" for k, v in copies.items()]

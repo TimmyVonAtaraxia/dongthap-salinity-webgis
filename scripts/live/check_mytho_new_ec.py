@@ -34,7 +34,7 @@ def main():
     manifests=sorted((ROOT/'data/live/mrc').glob('*/manifest.json'))
     latest=json.loads(manifests[-1].read_text(encoding='utf-8')) if manifests else {}
     retrieved=latest.get('completed_at_utc','NOT_CHECKED')
-    counts=check_new_ec(ROOT/'data/live/mrc_ec_new.csv',ROOT/'outputs/prospective_202612/mytho_new_ec.md',retrieved)
+    counts=check_new_ec(ROOT/'data/live/mrc_ec_new.csv',ROOT/'outputs/operations/prospective_202612/mytho_new_ec.md',retrieved)
     if counts['MY_THO']:
         raise RuntimeError('New EC found: freeze post-2023 holdout and evaluate once before reporting metrics')
     print(json.dumps(counts))

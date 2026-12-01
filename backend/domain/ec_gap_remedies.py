@@ -5,7 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DIRECTORY = ROOT / "outputs/frozen_ec_remedies_20261108"
+DIRECTORY = ROOT / "outputs/monthly_research/frozen_ec_remedies_20261108"
 PROTOCOL = "FROZEN_EC_REMEDY_RESEARCH_V1"
 LABELS = {
     "WeatherOnly": "Chỉ khí tượng và chu kỳ tháng",

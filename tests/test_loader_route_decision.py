@@ -18,7 +18,7 @@ spec.loader.exec_module(acc)
 V4 = ROOT / "data/archive/metadata/station_location_v4_20261201/station_location_v4.csv"
 V5 = ROOT / "data/metadata/stations/station_location_v5_20261201/station_location_v5.csv"
 DECISIONS = ROOT / "data/spatial/river_network/route_decision_20261201/route_decision.csv"
-TOPOLOGY = ROOT / "outputs/topology_review_20261201"
+TOPOLOGY = ROOT / "outputs/spatial/topology_review_20261201"
 ROUTES = ROOT / "data/spatial/river_network/routes_v1"
 V4_SHA = "ceed6f8a7114efe838c736c8a92d16e7c0bfc193dff0f3b1d8d5b8bd008336a1"
 

@@ -31,12 +31,12 @@ def main():
               '', '## Biên cửa sông','',
               'V2 dùng dry_factor 83,51037157622739, fit trên 6 cặp tháng max kỳ ODM Vàm Kênh, không có cặp mùa mưa; '
               'wet_factor 1,5 giữ từ quy tắc cũ. Đây là hiệu chuẩn biên và nội suy dọc sông, không phải chuỗi dự báo tại cống. '
-              '[Cấu hình](../data/models/estuary_boundary_v2.json), [hiệu chuẩn](../outputs/estuary_boundary_calibration_v2_20261129/README.md).',
+              '[Cấu hình](../data/models/estuary_boundary_v2.json), [hiệu chuẩn](../outputs/spatial/estuary_boundary_calibration_v2_20261129/README.md).',
               '', 'Cùng bảng tháng WebGIS từ 2024, MAE mS/m của bốn phương án; '
-              '[metrics](../outputs/estuary_boundary_comparison_20261129/metrics.csv), '
-              '[dự đoán từng cặp](../outputs/estuary_boundary_comparison_20261129/predictions.csv).', '',
+              '[metrics](../outputs/spatial/estuary_boundary_comparison_20261129/metrics.csv), '
+              '[dự đoán từng cặp](../outputs/spatial/estuary_boundary_comparison_20261129/predictions.csv).', '',
               '| Trạm | n | Current | Sơn Đốc | V2 tuyến tính | V2 log |', '| --- | ---: | ---: | ---: | ---: | ---: |']
-    boundary=read_rows(ROOT/'outputs/estuary_boundary_comparison_20261129/metrics.csv')
+    boundary=read_rows(ROOT/'outputs/spatial/estuary_boundary_comparison_20261129/metrics.csv')
     for station in dict.fromkeys(r['station'] for r in boundary):
         part={r['method']:r for r in boundary if r['station']==station}
         first=next(iter(part.values()))
@@ -50,10 +50,10 @@ def main():
               'V2 dùng EC mới nhất đã công bố và tuổi EC, thay EC cùng ngày/trung bình ba ngày. '
               'V2 là exploratory_after_holdout: chọn trên holdout nên chỉ số holdout lạc quan, không phải kiểm định mù.',
               '', 'Nhãn huấn luyện/kiểm là hai mùa khô 2025 và 2025–26; Vàm Kênh chỉ chia trong mùa 11–12/2025 học, 01–02/2026 kiểm. '
-              'Số hàng dưới đây trích từ manifest V1/V2, [coverage V2](../outputs/daily_ec_v2_20261129/coverage.csv) '
-              'và [lựa chọn phục vụ](../outputs/daily_ec_v2_20261129/serving_5pct_coverage.csv).', '',
+              'Số hàng dưới đây trích từ manifest V1/V2, [coverage V2](../outputs/daily_research/daily_ec_v2_20261129/coverage.csv) '
+              'và [lựa chọn phục vụ](../outputs/daily_research/daily_ec_v2_20261129/serving_5pct_coverage.csv).', '',
               '| Trạm | h | Train đủ V1/V2 | Kiểm đủ V1/V2 | Phục vụ ea6cc43 |', '| --- | ---: | ---: | ---: | --- |']
-    for row in read_rows(ROOT/'outputs/daily_ec_v2_20261129/serving_5pct_coverage.csv'):
+    for row in read_rows(ROOT/'outputs/daily_research/daily_ec_v2_20261129/serving_5pct_coverage.csv'):
         station=row['station'];h=row['h']
         v1=json.loads((ROOT/f'runs/daily_ec/{station.lower()}/20261129T_DAILY_V1/manifest.json').read_text(encoding='utf-8'))['coverage'][h]
         lines.append(f'| {station} | {h} | {v1["n_train_complete"]}/{row["n_train_complete"]} | {v1["n_evaluation_complete"]}/{row["n_evaluation_complete"]} | {row["selected_model"]} |')
@@ -63,8 +63,8 @@ def main():
               'metrics/predictions V2 đã công bố giữ nguyên, không diễn giải như điểm của chính sách có giới hạn tuổi và fallback.',
               '', 'MAE là trung bình sai số tuyệt đối; RMSE nhấn mạnh lỗi lớn; bias dương nghĩa dự báo cao hơn nhãn. '
               'Miss ≥625 là nhãn cao nhưng dự báo thấp ngưỡng; false alarm là ngược lại. '
-              '[Bảng V1](../outputs/daily_ec_20261129/README.md), [bảng V2](../outputs/daily_ec_v2_20261129/metrics.csv) '
-              'và [audit ngày thiếu mực nước](../outputs/daily_ec_v2_20261129/audit_manifest.json) giữ kết quả âm tính và thiếu dữ liệu.',
+              '[Bảng V1](../outputs/daily_research/daily_ec_20261129/README.md), [bảng V2](../outputs/daily_research/daily_ec_v2_20261129/metrics.csv) '
+              'và [audit ngày thiếu mực nước](../outputs/daily_research/daily_ec_v2_20261129/audit_manifest.json) giữ kết quả âm tính và thiếu dữ liệu.',
               '', '## Kiểm định triển vọng 2026–27','',
               '[Protocol](../data/holdout/prospective_2026_27_protocol.json) commit fb16ae5 trước phát hành đầu. '
               'Mùa 01/12/2026–31/05/2027; ba trạm, h=1/3/7; baseline persistence tại cùng giờ phát hành. '
@@ -81,7 +81,7 @@ def main():
               'V1/V2 chỉ dựa trên hai mùa khô và đã xem holdout. Độ trễ lịch sử, múi giờ đăng bản tin và vintage covariate chưa được xác minh. '
               'Open-Meteo forecast/CMEMS anfc sống khác archive huấn luyện; nguồn từng đặc trưng được lưu trong sổ.',
               '', 'Chưa có EC MRC Mỹ Tho mới sau 2023 trong các series đã kiểm '
-              '([Task 7](../outputs/prospective_202612/mytho_new_ec.md)); chưa chấm mù mô hình tháng. '
+              '([Task 7](../outputs/operations/prospective_202612/mytho_new_ec.md)); chưa chấm mù mô hình tháng. '
               '[Khảo sát nguồn lân cận](nguon_ban_tin_man_cong_khai.md) phân biệt truy cập cổng với bảng đo được xác minh. '
               'Không thêm trạm mới vào protocol đông băng hoặc suy đoán tọa độ. Mô hình tháng và nội suy WebGIS giữ nguyên.',
               '', 'Báo cáo theo skill research-evidence-report tại `.claude/skills/research-evidence-report/SKILL.md`: '

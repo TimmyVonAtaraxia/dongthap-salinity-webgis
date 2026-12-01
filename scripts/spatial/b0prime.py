@@ -1,9 +1,9 @@
 """Spatial benchmark B0-prime: B0 with the same-route rule and the log-linear method.
 
-Versions (protocol outputs/spatial_b0prime_20261201/protocol.json, committed before any prediction):
+Versions (protocol outputs/spatial/spatial_b0prime_20261201/protocol.json, committed before any prediction):
   TOPOLOGY - the 11 B0 stations and coordinates, route rule; exploratory (includes REJECTED Hoa Dinh).
   CLEAN    - TOPOLOGY minus stations whose current coordinate is REJECTED (HOA_DINH; XUAN_HOA is not in the set).
-B0 itself is not modified. Reads the same frozen inputs as B0; writes only outputs/spatial_b0prime_20261201/.
+B0 itself is not modified. Reads the same frozen inputs as B0; writes only outputs/spatial/spatial_b0prime_20261201/.
   D:\\Study\\TLCN\\.venv\\Scripts\\python.exe -I scripts/spatial/b0prime.py
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from scripts.spatial import b0_benchmark as b0  # noqa: E402
 from scripts.spatial import grit_network as gn  # noqa: E402
 from scripts.spatial import routes as rt  # noqa: E402
 
-OUT = WORKTREE / "outputs/spatial_b0prime_20261201"
+OUT = WORKTREE / "outputs/spatial/spatial_b0prime_20261201"
 PROTOCOL = OUT / "protocol.json"
 METHODS = ["NN_ROUTE", "LIN_ROUTE", "LOGLIN_ROUTE", "IDW_ROUTE", "IDW_EUC"]
 DENSITY_MIN_ANCHORS = 3

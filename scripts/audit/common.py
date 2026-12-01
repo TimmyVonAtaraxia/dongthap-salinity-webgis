@@ -15,7 +15,7 @@ import pandas as pd
 
 SOURCE = Path(r"D:\Study\TLCN")
 WORKTREE = Path(__file__).resolve().parents[2]
-OUT = WORKTREE / "outputs/data_readiness_audit"
+OUT = WORKTREE / "outputs/data_quality/data_readiness_audit"
 PEAKS = ("tidal_peak_am", "tidal_peak_pm")
 THRESHOLD_1GL = 156.25  # 1 g/L / 0.0064
 THRESHOLD_4GL = 625.0   # 4 g/L / 0.0064

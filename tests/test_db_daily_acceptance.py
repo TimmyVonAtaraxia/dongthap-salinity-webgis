@@ -30,7 +30,7 @@ V4 = ROOT / 'data/archive/metadata/station_location_v4_20261201/station_location
 # The approved location file of the acceptance load (owner decision 01/12/2026 section 3).
 V5 = ROOT / 'data/metadata/stations/station_location_v5_20261201/station_location_v5.csv'
 PEAK_DIR = Path(__file__).resolve().parents[1] / 'data/derived/ec_peak_events_20261201'
-EVIDENCE = ROOT / 'outputs/acceptance_integration_20261201'
+EVIDENCE = ROOT / 'outputs/acceptance/acceptance_integration_20261201'
 FRAME = '/api/v1/workspace/simulation/daily-frame'
 DATES = '/api/v1/workspace/simulation/daily-dates'
 FX = 'TESTFX_SYNTHETIC_DAILY'

@@ -32,7 +32,7 @@ from tools.backtest_protocols import available_date_for
 from tools.feature_building import data_matrix
 from scripts.experiment_ec_no_recent_label import WEATHER, FLOW, STAGE
 
-OUT = ROOT / "outputs/ec_enso_experiment_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_enso_experiment_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
 CLIMATE = ROOT / "data/raw/climate/climate_indices_20261029/climate_indices_combined.csv"
@@ -182,4 +182,4 @@ def run(delay: int = 5):
 if __name__ == "__main__":
     for d in [5, 35]:
         run(d)
-    print("\nDone. Results in outputs/ec_enso_experiment_20261029/")
+    print("\nDone. Results in outputs/monthly_research/ec_enso_experiment_20261029/")

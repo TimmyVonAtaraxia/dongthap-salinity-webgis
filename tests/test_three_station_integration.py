@@ -132,7 +132,7 @@ class ThreeStationIntegration(unittest.TestCase):
             self.assertEqual(len(group),3)
         registry = json.loads((ROOT/'data/models/multivariate_registry.json').read_text('utf-8'))
         self.assertEqual(registry['models']['MYTHUAN']['model_sha256'],
-            hashlib.sha256((ROOT/'outputs/mythuan_three_station_20261104/mythuan_model.joblib').read_bytes()).hexdigest())
+            hashlib.sha256((ROOT/'outputs/monthly_research/mythuan_three_station_20261104/mythuan_model.joblib').read_bytes()).hexdigest())
 
 
 if __name__ == '__main__':

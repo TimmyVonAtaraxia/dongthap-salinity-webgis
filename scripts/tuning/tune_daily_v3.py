@@ -1,7 +1,7 @@
 """Task 9: rolling-origin tuning of daily EC candidates (V3, shadow only).
 
 Two modes:
-  --declare  build the dataset, folds and grid; write outputs/daily_v3_tuning/search_space.json. No model is fit.
+  --declare  build the dataset, folds and grid; write outputs/daily_research/daily_v3_tuning/search_space.json. No model is fit.
   --run      requires a committed search_space.json identical to a fresh declaration; fits, selects, packages.
 
 Never touches data/models/, runs/daily_ec/, the V2 protocol or serving code. Candidates go to
@@ -29,7 +29,7 @@ if str(WORKTREE) not in sys.path:
 
 from scripts.audit import common, temporal_coverage  # noqa: E402
 
-OUT = WORKTREE / "outputs/daily_v3_tuning"
+OUT = WORKTREE / "outputs/daily_research/daily_v3_tuning"
 RUNS = WORKTREE / "runs/daily_ec_v3_candidates"
 SHADOW = WORKTREE / "data/archive/prospective_v3"
 VERSION = "20261130T_DAILY_V3_CAND"
@@ -299,7 +299,7 @@ def declare() -> dict:
                     "valid": "pairs with origin <= issue_date < origin + 7 days"},
         "cohort": "rows complete for every feature of every group (identical rows for all configurations and baselines)",
         "hydrology_lag_days": HYDRO_LAG_DAYS,
-        "hydrology_lag_source": "outputs/data_readiness_audit/publication_lag.csv, mrc_live_latest.csv (lag 6-7 d)",
+        "hydrology_lag_source": "outputs/data_quality/data_readiness_audit/publication_lag.csv, mrc_live_latest.csv (lag 6-7 d)",
         "tan_chau_telemetry_variant": "not used: no historical Tan Chau Telemetry daily series in the training inputs",
         "feature_groups": GROUPS, "feature_windows": FEATURE_WINDOWS,
         "hindcast_only_features": ["wind_max_t", "msl_t", "so_offshore_t1"],

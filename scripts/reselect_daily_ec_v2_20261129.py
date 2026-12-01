@@ -34,7 +34,7 @@ def main():
             if name != "persistence" and name != manifest["selected_model"][h]:
                 raise ValueError("Requested estimator was not retained in V2; refit requires separate review")
         prepared[station] = source, destination, manifest, models, selected
-    coverage = pd.read_csv(ROOT / "outputs/daily_ec_v2_20261129/coverage.csv")
+    coverage = pd.read_csv(ROOT / "outputs/daily_research/daily_ec_v2_20261129/coverage.csv")
     for station, (source, destination, manifest, models, selected) in prepared.items():
         destination.mkdir()
         for name in ("metrics.csv", "predictions.csv"):
@@ -58,7 +58,7 @@ def main():
         for h, name in selected.items():
             coverage.loc[coverage.station.eq(station) & coverage.h.eq(int(h)), "selected_model"] = name
         print(station, selected)
-    coverage.to_csv(ROOT / "outputs/daily_ec_v2_20261129/serving_5pct_coverage.csv", index=False, lineterminator="\n")
+    coverage.to_csv(ROOT / "outputs/daily_research/daily_ec_v2_20261129/serving_5pct_coverage.csv", index=False, lineterminator="\n")
     registry_path.write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
 
 

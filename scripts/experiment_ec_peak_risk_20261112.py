@@ -17,7 +17,7 @@ Availability rules (all ASSUMED; no source publishes historical vintages)
   vintage exists, so ONI is reported as an unverified-vintage input and also
   ablated (``...NoONI``).
 
-Writes only to ``outputs/ec_peak_risk_20261112/``.  Changes no registry/model.
+Writes only to ``outputs/monthly_research/ec_peak_risk_20261112/``.  Changes no registry/model.
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ from tools.feature_building import (  # noqa: E402
     monthly_kratie_flow, monthly_stage)
 from tools.model_training import pipeline  # noqa: E402
 
-OUTPUT = ROOT / "outputs/ec_peak_risk_20261112"
+OUTPUT = ROOT / "outputs/monthly_research/ec_peak_risk_20261112"
 ONI = ROOT / "data/raw/climate/climate_indices_20261029/oni_monthly.csv"
 PROTOCOL = "FROZEN_EC_PEAK_RISK_RESEARCH_V2"
 WEATHER = ["rainfall_mm", "temperature_degC", "wind_source_units"]

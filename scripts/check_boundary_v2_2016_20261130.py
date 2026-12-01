@@ -19,7 +19,7 @@ OBSERVED = ROOT / "data/raw/observations/bulletins_2016_2020_20261129/observed_s
 MONTHLY = ROOT / "data/research/mrc_ec_monthly_samples.csv"
 STATIONS = ROOT / "data/metadata/station_master_v2.csv"
 CONFIG = ROOT / "data/models/estuary_boundary_v2.json"
-OUT = ROOT / "outputs/boundary_v2_2016_check_20261130"
+OUT = ROOT / "outputs/spatial/boundary_v2_2016_check_20261130"
 METHODS = ("current", "son_doc", "v2_linear", "v2_log")
 
 

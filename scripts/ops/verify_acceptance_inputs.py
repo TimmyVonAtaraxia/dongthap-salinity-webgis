@@ -2,7 +2,7 @@
 
 The script reads only this worktree. It never opens the main checkout D:\\Study\\TLCN.
 
-For every item in outputs/acceptance_inputs_20261201/required_inputs.csv with action OWNER_COPY it checks:
+For every item in outputs/acceptance/acceptance_inputs_20261201/required_inputs.csv with action OWNER_COPY it checks:
 
 * the destination exists and no file or folder on the way is a junction or symbolic link;
 * the key file has the SHA-256 that ec_unified_20261129/manifest.json (or routes_v1/manifest.json) recorded;
@@ -11,7 +11,7 @@ For every item in outputs/acceptance_inputs_20261201/required_inputs.csv with ac
   extra file appeared;
 * the item is ignored by Git in this worktree, so restricted source data cannot be committed by mistake.
 
-It writes outputs/acceptance_inputs_20261201/verification.json and exits 0 only when every check passes.
+It writes outputs/acceptance/acceptance_inputs_20261201/verification.json and exits 0 only when every check passes.
 
     python -I scripts/ops/verify_acceptance_inputs.py
 """

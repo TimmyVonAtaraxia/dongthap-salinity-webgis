@@ -22,7 +22,7 @@ from scripts.experiment_ec_no_recent_label import WEATHER
 TARGET = pd.Timestamp("2026-11-01")
 WEATHER_MONTH = TARGET - pd.DateOffset(months=2)
 EXTRA = ROOT / "data/raw/meteorology/ec_hydrology_current_20261029/era5_extra_MyTho_2026-09.json"
-OUT = ROOT / "outputs/ec_hydrology_forecast_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_hydrology_forecast_20261029"
 COLUMNS = WEATHER + FLOW + STAGE[:2]
 
 
@@ -68,7 +68,7 @@ def main():
     if transformed:
         raise ValueError("Unexpected target transform")
     prediction = max(0.0, float(model.predict(current)[0]))
-    results = pd.concat([pd.read_csv(ROOT / "outputs/ec_long_hydrology_20261029/no_recent_ec" /
+    results = pd.concat([pd.read_csv(ROOT / "outputs/monthly_research/ec_long_hydrology_20261029/no_recent_ec" /
                                       f"predictions_{delay}d.csv") for delay in [5,35]])
     result = {}
     for delay in [5,35]:

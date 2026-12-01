@@ -99,6 +99,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("zip_path", type=Path)
     parser.add_argument("--monthly", type=Path, default=ROOT / "data/research/mrc_ec_monthly_samples.csv")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/multivariate_error_audit_20261029")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/monthly_research/multivariate_error_audit_20261029")
     args = parser.parse_args()
     print(json.dumps(build(args.zip_path, args.monthly, args.output_dir), indent=2))

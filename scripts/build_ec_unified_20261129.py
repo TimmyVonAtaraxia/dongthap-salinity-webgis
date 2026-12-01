@@ -25,7 +25,7 @@ from scripts.utilities.salinity_ec import convert_frame, pss78_ec25
 OUT = ROOT / "data/derived/ec_unified_20261129"
 EXTERNAL = ROOT / "data/external"
 STATIONS = ROOT / "data/metadata/station_master_v2.csv"
-AUDIT = ROOT / "outputs/enrichment_time_audit_20261129/time_audit.csv"
+AUDIT = ROOT / "outputs/data_quality/enrichment_time_audit_20261129/time_audit.csv"
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 DRY_BULLETINS = "tiengiang_dry_bulletins_20261129"
 DRY_NOTICES = "tiengiang_dry_notices_20261129"

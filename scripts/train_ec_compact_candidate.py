@@ -19,7 +19,7 @@ from tools.feature_building import data_matrix
 from scripts.forecast_mytho_ec_hydrology import current_row
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_compact_candidate_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_compact_candidate_20261029"
 
 
 def sha(path):
@@ -56,7 +56,7 @@ def main():
               ROOT / "tools/backtest_protocols.py"]
     scores = {}
     for delay in [5,35]:
-        frame = pd.read_csv(ROOT / "outputs/ec_extreme_robust_20261029" / f"metrics_{delay}d.csv")
+        frame = pd.read_csv(ROOT / "outputs/monthly_research/ec_extreme_robust_20261029" / f"metrics_{delay}d.csv")
         scores[str(delay)] = frame[(frame.subset.isin(["all", "dry_dec_apr", "high_ge_100"])) &
                                    (frame.model.isin(["RF_old", "RF_flow_stage_no_ec", "RF_compact", "Persistence"]))].to_dict(orient="records")
     manifest = dict(model="RF_compact", version="research-2026-10-29",

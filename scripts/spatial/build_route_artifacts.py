@@ -35,7 +35,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_GPKG = Path(r'D:\Study\TLCN\outputs\grit_delta_network_20261029\grit_lower_mekong_subset.gpkg')
+DEFAULT_GPKG = Path(r'D:\Study\TLCN\outputs\spatial\grit_delta_network_20261029\grit_lower_mekong_subset.gpkg')
 DEFAULT_OUT = ROOT / 'data/spatial/river_network/routes_v1'
 VERSION = 'GRIT_ROUTES_V1_20261201'
 ROUTES = {'CUA_TIEU': 330013181, 'CUA_DAI': 330069160}

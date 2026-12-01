@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/salinity_ec_factor_check_20261129"
+OUT = ROOT / "outputs/data_quality/salinity_ec_factor_check_20261129"
 EC = ROOT / "data/derived/ec_unified_20261129/ec_unified.csv"
 ODM = ROOT / "data/raw/observations/odm_salinity_20261129/period_maxima.csv"
 

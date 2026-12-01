@@ -1,4 +1,4 @@
-"""Tests for the tide peak event dataset (outputs/peak_events_20261201/build_peak_events.py, ec_peak_events_20261201)."""
+"""Tests for the tide peak event dataset (outputs/daily_research/peak_events_20261201/build_peak_events.py, ec_peak_events_20261201)."""
 import csv
 import importlib.util
 import unittest
@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("bpe", ROOT / "outputs/peak_events_20261201/build_peak_events.py")
+spec = importlib.util.spec_from_file_location("bpe", ROOT / "outputs/daily_research/peak_events_20261201/build_peak_events.py")
 bpe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bpe)
 DATA = ROOT / "data/derived/ec_peak_events_20261201"

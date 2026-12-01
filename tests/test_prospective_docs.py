@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class ProspectiveDocsTests(unittest.TestCase):
     def test_handover_links_and_operational_commands(self):
         import re
-        path=ROOT/'outputs/prospective_202612/handover.md'
+        path=ROOT/'outputs/operations/prospective_202612/handover.md'
         self.assertTrue(path.exists(), 'Prospective handover missing')
         text=path.read_text(encoding='utf-8')
         self.assertIn('register_task.ps1',text)

@@ -27,7 +27,7 @@ from tools.backtest_protocols import available_date_for
 from tools.feature_building import data_matrix
 from scripts.experiment_ec_feature_enhanced import add_derived_features, load_climate
 
-OUT = ROOT / "outputs/ec_final_candidates_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_final_candidates_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
 # Compact baseline
@@ -178,4 +178,4 @@ def run(delay=5):
 if __name__ == "__main__":
     for d in [5, 35]:
         run(d)
-    print("\nAll done. Outputs in outputs/ec_final_candidates_20261029/")
+    print("\nAll done. Outputs in outputs/monthly_research/ec_final_candidates_20261029/")

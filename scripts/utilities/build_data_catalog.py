@@ -98,7 +98,7 @@ KNOWN = {
         parameter="EC", unit="mS/m (bulletin g/L ÷ 0.0064)", temporal_resolution="sample / tidal peak / 07h / period max",
         aggregation_type="per row: tidal_peak_am, tidal_peak_pm, at_07h, max_to_morning, sample, period_max",
         coordinate_status="NOT_APPLICABLE (station names only; coordinates in station_location_*)",
-        producer="enrichment pipeline 29/11 (outputs/enrichment_execution_20261129)",
+        producer="enrichment pipeline 29/11 (outputs/data_quality/enrichment_execution_20261129)",
         consumers_verified="backend/domain/daily_ec.py EC_FILE; backend/services/spatial_simulation.py DAILY_EC_PATH",
         runtime_dependency="YES (web)", version="20261129 (frozen, 90 locked assets)", source_of_truth="YES",
         notes="Rows also keep source_id, source_file, source_row. duplicates.csv/rejected.csv are not observations."),

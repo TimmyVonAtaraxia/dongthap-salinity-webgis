@@ -94,10 +94,10 @@ def build_tables(source_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--source-dir", default="outputs/ec_extreme_robust_20261029"
+        "--source-dir", default="outputs/monthly_research/ec_extreme_robust_20261029"
     )
     parser.add_argument(
-        "--output-dir", default="outputs/ec_annual_robustness_20261030"
+        "--output-dir", default="outputs/monthly_research/ec_annual_robustness_20261030"
     )
     args = parser.parse_args()
     output = Path(args.output_dir)

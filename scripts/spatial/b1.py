@@ -1,7 +1,7 @@
 """Spatial benchmark B1: approved station_location_v4 anchors, legacy vs corrected daily peak labels, sensitivity.
 
-Protocol: outputs/spatial_b1_20261201/protocol.json (committed before any prediction). Exploratory; not an independent
-validation. B0 and B0-prime outputs are read, never written. Writes only outputs/spatial_b1_20261201/.
+Protocol: outputs/spatial/spatial_b1_20261201/protocol.json (committed before any prediction). Exploratory; not an independent
+validation. B0 and B0-prime outputs are read, never written. Writes only outputs/spatial/spatial_b1_20261201/.
   python -I scripts/spatial/b1.py
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ from scripts.spatial import b0prime as bp  # noqa: E402
 from scripts.spatial import grit_network as gn  # noqa: E402
 from scripts.spatial import routes as rt  # noqa: E402
 
-OUT = WORKTREE / "outputs/spatial_b1_20261201"
+OUT = WORKTREE / "outputs/spatial/spatial_b1_20261201"
 PROTOCOL = OUT / "protocol.json"
 METHODS = bp.METHODS
 THRESHOLDS = (156.25, 625.0)

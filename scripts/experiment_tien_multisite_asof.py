@@ -20,8 +20,8 @@ from scripts.experiment_ec_upstream_asof import fit_predict
 SOURCE = ROOT / "data/raw/observations/tien_multisite_20261029_verified"
 SUPPLEMENT = ROOT / "data/raw/observations/tien_multisite_supplement_20261029"
 HISTORY = ROOT / "data/raw/hydrology/tien_manual_history_20261029"
-OUT = ROOT / "outputs/tien_multisite_asof_20261029"
-PREVIOUS = ROOT / "outputs/ec_upstream_asof_20261029/predictions.csv"
+OUT = ROOT / "outputs/monthly_research/tien_multisite_asof_20261029"
+PREVIOUS = ROOT / "outputs/monthly_research/ec_upstream_asof_20261029/predictions.csv"
 MID = ["mt_latest", "mt_previous", "mt_age_months", "mt_lag12", "mt_mean3", "mt_mean12"]
 LEVEL = ["tc_level_mean_t2", "tc_level_range_t2", "mt_level_mean_t2",
          "mt_level_range_t2", "vk_level_mean_t2", "vk_level_range_t2"]

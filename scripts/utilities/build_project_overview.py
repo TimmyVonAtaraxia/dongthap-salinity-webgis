@@ -40,7 +40,7 @@ FUNCTIONS = [  # (chức năng, mô tả, [đường dẫn])
     ("Nghiệm thu cổng 8016", "Đọc dongthap_gis_acc, nạp và kiểm", ["scripts/acc/serve_8016.py", "scripts/db/load_acceptance.py", "backend/api/acceptance.py", "docs/runbook_nghiem_thu_dongthap_gis_acc.md"]),
     ("Kiểm tài sản khóa và sổ", "Hash 90 tài sản khóa; chuỗi hash và neo V2/V4/V5", ["scripts/spatial/check_locked_assets.py", "scripts/ops/verify_issue_logs.py"]),
     ("Huấn luyện mô hình tháng (ghi artifact)", "Chỉ khi chủ động tạo version mới", ["scripts/train_mytho_hydrology_primary.py", "tools/model_training.py"]),
-    ("Nghiên cứu nội suy B0/B0′/B1", "Protocol, mã, kết quả", ["scripts/spatial/", "outputs/spatial_b0_20261201/", "outputs/spatial_b0prime_20261201/", "outputs/spatial_b1_20261201/"]),
+    ("Nghiên cứu nội suy B0/B0′/B1", "Protocol, mã, kết quả", ["scripts/spatial/", "outputs/spatial/spatial_b0_20261201/", "outputs/spatial/spatial_b0prime_20261201/", "outputs/spatial/spatial_b1_20261201/"]),
     ("Danh mục dữ liệu, trang này", "Sinh lại catalog và trang tổng quan", ["scripts/utilities/build_data_catalog.py", "scripts/utilities/build_project_overview.py"]),
 ]
 
@@ -108,7 +108,7 @@ RUN = [
     ("🟢", "Test nhanh", ".\\.venv\\Scripts\\python.exe -m tools check smoke"),
     ("🟢", "Test Node", "node --test tests/*.test.mjs"),
     ("🟢", "Test Python đầy đủ (~2 phút)", ".\\.venv\\Scripts\\python.exe -m unittest discover -s tests -p \"test_*.py\""),
-    ("🟡", "Kiểm 90 tài sản khóa", ".\\.venv\\Scripts\\python.exe -I -B scripts\\spatial\\check_locked_assets.py --out after.json --compare outputs\\consolidation_20261201\\locked_assets_before.json"),
+    ("🟡", "Kiểm 90 tài sản khóa", ".\\.venv\\Scripts\\python.exe -I -B scripts\\spatial\\check_locked_assets.py --out after.json --compare outputs\\operations\\consolidation_20261201\\locked_assets_before.json"),
 ]
 
 DOCS = [

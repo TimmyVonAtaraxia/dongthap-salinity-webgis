@@ -17,13 +17,13 @@ import pyogrio
 from shapely.geometry import Point
 
 ROOT = Path(__file__).resolve().parents[1]
-NETWORK = ROOT / "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
-NETWORK_AUDIT = ROOT / "outputs/grit_delta_network_20261029/audit.json"
+NETWORK = ROOT / "outputs/spatial/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
+NETWORK_AUDIT = ROOT / "outputs/spatial/grit_delta_network_20261029/audit.json"
 GATES = ROOT / "data/raw/supplied/salinity_gate_compilation/03_sluice_gates_190_and_27_verified_gis.csv"
 MRC = ROOT / "data/raw/observations/tien_multisite_20261029_verified/inventory.json"
 NEW_DT = ROOT / "data/raw/spatial/boundaries/dong_thap_boundary.geojson"
 LEGACY_TG = ROOT / "data/spatial/boundaries/tien_giang_province_63.geojson"
-OUT = ROOT / "outputs/grit_gate_audit_20261029"
+OUT = ROOT / "outputs/spatial/grit_gate_audit_20261029"
 STATIONS = {"tan_chau":"019803", "vam_nao":"980601", "my_thuan":"019804",
             "my_tho":"019805", "vam_kenh":"985203"}
 

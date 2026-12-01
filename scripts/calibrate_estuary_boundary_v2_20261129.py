@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 from scripts.build_ec_unified_20261129 import sha
 from backend.domain.river_interpolation import MY_THUAN_KM, interpolate_anchors
 
-OUT = ROOT / "outputs/estuary_boundary_calibration_v2_20261129"
+OUT = ROOT / "outputs/spatial/estuary_boundary_calibration_v2_20261129"
 EC = ROOT / "data/derived/ec_unified_20261129/ec_unified.csv"
 MONTHLY = ROOT / "data/research/mrc_ec_monthly_samples.csv"
 CONFIG = ROOT / "data/models/estuary_boundary_v2.json"

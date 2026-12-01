@@ -15,10 +15,10 @@ from backend.domain.river_interpolation import MY_THUAN_KM, interpolate_anchors
 from scripts.build_ec_unified_20261129 import sha
 from scripts.calibrate_estuary_boundary_v2_20261129 import score
 
-COHORT = ROOT / "outputs/estuary_boundary_calibration_v2_20261129/fixed_v2_webgis_pairs.csv"
+COHORT = ROOT / "outputs/spatial/estuary_boundary_calibration_v2_20261129/fixed_v2_webgis_pairs.csv"
 OLD_METRICS = COHORT.with_name("fixed_v2_webgis_metrics.csv")
 CONFIG = ROOT / "data/models/estuary_boundary_v2.json"
-OUTPUT = ROOT / "outputs/estuary_boundary_comparison_20261129"
+OUTPUT = ROOT / "outputs/spatial/estuary_boundary_comparison_20261129"
 METHODS = ("current", "son_doc", "v2_linear", "v2_log")
 
 

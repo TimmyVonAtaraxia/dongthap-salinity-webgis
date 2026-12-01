@@ -15,7 +15,7 @@ from scripts.experiment_ec_final_candidates import COMPACT
 from tools.feature_building import data_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'outputs/ec_adaptive_asof_audit_20261030'
+OUT = ROOT / 'outputs/monthly_research/ec_adaptive_asof_audit_20261030'
 
 
 def risk_weight(frame):
@@ -47,8 +47,8 @@ def metrics(frame, label):
 
 
 def score_recent(delay):
-    p = pd.read_csv(ROOT / f'outputs/ec_final_candidates_20261029/predictions_{delay}d.csv')
-    b = pd.read_csv(ROOT / f'outputs/ec_extreme_robust_20261029/predictions_{delay}d.csv')
+    p = pd.read_csv(ROOT / f'outputs/monthly_research/ec_final_candidates_20261029/predictions_{delay}d.csv')
+    b = pd.read_csv(ROOT / f'outputs/monthly_research/ec_extreme_robust_20261029/predictions_{delay}d.csv')
     matrix = load_climate(data_matrix(delay))
     matrix['target_month'] = matrix.month_start.dt.strftime('%Y-%m-%d')
     frame = p.merge(b[['target_month', 'actual', 'RF_compact', 'Persistence', 'issue_date']],
@@ -69,7 +69,7 @@ def score_recent(delay):
 
 def historical_tree_heads():
     matrix = load_climate(data_matrix(5))
-    trusted = pd.read_csv(ROOT / 'outputs/ec_compact_history_20261029/predictions_2010_2018.csv')
+    trusted = pd.read_csv(ROOT / 'outputs/monthly_research/ec_compact_history_20261029/predictions_2010_2018.csv')
     rows = []
     for _, target in matrix[matrix.month_start.dt.year.between(2010, 2018)].iterrows():
         issue = target.issue_date

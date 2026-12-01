@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_feature_research_20261019"
+OUT = ROOT / "outputs/monthly_research/ec_feature_research_20261019"
 EXTERNAL = ROOT / "data/research/source_discovery/ec_feature_research_20261019"
 STATIONS = {"MYTHO": "MyTho", "TANCHAU": "TanChau"}
 SEASON = ["month_sin", "month_cos"]

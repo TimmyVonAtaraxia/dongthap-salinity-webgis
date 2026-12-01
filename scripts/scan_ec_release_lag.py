@@ -16,7 +16,7 @@ from scripts.experiment_ec_extreme_robust import COMPACT, fit_predict
 from tools.feature_building import data_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / 'outputs/ec_release_lag_scan_20261030'
+OUT = ROOT / 'outputs/monthly_research/ec_release_lag_scan_20261030'
 
 
 def run(max_delay=70):
@@ -54,7 +54,7 @@ def run(max_delay=70):
     # Reproduction check against the already published +5/+35 artifacts.
     for delay in (5, 35):
         if delay > max_delay: continue
-        old = pd.read_csv(ROOT / f'outputs/ec_extreme_robust_20261029/predictions_{delay}d.csv')
+        old = pd.read_csv(ROOT / f'outputs/monthly_research/ec_extreme_robust_20261029/predictions_{delay}d.csv')
         match = pred[pred.delay_days.eq(delay)].merge(old[['target_month', 'actual', 'RF_compact', 'Persistence']],
                                                     on='target_month', suffixes=('_scan', '_old'), validate='one_to_one')
         for field in ['actual', 'RF_compact', 'Persistence']:

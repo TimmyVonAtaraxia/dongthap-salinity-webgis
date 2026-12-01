@@ -15,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from backend.paths import source_dir  # noqa: E402
 DATASETS = ("tiengiang_dry_bulletins_20261129", "tiengiang_dry_notices_20261129")
-OUT = ROOT / "outputs/enrichment_time_audit_20261129"
+OUT = ROOT / "outputs/data_quality/enrichment_time_audit_20261129"
 FIELDS = ("input_dataset", "source_row", "source_url", "observation_time", "available_at",
           "lag_days", "audit_flag", "corrected_observation_date", "evidence")
 DATE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-]+(20\d{2})\b")

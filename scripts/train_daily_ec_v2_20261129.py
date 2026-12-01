@@ -24,7 +24,7 @@ from scripts.build_ec_unified_20261129 import sha
 from scripts.train_daily_ec_20261129 import aligned_records, climatology, grade
 
 VERSION = "20261129T_DAILY_V2"
-OUTPUT = ROOT / "outputs/daily_ec_v2_20261129"
+OUTPUT = ROOT / "outputs/daily_research/daily_ec_v2_20261129"
 SELECTION_RULE = "Lowest holdout MAE with at least 5% improvement over persistence and miss_ge_625 <= persistence on identical complete rows; otherwise persistence."
 SELECTION_LIMITATION = "Chọn mô hình trên holdout đã xem nên chỉ số holdout lạc quan; chưa phải kiểm định độc lập."
 

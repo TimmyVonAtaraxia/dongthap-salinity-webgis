@@ -132,12 +132,14 @@ class MetricTests(unittest.TestCase):
 
 class ProtocolTests(unittest.TestCase):
     def test_protocol_committed_before_run(self):
-        path = ROOT / "outputs/spatial_b0_20261201/protocol.json"
-        run = ROOT / "outputs/spatial_b0_20261201/run_manifest.json"
+        path = ROOT / "outputs/spatial/spatial_b0_20261201/protocol.json"
+        run = ROOT / "outputs/spatial/spatial_b0_20261201/run_manifest.json"
         if not run.exists():
             self.skipTest("benchmark not run yet")
-        log = subprocess.run(["git", "log", "-1", "--format=%cI", "--", str(path.relative_to(ROOT))], cwd=ROOT,
-                             capture_output=True, text=True).stdout.strip()
+        # --follow --diff-filter=A: the commit that first added the protocol, across the 02/12/2026 folder move.
+        log = subprocess.run(["git", "log", "--follow", "--diff-filter=A", "--format=%cI", "--", str(path.relative_to(ROOT))],
+                             cwd=ROOT, capture_output=True, text=True).stdout.strip().splitlines()[-1:]
+        log = log[0] if log else ""
         self.assertTrue(log, "protocol.json not committed")
         manifest = json.loads(run.read_text(encoding="utf-8"))
         self.assertLess(log, manifest["started_at_local"])

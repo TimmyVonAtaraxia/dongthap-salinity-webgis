@@ -12,8 +12,8 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.audit import common
 
-CAL = common.SOURCE / "outputs/estuary_boundary_calibration_v2_20261129"
-CMP = common.SOURCE / "outputs/estuary_boundary_comparison_20261129"
+CAL = common.SOURCE / "outputs/spatial/estuary_boundary_calibration_v2_20261129"
+CMP = common.SOURCE / "outputs/spatial/estuary_boundary_comparison_20261129"
 CEILING = 5468.75  # 35 g/L / 0.0064
 
 

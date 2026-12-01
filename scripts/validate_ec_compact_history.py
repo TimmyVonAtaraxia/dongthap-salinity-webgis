@@ -15,7 +15,7 @@ from scripts.experiment_ec_extreme_robust import COMPACT, fit_predict
 from tools.feature_building import data_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_compact_history_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_compact_history_20261029"
 
 
 def main():

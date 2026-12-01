@@ -27,7 +27,7 @@ from tools.feature_building import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "outputs/ec_extreme_robust_20261029"
+SOURCE = ROOT / "outputs/monthly_research/ec_extreme_robust_20261029"
 PARAMETERS = dict(n_estimators=100, max_depth=7, min_samples_leaf=3,
                   max_features=0.8, random_state=42)
 MODELS = {"Persistence": "Persistence", "MonthlyClimatology": "Monthly Climatology",

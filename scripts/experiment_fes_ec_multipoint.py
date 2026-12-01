@@ -27,7 +27,7 @@ from scripts.experiment_fes_ec import (
     training_frame,
 )
 
-OUT = ROOT / "outputs/fes_ec_offshore_sensitivity_20261026"
+OUT = ROOT / "outputs/monthly_research/fes_ec_offshore_sensitivity_20261026"
 TARGET_MONTH = pd.Timestamp("2026-11-01")
 # These three geographic targets are fixed before seeing EC results. Each is
 # snapped to a native-ocean 2x2 FES cell; none is treated as a river station.

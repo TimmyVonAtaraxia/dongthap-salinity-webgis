@@ -16,7 +16,7 @@ from scripts.experiment_ec_feature_enhanced import (
     COMPACT, ENHANCED, add_derived_features, load_climate, fit_predict, fit_predict_q90
 )
 
-OUT = ROOT / "outputs/ec_feature_enhanced_history_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_feature_enhanced_history_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
 

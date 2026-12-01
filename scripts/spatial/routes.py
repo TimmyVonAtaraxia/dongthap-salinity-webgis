@@ -5,7 +5,7 @@ when its line is on the path; its route chainage is the network distance from th
 Two points are on the same route when both are on it. This is a geometric definition used to stop interpolation
 across distributaries; it does not prove hydraulic connectivity.
 
-Outlet node ids come from outputs/grit_delta_network_20261029/audit.json (status PROVISIONAL_NEAREST_GRIT_COASTAL_OUTLET).
+Outlet node ids come from outputs/spatial/grit_delta_network_20261029/audit.json (status PROVISIONAL_NEAREST_GRIT_COASTAL_OUTLET).
 Terminus: the upstream node of the GRIT line on which My Thuan (MRC 019804, 10.27532005 N, 105.9263229 E) snaps.
 """
 from __future__ import annotations

@@ -18,8 +18,8 @@ import pyfes
 from scripts.experiment_fes_ec import ATLAS, CONFIG, MASK, choose_native_ocean_point
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/fes_multimouth_candidates_20261029"
-OUTLET_AUDIT = ROOT / "outputs/grit_delta_network_20261029/audit.json"
+OUT = ROOT / "outputs/monthly_research/fes_multimouth_candidates_20261029"
+OUTLET_AUDIT = ROOT / "outputs/spatial/grit_delta_network_20261029/audit.json"
 GAUGE_SOURCE = "https://macau.uni-kiel.de/servlets/MCRFileNodeServlet/dissertation_derivate_00004674/Thanh-Thesis_060213.pdf"
 # Thanh, Table 5.1: Binh Dai, An Thuan, Ben Trai tide-gauge locations.
 ANCHORS = {

@@ -30,7 +30,7 @@ from backend.services.spatial_simulation import RiverAxis, _read_corridor
 from tools.backtest_protocols import available_date_for, issue_date_for, split_for
 from tools.model_training import pipeline
 
-OUTPUT = ROOT / "outputs/mythuan_three_station_20261104"
+OUTPUT = ROOT / "outputs/monthly_research/mythuan_three_station_20261104"
 WEATHER = ROOT / "data/external/mythuan_weather_20261104"
 MID_SOURCE = ROOT / "data/raw/observations/tien_multisite_20261029_verified"
 END_SOURCE = ROOT / "data/raw/observations/mrc_20261014_network"

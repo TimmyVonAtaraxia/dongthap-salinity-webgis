@@ -20,7 +20,7 @@ from tools.feature_building import data_matrix
 from scripts.experiment_ec_no_recent_label import WEATHER, FLOW, STAGE
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_extreme_robust_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_extreme_robust_20261029"
 FULL = WEATHER + FLOW + STAGE[:2]
 COMPACT = ["month_sin", "month_cos", "rainfall_mm", "kratie_q_t2",
            "kratie_q3_t2", "kratie_q_ratio_t2", "tc_stage_t2", "tc_stage3_t2"]
@@ -67,9 +67,9 @@ def evaluate(pred):
 
 def run(delay):
     part = data_matrix(delay)
-    baseline = pd.read_csv(ROOT / "outputs/ec_long_hydrology_20261029/no_recent_ec" /
+    baseline = pd.read_csv(ROOT / "outputs/monthly_research/ec_long_hydrology_20261029/no_recent_ec" /
                            f"predictions_{delay}d.csv")
-    old = pd.read_csv(ROOT / "outputs/ec_upstream_asof_20261029/predictions.csv")
+    old = pd.read_csv(ROOT / "outputs/monthly_research/ec_upstream_asof_20261029/predictions.csv")
     scenario = f"EC_MONTH_END_PLUS_{delay}D"
     old = old[(old.station == "MYTHO") & (old.scenario == scenario)]
     rows = []

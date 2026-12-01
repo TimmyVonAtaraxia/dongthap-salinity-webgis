@@ -28,7 +28,7 @@ from scripts.evaluate_frozen_ec_gap_remedies import (
 from tools.feature_building import KRATIE, LONG, RECENT_TC, data_matrix
 from tools.model_training import pipeline
 
-OUTPUT = ROOT / "outputs/frozen_ec_followup_20261108"
+OUTPUT = ROOT / "outputs/monthly_research/frozen_ec_followup_20261108"
 PROTOCOL = "FROZEN_EC_FOLLOWUP_RESEARCH_V1"
 NEW_CANDIDATES = {
     "HydroMyThuanEC": FEATURES + HYDRO + ["mythuan_ec_asof"],

@@ -21,7 +21,7 @@ from scripts.experiment_ec_extreme_robust import COMPACT
 from tools.feature_building import data_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_issue_daily_hydro_20261030"
+OUT = ROOT / "outputs/monthly_research/ec_issue_daily_hydro_20261030"
 Q_PATH = ROOT / "data/external/mrc_kratie_discharge_20261029/014901_Discharge_Calculated daily discharge_22a8130e.csv"
 H_PATH = ROOT / "data/raw/hydrology/tien_manual_long_20261029/019803_Water_Level_Manual_3bd17f3a.csv"
 QH_COMPACT = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2",
@@ -151,7 +151,7 @@ def run(ec_delay: int, source_delay: int, start_year: int = 2010) -> None:
     if len(pred) != (2024 - start_year) * 12 or pred.target_month.duplicated().any():
         raise ValueError("Unmatched monthly cohort")
     for delay in (ec_delay,):
-        basepath = ROOT / "outputs/ec_extreme_robust_20261029" / f"predictions_{delay}d.csv"
+        basepath = ROOT / "outputs/monthly_research/ec_extreme_robust_20261029" / f"predictions_{delay}d.csv"
         reference = pd.read_csv(basepath).set_index("target_month")
         check = pred[pred.split != "development_2010_2018"].set_index("target_month")
         if not np.allclose(check.actual, reference.loc[check.index, "actual"]):

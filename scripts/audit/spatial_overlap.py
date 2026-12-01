@@ -21,7 +21,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.audit import common
 
-GRIT = common.SOURCE / "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
+GRIT = common.SOURCE / "outputs/spatial/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
 MASTER = common.SOURCE / "data/metadata/station_master_v2.csv"
 COORDS = common.SOURCE / "data/metadata/stations/station_coordinates_manual_20261129.csv"
 CANDIDATES = ["HOA_DINH", "XUAN_HOA", "TAN_MY_CHANH", "CAU_CHO_GAO", "RACH_MUONG", "BINH_DAI"]

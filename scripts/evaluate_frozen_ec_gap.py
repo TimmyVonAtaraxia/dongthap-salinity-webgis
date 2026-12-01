@@ -25,7 +25,7 @@ from scripts.evaluate_mythuan_three_station import score
 from tools.model_training import pipeline, training_frame
 
 PROTOCOL = "FROZEN_EC_WEATHER_ONLY_V1"
-OUTPUT = ROOT / "outputs/frozen_ec_gap_20261104"
+OUTPUT = ROOT / "outputs/monthly_research/frozen_ec_gap_20261104"
 EXPERIMENTS = {
     "gap_2019_2021": ("2019-01-01", "2021-12-01"),
     "gap_2021_2023": ("2021-01-01", "2023-12-01"),

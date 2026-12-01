@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 OUTPUT_FILE = ROOT / 'data/models/future_ec_forecast_2024_2026.csv'
-BACKUP = ROOT / 'outputs/frozen_ec_gap_20261104/archive_before_sync'
+BACKUP = ROOT / 'outputs/monthly_research/frozen_ec_gap_20261104/archive_before_sync'
 
 
 def digest(path):

@@ -110,7 +110,7 @@ def main() -> None:
                                         and all(not errors for errors in committed.values())
                                         and not report["source_pdf_errors"]
                                         and disagreement_count == 0) else "FAIL"
-    out = ROOT / "outputs/open_items_20261129/qa.json"
+    out = ROOT / "outputs/data_quality/open_items_20261129/qa.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, ensure_ascii=False))

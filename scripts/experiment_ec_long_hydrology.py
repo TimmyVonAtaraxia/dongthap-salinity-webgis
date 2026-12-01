@@ -17,8 +17,8 @@ from tools.backtest_protocols import available_date_for
 from tools.feature_building import FLOW, OWN, STAGE, data_matrix, predictor
 from tools.model_training import FEATURES as WEATHER_FEATURES, pipeline as old_pipeline
 
-BASE = ROOT / "outputs/ec_upstream_asof_20261029/predictions.csv"
-OUT = ROOT / "outputs/ec_long_hydrology_20261029"
+BASE = ROOT / "outputs/monthly_research/ec_upstream_asof_20261029/predictions.csv"
+OUT = ROOT / "outputs/monthly_research/ec_long_hydrology_20261029"
 
 
 def run(delay=5):

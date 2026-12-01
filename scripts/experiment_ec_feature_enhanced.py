@@ -34,7 +34,7 @@ from tools.backtest_protocols import available_date_for
 from tools.feature_building import data_matrix
 
 CLI = ROOT / "data/raw/climate/climate_indices_20261029/climate_indices_combined.csv"
-OUT = ROOT / "outputs/ec_feature_enhanced_20261029"
+OUT = ROOT / "outputs/monthly_research/ec_feature_enhanced_20261029"
 OUT.mkdir(parents=True, exist_ok=True)
 
 COMPACT = ["month_sin", "month_cos", "rainfall_mm", "kratie_q_t2",
@@ -209,4 +209,4 @@ def run(delay: int = 5):
 if __name__ == "__main__":
     for d in [5, 35]:
         run(d)
-    print("\nAll done. Outputs in outputs/ec_feature_enhanced_20261029/")
+    print("\nAll done. Outputs in outputs/monthly_research/ec_feature_enhanced_20261029/")

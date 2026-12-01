@@ -1,4 +1,4 @@
-"""Write outputs/daily_v3_tuning/README.md from cv_results.csv, selected.json and search_space.json."""
+"""Write outputs/daily_research/daily_v3_tuning/README.md from cv_results.csv, selected.json and search_space.json."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ import pandas as pd
 
 sys.dont_write_bytecode = True
 WORKTREE = Path(__file__).resolve().parents[2]
-OUT = WORKTREE / "outputs/daily_v3_tuning"
+OUT = WORKTREE / "outputs/daily_research/daily_v3_tuning"
 V2_SERVING = {"VAM_GIONG|7": "station|F3|LEVEL|ridge|a1.0|d0|l0|m0.0"}  # other station x h serve persistence
 
 

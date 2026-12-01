@@ -27,7 +27,7 @@ Intervals (log1p scale; nominal 90 %):
   same fitted model, for a like-for-like comparison.
 
 Warm-up 2010-2018; scored on 2019-2021 and 2022-2023.  Writes only
-outputs/ec_conformal_20261112/.  An interval is not a safe ceiling or gate rule.
+outputs/monthly_research/ec_conformal_20261112/.  An interval is not a safe ceiling or gate rule.
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ from tools.backtest_protocols import available_date_for, issue_date_for  # noqa:
 from tools.feature_building import data_matrix  # noqa: E402
 from tools.model_training import pipeline  # noqa: E402
 
-OUTPUT = ROOT / "outputs/ec_conformal_20261112"
+OUTPUT = ROOT / "outputs/monthly_research/ec_conformal_20261112"
 REGISTRY_MANIFEST = ROOT / "runs/multivariate_ec/mytho/20261108T_HYDROLOGY_PRIMARY_V1/manifest.json"
 ORDER = FEATURES + HYDRO_FEATURES
 ALPHA, GAMMA = 0.1, 0.02

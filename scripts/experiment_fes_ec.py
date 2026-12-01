@@ -33,7 +33,7 @@ ATLAS = ROOT / "data/raw/tides/fes2022b/ocean_tide_extrapolated"
 MASK = ATLAS / "mask_fes2022B.nc"
 STATUS = ROOT / "data/raw/tides/fes2022b/collection_status.json"
 CONFIG = ROOT / "config/fes2022b_full.yaml"
-OUTPUT = ROOT / "outputs/fes_ec_experiment_20261026"
+OUTPUT = ROOT / "outputs/monthly_research/fes_ec_experiment_20261026"
 MOUTH = (106.7503834, 10.2635303)
 TIDE_FEATURE = "fes_mean_daily_range_cm"
 

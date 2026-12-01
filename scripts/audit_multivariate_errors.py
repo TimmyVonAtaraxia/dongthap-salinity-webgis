@@ -173,7 +173,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument("--version", default=VERSION)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/multivariate_error_audit_20261029")
+    parser.add_argument("--output-dir", type=Path, default=ROOT / "outputs/monthly_research/multivariate_error_audit_20261029")
     parser.add_argument("--top-n", type=int, default=15)
     parser.add_argument("--mrc-zip", type=Path, help="Optional purchased MRC ZIP for exact source reconciliation")
     args = parser.parse_args()

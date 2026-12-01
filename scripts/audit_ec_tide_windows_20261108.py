@@ -79,7 +79,7 @@ def tide_features(root: Path) -> pd.DataFrame:
     result = pd.DataFrame(rows).sort_values("month_start").reset_index(drop=True)
     if len(result) != len(months) or not result.month_start.eq(months).all():
         raise ValueError("Wrong FES month coverage")
-    reference = pd.read_csv(root / "outputs/ec_fes_day15_fixed_20261030/fes_south_feature_days13_17_1985_2023.csv",
+    reference = pd.read_csv(root / "outputs/monthly_research/ec_fes_day15_fixed_20261030/fes_south_feature_days13_17_1985_2023.csv",
                             parse_dates=["month_start"])
     check = result.merge(reference, on="month_start", validate="one_to_one")
     if (len(check) != len(result) or not np.allclose(
@@ -105,7 +105,7 @@ def evaluate(root: Path, monthly: pd.DataFrame, output: Path) -> None:
     from tools.feature_building import data_matrix
     from tools.model_training import pipeline
 
-    saved = pd.read_csv(root / "outputs/frozen_ec_remedies_20261108/predictions.csv")
+    saved = pd.read_csv(root / "outputs/monthly_research/frozen_ec_remedies_20261108/predictions.csv")
     base_columns = CANDIDATES["WeatherHydrology"]
     rows = []
     for delay in (5, 35):
@@ -163,8 +163,8 @@ def evaluate(root: Path, monthly: pd.DataFrame, output: Path) -> None:
                            root / "data/raw/tides/fes2022b/collection_status.json",
                            root / "config/fes2022b_full.yaml",
                            root / "data/research/mrc_ec_monthly_samples.csv",
-                           root / "outputs/ec_fes_day15_fixed_20261030/fes_south_feature_days13_17_1985_2023.csv",
-                           root / "outputs/frozen_ec_remedies_20261108/predictions.csv",
+                           root / "outputs/monthly_research/ec_fes_day15_fixed_20261030/fes_south_feature_days13_17_1985_2023.csv",
+                           root / "outputs/monthly_research/frozen_ec_remedies_20261108/predictions.csv",
                            root / "scripts/evaluate_frozen_ec_gap_remedies.py",
                            root / "tools/model_training.py")},
                    note="FES2022b is retrospective astronomical offshore tide; tree percentiles are not calibrated prediction intervals.")
@@ -180,7 +180,7 @@ def main() -> None:
     args = parser.parse_args()
     root = args.source_root.resolve()
     sys.path.insert(0, str(root))
-    output = args.output or root / "outputs/ec_tide_windows_20261108"
+    output = args.output or root / "outputs/monthly_research/ec_tide_windows_20261108"
     monthly = tide_features(root)
     evaluate(root, monthly, output)
 

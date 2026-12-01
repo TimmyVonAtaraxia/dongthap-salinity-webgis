@@ -24,7 +24,7 @@ from scripts.build_ec_unified_20261129 import sha
 
 VERSION = "20261129T_DAILY_V1"
 RUNS = ROOT / "runs/daily_ec"
-REPORT = ROOT / "outputs/daily_ec_20261129/README.md"
+REPORT = ROOT / "outputs/daily_research/daily_ec_20261129/README.md"
 THRESHOLD = 625
 MODELS = ("ridge", "random_forest")
 

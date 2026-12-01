@@ -24,8 +24,8 @@ from tools.feature_building import data_matrix
 from scripts.experiment_fes_ec import ATLAS, CONFIG, MASK, STATUS
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/ec_fes_day15_fixed_20261030"
-POINT_REPORT = ROOT / "outputs/fes_ec_multipoint_20261026/summary.json"
+OUT = ROOT / "outputs/monthly_research/ec_fes_day15_fixed_20261030"
+POINT_REPORT = ROOT / "outputs/monthly_research/fes_ec_multipoint_20261026/summary.json"
 FEATURE = "fes_south_days13_17_mean_daily_range_cm"
 TZ = "Asia/Ho_Chi_Minh"
 
@@ -128,8 +128,8 @@ def evaluate(delay: int, monthly: pd.DataFrame) -> None:
     matrix = data_matrix(delay).merge(monthly, on="month_start", how="left", validate="one_to_one")
     if matrix[FEATURE].isna().any():
         raise ValueError("Missing FES feature for at least one EC label")
-    saved_recent = pd.read_csv(ROOT / "outputs/ec_extreme_robust_20261029" / f"predictions_{delay}d.csv")
-    saved_history = (pd.read_csv(ROOT / "outputs/ec_compact_history_20261029/predictions_2010_2018.csv")
+    saved_recent = pd.read_csv(ROOT / "outputs/monthly_research/ec_extreme_robust_20261029" / f"predictions_{delay}d.csv")
+    saved_history = (pd.read_csv(ROOT / "outputs/monthly_research/ec_compact_history_20261029/predictions_2010_2018.csv")
                      if delay == 5 else None)
     rows = []
     for _, target in matrix[matrix.month_start.dt.year.between(2010, 2023)].iterrows():

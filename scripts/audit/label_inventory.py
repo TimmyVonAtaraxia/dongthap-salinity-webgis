@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 
 SOURCE = Path(r"D:\Study\TLCN")
-OUT = Path(__file__).resolve().parents[2] / "outputs/data_readiness_audit"
+OUT = Path(__file__).resolve().parents[2] / "outputs/data_quality/data_readiness_audit"
 PEAKS = {"tidal_peak_am", "tidal_peak_pm"}
 FIELDS = ("station", "source_id", "aggregation", "label_class", "is_converted_from_salinity",
           "n_rows", "n_station_days", "first_date", "last_date", "n_complete_days",

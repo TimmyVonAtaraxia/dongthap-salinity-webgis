@@ -4,6 +4,8 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import resolve
+
 ROOT = Path(__file__).resolve().parents[2]
 PROTOCOL = 'FROZEN_EC_WEATHER_ONLY_V1'
 INDEX = ROOT / 'data/models/frozen_ec_gap_evaluation.json'
@@ -44,7 +46,7 @@ def _index(path, mtime_ns, size):
 
 def evidence():
     index = _index(*_signature(INDEX))
-    manifest_path = ROOT / index['run_manifest_path']
+    manifest_path = resolve(index['run_manifest_path'])
     manifest = json.loads(_verified(manifest_path, index['run_manifest_sha256']))
     if index['protocol_id'] != PROTOCOL or manifest['protocol_id'] != PROTOCOL:
         raise ValueError('Unexpected EC gap protocol')

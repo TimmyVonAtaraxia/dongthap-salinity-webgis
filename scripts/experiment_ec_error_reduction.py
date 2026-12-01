@@ -31,7 +31,7 @@ sys.path.insert(0, str(ROOT))
 from tools.backtest_protocols import available_date_for
 from tools.feature_building import data_matrix
 
-OUT = ROOT / "outputs/ec_error_reduction_20261108"
+OUT = ROOT / "outputs/monthly_research/ec_error_reduction_20261108"
 OUT.mkdir(parents=True, exist_ok=True)
 
 SOURCE_FILES = (
@@ -322,4 +322,4 @@ if __name__ == "__main__":
     parser.add_argument("--delay", type=int, choices=[5, 35], default=5)
     args = parser.parse_args()
     run(args.delay)
-    print(f"\nDone. Results in outputs/ec_error_reduction_20261108/")
+    print(f"\nDone. Results in outputs/monthly_research/ec_error_reduction_20261108/")

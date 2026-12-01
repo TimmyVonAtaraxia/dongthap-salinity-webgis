@@ -1,6 +1,6 @@
 """Task 4: publication lag and feature availability (leakage) audit.
 
-Outputs (outputs/data_readiness_audit/):
+Outputs (outputs/data_quality/data_readiness_audit/):
   publication_lag.csv            bulletin and live-store lags by aggregation; MRC live lags by series
   mrc_live_latest.csv            latest date per MRC live snapshot x station x variable x series_label
   feature_availability_audit.csv one row per daily-model feature

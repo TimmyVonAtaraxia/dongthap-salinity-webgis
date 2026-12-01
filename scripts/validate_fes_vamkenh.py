@@ -13,9 +13,9 @@ import pyfes
 from scripts.experiment_fes_ec import ATLAS, CONFIG
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "outputs/fes_vamkenh_validation_20261029"
+OUT = ROOT / "outputs/monthly_research/fes_vamkenh_validation_20261029"
 POINTS = {k: (v["lon"], v["lat"]) for k,v in json.loads(
-    (ROOT / "outputs/fes_ec_multipoint_20261026/summary.json").read_text()
+    (ROOT / "outputs/monthly_research/fes_ec_multipoint_20261026/summary.json").read_text()
 )["points"].items()}
 
 
@@ -133,7 +133,7 @@ def main():
     grouped["scaled_vamkenh_daily_range_cm"] = south_factor * grouped.fes_daily_range_cm
     grouped.to_csv(OUT / "south_daily_boundary_2019_2026.csv",index_label="date_local")
     source_files = [ROOT / "data/raw/tides/fes2022b/collection_status.json", CONFIG,
-        ROOT / "outputs/fes_ec_multipoint_20261026/summary.json",
+        ROOT / "outputs/monthly_research/fes_ec_multipoint_20261026/summary.json",
         ROOT / "data/raw/observations/tien_multisite_20261029_verified/985203_Water_Level_Telemetry_9305ab16.csv",
         ROOT / "data/raw/observations/tien_multisite_supplement_20261029/985203_Water_Level_Telemetry_9305ab16.csv"]
     (OUT / "manifest.json").write_text(json.dumps(dict(

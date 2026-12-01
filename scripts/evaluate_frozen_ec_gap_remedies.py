@@ -27,7 +27,7 @@ from tools.feature_building import (
 from tools.model_training import pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "outputs/frozen_ec_remedies_20261108"
+OUTPUT = ROOT / "outputs/monthly_research/frozen_ec_remedies_20261108"
 PROTOCOL = "FROZEN_EC_REMEDY_RESEARCH_V1"
 NEIGHBORS = ("MYTHUAN", "TANCHAU")
 HYDRO = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2",

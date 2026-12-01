@@ -16,7 +16,7 @@ from tools.model_training import FEATURES, pipeline, training_frame
 from tools.feature_building import monthly_kratie_flow, monthly_stage
 from tools.backtest_protocols import available_date_for, issue_date_for
 
-OUT = ROOT / "outputs/station_hydrology_screening_20261110"
+OUT = ROOT / "outputs/monthly_research/station_hydrology_screening_20261110"
 WINDOWS = {"2019_2021": ("2019-01-01", "2021-12-01"),
            "2021_2023": ("2021-01-01", "2023-12-01"),
            "2022_2023": ("2022-01-01", "2023-12-01")}
@@ -39,7 +39,7 @@ def run():
     for hydro in (monthly_kratie_flow(), monthly_stage("019803", "tc"),
                   monthly_stage("019804", "mt")):
         data = data.merge(hydro, on="weather_month", how="left", validate="many_to_one")
-    old = pd.read_csv(ROOT / "outputs/frozen_ec_gap_20261104/predictions.csv")
+    old = pd.read_csv(ROOT / "outputs/monthly_research/frozen_ec_gap_20261104/predictions.csv")
     records, predictions, contracts = [], [], {}
     for station in ("TANCHAU", "MYTHUAN"):
         part = data[data.station.eq(station)].sort_values("month_start").copy()

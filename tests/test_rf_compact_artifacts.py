@@ -20,7 +20,7 @@ class CompactArtifactTests(unittest.TestCase):
     def setUpClass(cls):
         cls.matrix = data_matrix(5)
         cls.sources = {
-            delay: pd.read_csv(artifacts.ROOT / "outputs/ec_extreme_robust_20261029" /
+            delay: pd.read_csv(artifacts.ROOT / "outputs/monthly_research/ec_extreme_robust_20261029" /
                                f"predictions_{delay}d.csv")
             for delay in (5, 35)
         }

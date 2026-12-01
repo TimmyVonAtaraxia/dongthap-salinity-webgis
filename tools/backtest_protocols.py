@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 from tools.model_training import FEATURES, pipeline, training_frame
 
 
-OUTPUT = ROOT / "outputs/multivariate_ec_asof_20261029"
+OUTPUT = ROOT / "outputs/monthly_research/multivariate_ec_asof_20261029"
 TARGET_PATH = ROOT / "data/research/mrc_ec_monthly_samples.csv"
 WEATHER_MANIFEST = ROOT / "data/external/multivariate_weather/manifest.json"
 SCENARIOS = {"EC_MONTH_END_PLUS_5D": 5, "EC_MONTH_END_PLUS_35D": 35}

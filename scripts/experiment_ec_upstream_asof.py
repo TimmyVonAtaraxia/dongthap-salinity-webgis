@@ -21,8 +21,8 @@ sys.path.insert(0, str(ROOT))
 from tools.backtest_protocols import available_date_for, split_for
 from tools.feature_building import OWN, UPSTREAM, build_matrix
 
-OUT = ROOT / "outputs/ec_upstream_asof_20261029"
-BASELINE = ROOT / "outputs/multivariate_ec_asof_20261029/asof_predictions.csv"
+OUT = ROOT / "outputs/monthly_research/ec_upstream_asof_20261029"
+BASELINE = ROOT / "outputs/monthly_research/multivariate_ec_asof_20261029/asof_predictions.csv"
 
 def fit_predict(algorithm, x_train, y_train, x_test):
     if algorithm == "RF":

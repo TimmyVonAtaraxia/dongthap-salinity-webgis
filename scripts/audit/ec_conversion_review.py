@@ -23,7 +23,7 @@ def main() -> dict:
     out["pss78_over_linear_by_level"] = sens.groupby("reference_salinity_g_L").pss78_over_linear.agg(["min", "max"]).round(4).to_dict("index")
     out["pss78_threshold_shift_mS_m"] = sens.groupby("reference_salinity_g_L").apply(
         lambda p: float((p.pss78_ec25_mS_m - p.linear_ec_mS_m).iloc[0]), include_groups=False).round(2).to_dict()
-    factor = pd.read_csv(common.SOURCE / "outputs/salinity_ec_factor_check_20261129/pairs.csv")
+    factor = pd.read_csv(common.SOURCE / "outputs/data_quality/salinity_ec_factor_check_20261129/pairs.csv")
     out["factor_check_pairs"] = len(factor)
     out["factor_check_ratio_to_plan"] = factor.ratio_to_plan_factor.round(3).tolist()
     # Ranking invariance: persistence vs climatology-free example on usable pairs.

@@ -15,7 +15,7 @@ INPUTS = [ROOT / "data/raw/observations/tien_multisite_20261029_verified",
           ROOT / "data/external/tien_manual_2024_2026_20261029",
           ROOT / "data/raw/observations/tien_ec_extended_20261029",
           ROOT / "data/external/mrc_kratie_discharge_20261029"]
-OUT = ROOT / "outputs/tien_multisite_audit_20261029"
+OUT = ROOT / "outputs/data_quality/tien_multisite_audit_20261029"
 
 
 def sha(path):

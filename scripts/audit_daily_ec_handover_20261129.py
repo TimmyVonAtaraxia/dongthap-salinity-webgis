@@ -15,7 +15,7 @@ from backend.domain.daily_ec import (EC_FILE, HOLDOUT_FILE, VAM_GIONG_HOLDOUT_FI
 from scripts.build_ec_unified_20261129 import sha
 from scripts.train_daily_ec_20261129 import aligned_records
 
-OUTPUT = ROOT / "outputs/daily_ec_v2_20261129"
+OUTPUT = ROOT / "outputs/daily_research/daily_ec_v2_20261129"
 RAW = ROOT / "data/external/mrc_vamkenh_wl_2024_2026_20261129/telemetry_2026.json"
 
 

@@ -91,7 +91,7 @@ Các lệnh sau chạy trên snapshot hoặc dữ liệu giả, không ghi CSDL,
 | `.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py"` | 🟢 (một số test tạo tệp tạm trong thư mục tạm của hệ thống) | ~2 phút (554 test, 43 bỏ qua) |
 | `npm.cmd --prefix frontend run build` | 🟡 ghi `frontend/dist` | ~20 giây |
 | `.venv\Scripts\python.exe -X utf8 -m scripts.prospective.anchor_log` | 🟢 kiểm chuỗi hash và neo sổ V2 | vài giây |
-| `.venv\Scripts\python.exe -I -B scripts\spatial\check_locked_assets.py --out <tệp>.json --compare outputs\consolidation_20261201\locked_assets_before.json` | 🟡 ghi tệp báo cáo hash 90 tài sản khóa | vài giây |
+| `.venv\Scripts\python.exe -I -B scripts\spatial\check_locked_assets.py --out <tệp>.json --compare outputs\operations\consolidation_20261201\locked_assets_before.json` | 🟡 ghi tệp báo cáo hash 90 tài sản khóa | vài giây |
 | `.venv\Scripts\python.exe scripts\check_webgis_setup.py` | 🟡 kiểm cấu hình và kết nối, ghi báo cáo vào `runs/setup_checks/` | vài giây |
 
 ---

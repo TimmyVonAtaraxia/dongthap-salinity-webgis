@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.paths import locate  # noqa: E402
-AUDIT = ROOT / 'outputs/mythuan_three_station_20261104'
+AUDIT = ROOT / 'outputs/monthly_research/mythuan_three_station_20261104'
 SOURCE = ROOT / 'data/raw/observations/tien_multisite_20261029_verified'
 WEATHER = ROOT / 'data/external/mythuan_weather_20261104'
 SOURCE_FILE = SOURCE / '019804_Conductivity_Water Quality_4c105414.csv'
@@ -152,7 +152,7 @@ def register_model():
         evaluation=evaluation, evaluation_protocol='Rolling-origin as-of issue day 6 of t-1; EC +5 days, ERA5 t-2 +5 days; retrospective 2022-2023, not a new blind holdout',
         feature_importance=dict(zip(FEATURES, map(float, model[-1].feature_importances_))),
         parameters=dict(n_estimators=300,max_depth=8,min_samples_leaf=3,random_state=42),
-        deployment_ready=False, reference_evaluation='outputs/mythuan_three_station_20261104/run_manifest.json')
+        deployment_ready=False, reference_evaluation='outputs/monthly_research/mythuan_three_station_20261104/run_manifest.json')
     write(model_dir / 'manifest.json', manifest)
     registry_path = ROOT / 'data/models/multivariate_registry.json'
     registry = json.loads(registry_path.read_text('utf-8'))

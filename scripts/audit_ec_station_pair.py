@@ -44,7 +44,7 @@ def read_station(path: Path, station: str) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output-dir", default="outputs/ec_station_pair_20261030")
+    parser.add_argument("--output-dir", default="outputs/monthly_research/ec_station_pair_20261030")
     args = parser.parse_args()
     output = Path(args.output_dir)
     output.mkdir(parents=True, exist_ok=True)

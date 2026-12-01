@@ -47,7 +47,7 @@ MYTHUAN_CODE = "MRC_MYTHUAN_TIEN_MULTISITE_20261029"
 MYTHUAN_SOURCE = "mrc_tien_multisite_20261029"
 # Recorded source path (stored in dongthap_gis_acc as source_file); opened through locate().
 MYTHUAN_FILE = "data/external/tien_multisite_20261029_verified/019804_Conductivity_Water Quality_4c105414.csv"
-GRIT_FILE = "outputs/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
+GRIT_FILE = "outputs/spatial/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg"
 GRIT_CODE = "GRIT_V1_LOWER_MEKONG_SUBSET_20261029"
 SNAP_LIMIT_KM = 2.0
 MRC_SOURCES = {"mrc_raw", "mrc_inventory_20261129", MYTHUAN_SOURCE}
@@ -76,7 +76,7 @@ PEAK_FILES = ["tide_peak_event.csv", "event_appearance.csv", "event_revision.csv
 BULLETIN_SOURCE = "tiengiang_dry_bulletins_20261129"
 BULLETIN_FILE = "data/external/tiengiang_dry_bulletins_20261129/observed_salinity.csv"
 ROUTES_DIR = WORKTREE / "data/spatial/river_network/routes_v1"
-TOPOLOGY_DIR = WORKTREE / "outputs/topology_review_20261201"
+TOPOLOGY_DIR = WORKTREE / "outputs/spatial/topology_review_20261201"
 RIVER_SYSTEM = ("TIEN", "Tien river system (Song Tien)",
                 "routes_v1 CUA_TIEU and CUA_DAI run from the My Thuan terminus to the sea; owner statement "
                 "01/12/2026 that a braid station belongs to the Tien river system")
@@ -1897,14 +1897,14 @@ def main(argv=None) -> int:
     parser.add_argument("--data-root", default=str(WORKTREE), help="Root that holds data/ (read only).")
     parser.add_argument("--unified-dir", default=str(WORKTREE / "data/derived/ec_unified_20261129"))
     parser.add_argument("--gate-crosswalk",
-                        default=str(WORKTREE / "outputs/gate_reconciliation_20261201/gate_db_vs_catalog.csv"))
-    parser.add_argument("--gate-layer", default=str(WORKTREE / "outputs/gate_reconciliation_20261201/app_gate_layer.csv"))
+                        default=str(WORKTREE / "outputs/spatial/gate_reconciliation_20261201/gate_db_vs_catalog.csv"))
+    parser.add_argument("--gate-layer", default=str(WORKTREE / "outputs/spatial/gate_reconciliation_20261201/app_gate_layer.csv"))
     parser.add_argument("--peak-events-dir", default=str(PEAK_DIR), help="ec_peak_events_20261201 directory.")
     parser.add_argument("--routes-dir", default=str(ROUTES_DIR), help="routes_v1 artifact directory (WebGIS).")
     parser.add_argument("--topology-dir", default=str(TOPOLOGY_DIR), help="topology_review_20261201 directory.")
     parser.add_argument("--route-decision-file", default=str(WORKTREE / ROUTE_DECISION_FILE),
                         help="route_decision_20261201 CSV (owner decisions for parallel-branch members); '' for none.")
-    parser.add_argument("--report", default=str(WORKTREE / "outputs/db_acceptance_20261201/load_report.json"))
+    parser.add_argument("--report", default=str(WORKTREE / "outputs/acceptance/db_acceptance_20261201/load_report.json"))
     args = parser.parse_args(argv)
     guard_target(args.target)
     access_guard.check_paths(input_paths(args))

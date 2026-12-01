@@ -139,7 +139,7 @@ def evaluate(root: Path, output: Path) -> None:
     from scripts.evaluate_frozen_ec_gap_remedies import CANDIDATES
     from tools.feature_building import data_matrix
 
-    original = pd.read_csv(root / "outputs/frozen_ec_remedies_20261108/predictions.csv")
+    original = pd.read_csv(root / "outputs/monthly_research/frozen_ec_remedies_20261108/predictions.csv")
     columns = CANDIDATES["WeatherHydrology"]
     months = data_matrix(5).month_start
     recent = recent_daily_features(root, months)
@@ -230,7 +230,7 @@ def evaluate(root: Path, output: Path) -> None:
     pd.DataFrame(interval).to_csv(output / "interval_audit.csv", index=False)
     sources = [root / "data/research/mrc_ec_monthly_samples.csv",
                root / "data/external/multivariate_weather/manifest.json",
-               root / "outputs/frozen_ec_remedies_20261108/predictions.csv",
+               root / "outputs/monthly_research/frozen_ec_remedies_20261108/predictions.csv",
                next((root / "data/external/mrc_kratie_discharge_20261029").glob(
                    "014901_Discharge_Calculated daily discharge_*.csv")),
                next((root / "data/raw/hydrology/tien_manual_long_20261029").glob(
@@ -261,7 +261,7 @@ def main():
     args = parser.parse_args()
     root = args.source_root.resolve()
     sys.path.insert(0, str(root))
-    evaluate(root, args.output or root / "outputs/ec_math_physics_20261108")
+    evaluate(root, args.output or root / "outputs/monthly_research/ec_math_physics_20261108")
 
 
 if __name__ == "__main__":

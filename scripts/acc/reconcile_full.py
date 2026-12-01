@@ -8,7 +8,7 @@ The date lists themselves (daily-dates) must also be identical, so no date exist
 It also records the SQL-side counts of the acceptance database (rows, MRC, labels, anchors, route decisions).
 
 Environment: ACC_APP_DSN (read-only login role, e.g. acc_app_reader) and ACC_DB_DSN (role allowed to read
-the reconciliation views). Output: outputs/acceptance_real_20261201/reconciliation_full.json (+ .csv of
+the reconciliation views). Output: outputs/acceptance/acceptance_real_20261201/reconciliation_full.json (+ .csv of
 differences). Reads only this worktree and the acceptance database.
 
     .venv\\Scripts\\python.exe scripts/acc/reconcile_full.py
