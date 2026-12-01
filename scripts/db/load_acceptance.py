@@ -807,12 +807,18 @@ def build_unified_rows(unified: dict, data_root: Path, master_aliases: dict):
     for row in unified["rows"]:
         source_file, source_row = row["source_file"], int(row["source_row"])
         try:
-            status = unified["source_files"].get(source_file, {})
-            source = None
-            if status.get("sha256_ok"):
-                if source_file not in cache:
-                    cache[source_file] = read_csv_rows(data_root / source_file)
-                source = cache[source_file].get(source_row)
+            # Every row must resolve to its cited source row (owner decision 01/12/2026): a missing file,
+            # a checksum mismatch or a file outside the manifest makes the row invalid, MRC or not.
+            status = unified["source_files"].get(source_file)
+            if status is None:
+                raise ValueError("SOURCE_FILE_NOT_IN_MANIFEST")
+            if not status.get("exists"):
+                raise ValueError("SOURCE_FILE_MISSING")
+            if not status.get("sha256_ok"):
+                raise ValueError("SOURCE_CHECKSUM_MISMATCH")
+            if source_file not in cache:
+                cache[source_file] = read_csv_rows(data_root / source_file)
+            source = cache[source_file].get(source_row)
             if row["source_id"] not in SOURCES:
                 raise ValueError(f"UNKNOWN_SOURCE {row['source_id']}")
             if row["aggregation"] not in AGGREGATIONS:
@@ -822,19 +828,12 @@ def build_unified_rows(unified: dict, data_root: Path, master_aliases: dict):
                 raise ValueError("BAD_EC")
             is_mrc = row["source_id"] in MRC_SOURCES
             if source is None:
-                if is_mrc:
-                    raise ValueError("SOURCE_ROW_UNAVAILABLE")
-                code = row["station"]
-                value = unit = None
-                window = (None, None)
-                available = (None, "unknown", None)
-                quality = None
-            else:
-                code = source_station_code(row["source_id"], source)
-                value, unit = source_value_unit(row["source_id"], source)
-                window = source_window(source)
-                available = available_at_fields(source.get("available_at"), source.get("available_at_status"))
-                quality = source.get("quality_flag") or None
+                raise ValueError("SOURCE_ROW_UNAVAILABLE")
+            code = source_station_code(row["source_id"], source)
+            value, unit = source_value_unit(row["source_id"], source)
+            window = source_window(source)
+            available = available_at_fields(source.get("available_at"), source.get("available_at_status"))
+            quality = source.get("quality_flag") or None
             conversion = conversion_fields(is_mrc, value, unit, ec)
             times = time_fields(row["observation_date"], row["observation_time_local"])
         except (ValueError, KeyError) as error:
