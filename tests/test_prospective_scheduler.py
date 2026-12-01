@@ -34,3 +34,16 @@ class SchedulerTests(unittest.TestCase):
         self.assertNotIn('Unregister-ScheduledTask',text)
         self.assertIn('SupportsShouldProcess',text)
         self.assertIn('-LogonType Interactive',text)
+    def test_register_script_keeps_running_on_battery_and_idle_changes(self):
+        text=(ROOT/'scripts/prospective/register_task.ps1').read_text(encoding='utf-8')
+        for switch in ('-AllowStartIfOnBatteries','-DontStopIfGoingOnBatteries','-DontStopOnIdleEnd','-MultipleInstances IgnoreNew'):
+            self.assertIn(switch,text)
+    def test_wrapper_logs_events_and_streams_child_output(self):
+        wrapper=(ROOT/'scripts/prospective/run_cycle.ps1').read_text(encoding='utf-8')
+        helper=(ROOT/'scripts/prospective/invoke_logged_process.ps1').read_text(encoding='utf-8')
+        self.assertIn("event = 'START'",wrapper)
+        self.assertIn('--mark-stale',wrapper)
+        self.assertIn('-I -u -X utf8',wrapper)
+        self.assertIn("event = 'END'",helper)
+        self.assertIn('1>>',helper)
+        self.assertIn('Flush($true)',helper)

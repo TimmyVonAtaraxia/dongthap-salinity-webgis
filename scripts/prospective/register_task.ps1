@@ -9,7 +9,11 @@ $triggers = @((New-ScheduledTaskTrigger -Daily -At '09:00'), (New-ScheduledTaskT
 $principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
 # StartWhenAvailable: a run missed while the machine was off or asleep starts when it is available again.
 # ExecutionTimeLimit 1 hour: a cycle lock older than 2 hours is therefore orphaned (run_daily_cycle.STALE_LOCK_HOURS).
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+# Laptop (INC-20261201-SCHEDULER-01): run on battery and keep running when the power source or idle state
+# changes, so a scheduled cycle is not refused or stopped for those reasons. IgnoreNew and the cycle lock still
+# prevent concurrent cycles.
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) `
+    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -DontStopOnIdleEnd
 $existing = Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
 if ($existing) {
     # Update in place; never unregister, so the task run history is kept.

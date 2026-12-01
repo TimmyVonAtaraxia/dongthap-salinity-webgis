@@ -133,6 +133,24 @@ def make_issue(station,h,now):
     return row
 
 
+def run_event(stage, **fields):
+    """Append one STAGE event for the scheduled wrapper (INC-20261201-SCHEDULER-01); no effect outside it.
+
+    TLCN_EVENTS_PATH and TLCN_RUN_ID are set by run_cycle.ps1. The line is flushed and synced to disk at once,
+    so the stages reached survive an abrupt end. A failure to write the event never changes the cycle."""
+    import os
+    path=os.environ.get('TLCN_EVENTS_PATH')
+    if not path: return
+    record={'event':'STAGE','stage':stage,'run_id':os.environ.get('TLCN_RUN_ID',''),'pid':os.getpid(),
+            'at_utc':stamp(utcnow()),**fields}
+    try:
+        with open(path,'a',encoding='utf-8',newline='\n') as stream:
+            stream.write(json.dumps(record,ensure_ascii=False,sort_keys=True,default=str)+'\n')
+            stream.flush(); os.fsync(stream.fileno())
+    except OSError:
+        pass
+
+
 class CycleLocked(RuntimeError):
     """Another cycle holds a lock younger than STALE_LOCK_HOURS; nothing is issued or written to the log."""
 
@@ -185,9 +203,12 @@ def run_daily_cycle(now_utc: datetime) -> dict:
     p=protocol(local_day(now_utc).isoformat())
     validate_issue_date(local_day(now_utc).isoformat(),utcnow())
     acquire_lock(LOCK,utcnow(),RUNS_DIR)
+    run_event('LOCK_ACQUIRED')
     try:
         return cycle_body(now_utc)
-    finally: LOCK.unlink(missing_ok=True)
+    finally:
+        LOCK.unlink(missing_ok=True)
+        run_event('LOCK_RELEASED')
 
 
 def cycle_body(now_utc):
@@ -195,17 +216,19 @@ def cycle_body(now_utc):
     from scripts.live.sources import SOURCES
     from scripts.prospective.score_issues import score_issues
     from scripts.prospective.anchor_log import AnchorMismatch, verify_anchors, write_anchor
-    verify_log(LOG)
+    verify_log(LOG); run_event('LOG_VERIFIED')
     if ANCHORS.exists():  # first cycle after deployment: no anchor yet, only write one at the end
         try: verify_anchors(LOG,ANCHORS)
         except AnchorMismatch as exc:
             log_event(RUNS_DIR,'ANCHOR_MISMATCH',errors=exc.errors)
             raise
-    replay_runs(LIVE,LIVE/'ec_live_2026_27.csv')
+    run_event('ANCHORS_VERIFIED')
+    replay_runs(LIVE,LIVE/'ec_live_2026_27.csv'); run_event('LIVE_REPLAYED')
     runs=[]
     for source in SOURCES:
         folder=collect(source,local_day(now_utc)-timedelta(days=30),utcnow())
         merge_live([folder],LIVE/'ec_live_2026_27.csv');runs.append(str(folder.relative_to(ROOT)))
+        run_event('SOURCE_COLLECTED',folder=str(folder.relative_to(ROOT)))
     write_rows(LIVE/'mrc_ec_new.csv',[r for r in read_rows(LIVE/'ec_live_2026_27.csv') if r['source_id']=='mrc' and r['observation_date']>'2023-12-31'],EC_COLUMNS)
     now=utcnow();p=protocol(local_day(now).isoformat());record_missed(LOG,now)
     existing={(r['protocol_id'],r['issue_date'],r['station'],int(r['h'])) for r in verify_log(LOG)}
@@ -214,11 +237,19 @@ def cycle_body(now_utc):
         for h in p['horizons']:
             if (p['protocol_id'],local_day(now).isoformat(),station,h) not in existing:
                 count+=append_issue(LOG,make_issue(station,h,utcnow()))
-    scores=score_issues()
-    anchored=write_anchor(LOG,LIVE/'ec_live_2026_27.csv',ANCHORS,utcnow())
+    run_event('ISSUES_APPENDED',new_attempts=count)
+    scores=score_issues(); run_event('SCORED',scores=len(scores))
+    anchored=write_anchor(LOG,LIVE/'ec_live_2026_27.csv',ANCHORS,utcnow()); run_event('ANCHOR_CHECKED',anchor_written=anchored)
     return {'new_attempts':count,'scores':len(scores),'runs':runs,'anchor_written':anchored}
 
 
 if __name__=='__main__':
-    try: print(json.dumps(run_daily_cycle(utcnow()),ensure_ascii=False))
-    except CycleLocked: print(json.dumps({'status':'LOCK_HELD'}))
+    run_event('PY_START')
+    try:
+        result=run_daily_cycle(utcnow())
+        print(json.dumps(result,ensure_ascii=False)); run_event('PY_END',result=result)
+    except CycleLocked:
+        print(json.dumps({'status':'LOCK_HELD'})); run_event('PY_END',result={'status':'LOCK_HELD'})
+    except BaseException as error:
+        run_event('PY_ERROR',error=f'{type(error).__name__}: {error}')
+        raise
