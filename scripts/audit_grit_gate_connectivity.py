@@ -22,7 +22,7 @@ NETWORK_AUDIT = ROOT / "outputs/grit_delta_network_20261029/audit.json"
 GATES = ROOT / "data/8file/03_sluice_gates_190_and_27_verified_gis.csv"
 MRC = ROOT / "data/external/tien_multisite_20261029_verified/inventory.json"
 NEW_DT = ROOT / "data/raw/gis/spatial/dong_thap_boundary.geojson"
-LEGACY_TG = next((ROOT / "data/biengioi").glob("Ti*n Giang - 63.geojson"))
+LEGACY_TG = ROOT / "data/spatial/boundaries/tien_giang_province_63.geojson"
 OUT = ROOT / "outputs/grit_gate_audit_20261029"
 STATIONS = {"tan_chau":"019803", "vam_nao":"980601", "my_thuan":"019804",
             "my_tho":"019805", "vam_kenh":"985203"}

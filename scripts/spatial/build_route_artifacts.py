@@ -4,19 +4,19 @@ Reads the GRIT v1.0 lower-Mekong subset GPKG with sqlite3 (no GIS libraries), bu
 D:\\Study\\TLCN-spatial\\scripts\\spatial\\routes.py (shortest undirected GRIT path from a coastal outlet node to
 the upstream node of the line on which My Thuan snaps), and writes:
 
-  data/network/routes_v1/network_lines.geojson  every GRIT line of the subset (needed to snap a point to its
+  data/spatial/river_network/routes_v1/network_lines.geojson  every GRIT line of the subset (needed to snap a point to its
                                                  nearest line exactly as B0 did) with route membership and the
                                                  route chainage (km from the outlet) of both line end nodes
-  data/network/routes_v1/routes.geojson          one LineString per route, ordered outlet -> terminus, with the
+  data/spatial/river_network/routes_v1/routes.geojson          one LineString per route, ordered outlet -> terminus, with the
                                                  route chainage of every vertex
-  data/network/routes_v1/manifest.json           input SHA-256, outlets, terminus, counts and output SHA-256
+  data/spatial/river_network/routes_v1/manifest.json           input SHA-256, outlets, terminus, counts and output SHA-256
 
 The reader, snap and network code is copied from TLCN-spatial scripts/spatial/grit_network.py and routes.py so
 that the result is reproducible from this repository alone. The route is a geometric definition used to stop
 interpolation across distributaries; it does not prove hydraulic connectivity.
 
 Usage:
-  python -I scripts/spatial/build_route_artifacts.py --gpkg <path> [--out data/network/routes_v1]
+  python -I scripts/spatial/build_route_artifacts.py --gpkg <path> [--out data/spatial/river_network/routes_v1]
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ from scipy.sparse.csgraph import connected_components, dijkstra
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_GPKG = Path(r'D:\Study\TLCN\outputs\grit_delta_network_20261029\grit_lower_mekong_subset.gpkg')
-DEFAULT_OUT = ROOT / 'data/network/routes_v1'
+DEFAULT_OUT = ROOT / 'data/spatial/river_network/routes_v1'
 VERSION = 'GRIT_ROUTES_V1_20261201'
 ROUTES = {'CUA_TIEU': 330013181, 'CUA_DAI': 330069160}
 ROUTE_LABELS = {'CUA_TIEU': 'Cửa Tiểu – Mỹ Tho – Mỹ Thuận', 'CUA_DAI': 'Cửa Đại – Mỹ Tho – Mỹ Thuận'}

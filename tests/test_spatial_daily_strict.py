@@ -18,7 +18,7 @@ from backend.services import spatial_simulation as simulation
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / 'tests/fixtures/station_location_v3_TEST_FIXTURE.csv'
 SNAPSHOT = ROOT / 'tests/fixtures/monthly_frame_snapshot_before_wpd.json'
-ROUTES = ROOT / 'data/network/routes_v1'
+ROUTES = ROOT / 'data/spatial/river_network/routes_v1'
 B0_SNAPS = Path(__file__).resolve().parents[1] / 'outputs/spatial_b0_20261201/station_snaps.csv'
 EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
 GATE_LINKS = ROOT / 'data/metadata/gate_river_link_reviewed.csv'

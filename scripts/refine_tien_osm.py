@@ -15,8 +15,8 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'data/biengioi/tien_osm_waterways_source.json'
-CORRIDOR = ROOT / 'data/biengioi/tien_river_corridor.geojson'
+SOURCE = ROOT / 'data/spatial/river_network/tien_osm_waterways_source.json'
+CORRIDOR = ROOT / 'data/spatial/river_network/tien_river_corridor.geojson'
 # These five OSM ways form a node-connected main Tien/My Tho/Cua Tieu path.
 WAYS = [857503172, 447717911, 1154885448, 51199789, 541622343]
 STATION_BANKS = {'MRC_VN_019803': [105.233, 10.8], 'MRC_VN_019805': [106.36, 10.35]}

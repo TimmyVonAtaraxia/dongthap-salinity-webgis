@@ -216,7 +216,7 @@ def geometry():
     return dict(**projection, coordinate=[site["longitude"], site["latitude"]],
                 tan_chau_chainage_km=0.0, my_tho_chainage_km=125.0,
                 along_river_fraction=fraction,
-                corridor_sha256=digest(ROOT / "data/biengioi/tien_river_corridor.geojson"),
+                corridor_sha256=digest(ROOT / "data/spatial/river_network/tien_river_corridor.geojson"),
                 note="Chainage uses the existing WebGIS rescaled river axis, not straight-line distance.")
 
 

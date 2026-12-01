@@ -25,7 +25,7 @@ V4_FILE = SPATIAL / "data/metadata/station_location_v4_20261201/station_location
 PEAK_DIR = SPATIAL / "data/derived/ec_peak_events_20261201"
 TOPOLOGY_DIR = SPATIAL / "outputs/topology_review_20261201"
 # Same blobs as branch fix/daily-map-strict (worktree TLCN-mapfix removed 01/12/2026); read the tracked copy.
-ROUTES_DIR = ROOT / "data/network/routes_v1"
+ROUTES_DIR = ROOT / "data/spatial/river_network/routes_v1"
 NEW_MIGRATIONS = ["45_tide_peak_events_acc", "46_frozen_insert_guard_acc", "47_station_location_v4_acc",
                   "48_river_structure_acc", "50_route_decision_acc"]
 # SHA-256 of the reviewed migrations at commit 02f4492; they must never be edited.

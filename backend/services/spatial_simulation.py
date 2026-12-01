@@ -21,7 +21,7 @@ from backend.domain.river_interpolation import (MY_THUAN_KM, MY_THUAN_COORDINATE
 from backend.domain import daily_anchors
 
 ROOT = Path(__file__).resolve().parents[2]
-CORRIDOR_PATH = ROOT / 'data/biengioi/tien_river_corridor.geojson'
+CORRIDOR_PATH = ROOT / 'data/spatial/river_network/tien_river_corridor.geojson'
 GATE_CATALOG = ROOT / 'data/8file/03_sluice_gates_190_and_27_verified_gis.csv'
 ESTUARY_CONFIG_PATH = ROOT / 'data/models/estuary_boundary_v2.json'
 DAILY_EC_PATH = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'

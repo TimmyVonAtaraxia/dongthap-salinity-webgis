@@ -13,8 +13,8 @@ from backend.domain import daily_anchors as da
 ROOT = Path(__file__).resolve().parents[1]
 V4 = ROOT / 'data/metadata/station_location_v4_20261201/station_location_v4.csv'
 V5 = ROOT / 'data/metadata/station_location_v5_20261201/station_location_v5.csv'
-DECISIONS = ROOT / 'data/metadata/route_decision_20261201/route_decision.csv'
-ROUTES = ROOT / 'data/network/routes_v1'
+DECISIONS = ROOT / 'data/spatial/river_network/route_decision_20261201/route_decision.csv'
+ROUTES = ROOT / 'data/spatial/river_network/routes_v1'
 UNIFIED = ROOT / 'data/derived/ec_unified_20261129/ec_unified.csv'
 SPAN = [44.4, 54.286]
 

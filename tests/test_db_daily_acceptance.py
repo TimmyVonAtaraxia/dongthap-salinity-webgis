@@ -145,7 +145,7 @@ SYNTHETIC_DAYS = {
 class SyntheticFixtureMixin:
     @classmethod
     def setUpClass(cls):
-        network = da.RouteNetwork.from_dir(ROOT / 'data/network/routes_v1')
+        network = da.RouteNetwork.from_dir(ROOT / 'data/spatial/river_network/routes_v1')
         cls.network = network
         with owner() as conn:
             cur = conn.cursor()

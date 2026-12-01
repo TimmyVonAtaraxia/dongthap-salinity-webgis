@@ -72,7 +72,7 @@ PEAK_CODE = "EC_PEAK_EVENTS_20261201"
 PEAK_FILES = ["tide_peak_event.csv", "event_appearance.csv", "event_revision.csv", "daily_peak_corrected.csv"]
 BULLETIN_SOURCE = "tiengiang_dry_bulletins_20261129"
 BULLETIN_FILE = "data/external/tiengiang_dry_bulletins_20261129/observed_salinity.csv"
-ROUTES_DIR = WORKTREE / "data/network/routes_v1"
+ROUTES_DIR = WORKTREE / "data/spatial/river_network/routes_v1"
 TOPOLOGY_DIR = WORKTREE / "outputs/topology_review_20261201"
 RIVER_SYSTEM = ("TIEN", "Tien river system (Song Tien)",
                 "routes_v1 CUA_TIEU and CUA_DAI run from the My Thuan terminus to the sea; owner statement "
@@ -707,7 +707,7 @@ def route_review_status(route_code: str, location: dict) -> str:
     return "OWNER_ROUTE_CONDITION" if route_code in tokens else "NOT_REVIEWED"
 
 
-ROUTE_DECISION_FILE = "data/metadata/route_decision_20261201/route_decision.csv"
+ROUTE_DECISION_FILE = "data/spatial/river_network/route_decision_20261201/route_decision.csv"
 
 
 def read_route_decisions(path, route_data: dict, locations: list) -> dict:

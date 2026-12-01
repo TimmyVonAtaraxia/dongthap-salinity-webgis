@@ -13,6 +13,7 @@ import psycopg
 from backend.main import app
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
+from backend import paths
 from backend.services import spatial_simulation
 
 
@@ -127,7 +128,7 @@ class SpatialSimulationTests(unittest.TestCase):
         main = next(f for f in result['corridor']['features'] if f['properties']['id'] == 'TIEN_MAIN')
         points = main['geometry']['coordinates']
         provenance = main['properties']['geometry_provenance']
-        raw = (spatial_simulation.ROOT / provenance['source_file']).read_bytes()
+        raw = paths.resolve(provenance['source_file']).read_bytes()
         self.assertEqual(hashlib.sha256(raw).hexdigest(), provenance['source_sha256'])
         source = json.loads(raw)
         ways = source['elements']

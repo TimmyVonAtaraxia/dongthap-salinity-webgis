@@ -16,7 +16,7 @@ test('EC warning levels use only the selected EC thresholds', () => {
 });
 
 test('every mapped branch is split exactly at its catalogued gate', () => {
-  const corridor = JSON.parse(readFileSync(new URL('../data/biengioi/tien_river_corridor.geojson', import.meta.url), 'utf8'));
+  const corridor = JSON.parse(readFileSync(new URL('../data/spatial/river_network/tien_river_corridor.geojson', import.meta.url), 'utf8'));
   const branches = corridor.features.filter(feature => feature.properties?.gate_code);
   const displayed = splitGatedWaterways(branches);
   assert.equal(branches.length, 10);

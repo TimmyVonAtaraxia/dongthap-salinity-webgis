@@ -6,7 +6,7 @@ Rules (owner decisions, WP D 01/12/2026):
 - no monthly anchor, no estuary boundary, no value outside the first..last anchor of a route;
 - a route with fewer than two anchors that day gets no value;
 - anchor locations come only from the reviewed station-location file (STRICT or RESEARCH policy).
-Route geometry is read from committed artifacts (data/network/routes_v1); the GRIT GPKG is never read here.
+Route geometry is read from committed artifacts (data/spatial/river_network/routes_v1); the GRIT GPKG is never read here.
 """
 from __future__ import annotations
 

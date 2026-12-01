@@ -117,8 +117,8 @@ def experiment(experiment_id: str):
 
 def boundaries():
     features = []
-    for name in ['Đồng Tháp - 63.geojson', 'Tiền Giang - 63.geojson']:
-        path = ROOT / 'data/biengioi' / name
+    for name in ['dong_thap_province_63.geojson', 'tien_giang_province_63.geojson']:
+        path = ROOT / 'data/spatial/boundaries' / name
         if not path.is_file():
             continue
         features.extend(store.read_json(path)['features'])

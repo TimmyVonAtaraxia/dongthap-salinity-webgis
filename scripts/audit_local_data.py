@@ -281,7 +281,7 @@ def audit_project(root):
         check("PASS", "source_manifest", "All five original input hashes and sizes match")
     except (OSError, ValueError, KeyError, csv.Error, UnicodeError) as exc:
         check("FAIL", "source_manifest", str(exc))
-    paths = sorted((root / "data/biengioi").glob("*.geojson"))
+    paths = sorted((root / "data/spatial").rglob("*.geojson"))
     for path in paths:
         try:
             capture(path)

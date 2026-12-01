@@ -166,7 +166,7 @@ WEB_READS = {
     "data/external/user_v3_review_20261015": "backend/intake.py INTAKE (Chất lượng dữ liệu tab)",
     "data/external/zenodo_salinity_rasters_20261129": "backend/services/spatial_simulation.py point_values.csv",
     "data/derived/ec_peak_events_20261201": "config/spatial_daily_strict.json peak_event_dir (CORRECTED label rule)",
-    "data/metadata/route_decision_20261201": "config/spatial_daily_strict.json route_decision_file",
+    "data/spatial/river_network/route_decision_20261201": "config/spatial_daily_strict.json route_decision_file",
     "data/metadata/station_location_v5_20261201": "config/spatial_daily_strict.json station_location_file (daily strict layer, port 8000 CSV mode)",
     "data/metadata/gate_river_link_reviewed.csv": "config/spatial_daily_strict.json gate_river_link_file",
     "data/metadata/gate_crosswalk_db_catalog.csv": "config/spatial_daily_strict.json gate_crosswalk_file",
