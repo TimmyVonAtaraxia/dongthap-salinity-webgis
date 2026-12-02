@@ -253,7 +253,10 @@ DUPLICATE_CONTEXT = {
     "data/research/source_discovery/source_review_20261014T065738Z": "4 CATRA files identical to data/raw/observations/ec_recovery_20261011",
     "data/raw/observations/nchmf_ocr_20261129": "3 source PDFs identical to data/raw/observations/nchmf_salinity_20261129/raw",
     "data/raw/observations/nchmf_salinity_20261129": "3 PDFs identical to data/raw/observations/nchmf_ocr_20261129/source_pdf",
-    "data/raw/salinity_models/zenodo_salinity_scenarios_20261129": "SWI_Projections_P50/P90/P100.npy are byte-identical to each other: check the download",
+    "data/raw/salinity_models/zenodo_salinity_scenarios_20261129": ("SWI_Projections_P50/P90/P100.npy are byte-identical, and so are the files published on Zenodo "
+        "(record 4772967, only version, same md5 1fe17eff... for all three): a source-side issue, not a download "
+        "error. Distinct P50/P90 values cannot be taken from these files; object arrays (Python 2.7 pickle), do not load "
+        "with allow_pickle=True outside an isolated environment"),
     "data/research/source_discovery/research_tls_20261010_215230": "2 CSV identical to data/research/source_discovery/new_data_search_20261029/gfz_apel_2024",
     "data/derived/pipeline_v1": "ec/02_ec_qa_report.csv and ec/03_ec_clean.csv are byte-identical",
 }
