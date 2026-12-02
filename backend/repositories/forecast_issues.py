@@ -68,7 +68,7 @@ def score_summary(station=None, date_from=None, date_to=None):
     """Aggregate every scored slot in the requested range, independent of the display limit."""
     with read_connection() as conn:
         return conn.execute('''SELECT sc.obs_source,i.issue_status,
-            count(*) AS n_scored,avg(sc.abs_error_mS_m) AS mae_mS_m
+            count(*) AS n_scored,avg(sc.abs_error_mS_m) AS "mae_mS_m"
             FROM dss_reference.forecast_slot s
             JOIN dss_reference.forecast_issue i ON i.slot_id=s.slot_id
             JOIN dss_reference.forecast_score sc ON sc.issue_id=i.issue_id
