@@ -262,6 +262,15 @@ DUPLICATE_CONTEXT = {
 }
 
 
+# Data quality flags (02/12/2026). The data stay untouched; the flag restricts how they may be used.
+QUALITY_FLAGS = {
+    "data/raw/salinity_models/zenodo_salinity_scenarios_20261129": (
+        "IDENTICAL_PERCENTILE_FILES: SWI_Projections_P50/P90/P100.npy share sha256 955ec188... and Zenodo md5 "
+        "1fe17eff... (record 4772967, only version). Do not use as three independent percentile scenarios."),
+    "data/derived/pipeline_v1": "IDENTICAL_FILES: ec/02_ec_qa_report.csv equals ec/03_ec_clean.csv byte for byte.",
+}
+
+
 def lifecycle(unit, kind, status, runtime):
     tags = list(LIFECYCLE.get(status, []))
     if status in ("RAW_SOURCE", "PINNED_SOURCE", "REFERENCE"):
@@ -373,7 +382,7 @@ def main():
             "temporal_resolution", "aggregation_type", "time_start", "time_end", "coordinate_status", "producer",
             "consumer_runtime_web", "consumer_runtime_scheduler", "consumer_research", "consumer_test",
             "consumer_docs", "consumers_verified", "runtime_dependency", "version", "manifest", "retrieved_at",
-            "redistribution_status", "git_tracked_files", "scanned_at", "notes"]
+            "redistribution_status", "git_tracked_files", "quality_flag", "scanned_at", "notes"]
     rows = []
     for unit in units():
         base, rel = resolve(unit)
@@ -420,7 +429,7 @@ def main():
             runtime_dependency=runtime, version=k.get("version", name),
             manifest="manifest.json" if man is not None else "none",
             retrieved_at=first((man or {}).get("retrieved_at_utc"), (man or {}).get("created_at_utc"), default=NA if man is None else UNK),
-            redistribution_status=lic, git_tracked_files=n_tracked, scanned_at=now,
+            redistribution_status=lic, git_tracked_files=n_tracked, quality_flag=QUALITY_FLAGS.get(unit, ""), scanned_at=now,
             notes="; ".join(x for x in (k.get("notes", ""), DUPLICATE_CONTEXT.get(unit, "")) if x)))
     with open(args.out, "w", encoding="utf-8-sig", newline="") as s:
         w = csv.DictWriter(s, fieldnames=cols)

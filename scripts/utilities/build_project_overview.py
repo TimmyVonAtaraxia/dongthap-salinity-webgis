@@ -11,6 +11,7 @@ paths under those prefixes are dropped from the file index. Do not run inside 08
 import csv
 import html
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime, timezone, timedelta
@@ -166,6 +167,124 @@ def render_tree(node, prefix=""):
     return "".join(items)
 
 
+# Status of each folder in the physical tree (longest prefix wins). Owner vocabulary:
+# ACTIVE = in use by web/scheduler/acceptance, FROZEN = locked, RESEARCH = evidence/experiments,
+# HISTORY = superseded or historical, PINNED = kept at its old path on purpose, STAGING = unverified.
+STATUS = {
+    "backend": "ACTIVE", "frontend": "ACTIVE", "sql": "ACTIVE", "tests": "ACTIVE", "tools": "ACTIVE", "config": "ACTIVE",
+    "data": "ACTIVE", "data/raw": "ACTIVE", "data/external": "PINNED", "data/derived": "ACTIVE",
+    "data/derived/ec_unified_20261129": "FROZEN", "data/derived/ec_unified_20261130": "RESEARCH",
+    "data/derived/pipeline_v1": "HISTORY", "data/metadata": "ACTIVE", "data/spatial": "ACTIVE", "data/models": "ACTIVE",
+    "data/research": "ACTIVE", "data/research/source_discovery": "RESEARCH", "data/research/audit": "RESEARCH",
+    "data/holdout": "FROZEN", "data/live": "ACTIVE", "data/prospective": "ACTIVE", "data/staging": "STAGING",
+    "data/archive": "HISTORY", "data/raw/salinity_models": "RESEARCH", "data/raw/supplied/user_v3_review_20261015": "HISTORY",
+    "runs": "RESEARCH", "runs/daily_ec": "FROZEN", "runs/multivariate_ec": "FROZEN",
+    "outputs": "RESEARCH", "outputs/operations": "ACTIVE",
+    "scripts": "ACTIVE", "scripts/evaluation": "RESEARCH", "scripts/audit": "RESEARCH", "scripts/tuning": "HISTORY",
+    "scripts/open_items": "HISTORY", "scripts/spatial": "RESEARCH",
+    "docs": "ACTIVE", "docs/research": "RESEARCH", "docs/history": "HISTORY", "docs/thesis": "ACTIVE",
+    "reports": "HISTORY", "archive": "HISTORY",
+}
+STATUS_LABEL = {"ACTIVE": "hiện hành", "FROZEN": "đóng băng", "RESEARCH": "nghiên cứu", "HISTORY": "lịch sử",
+                "PINNED": "ghim tại chỗ", "STAGING": "chờ xác minh", "OWNER": "chưa theo dõi (chủ dự án)"}
+SKIP_DIRS = {".git", ".venv", ".venv-api", "node_modules", "__pycache__", "tmp", ".claude", ".vscode", ".security",
+             "dist", ".pytest_cache", ".github"}
+
+# Important data groups: official file, version, module that reads it (checked for existence when the page is built).
+DATA_GROUPS = [
+    ("EC ngày nhiều trạm (nhãn, bản đồ ngày)", "data/derived/ec_unified_20261129/ec_unified.csv", "20261129, khóa",
+     "backend/domain/daily_ec.py; backend/services/spatial_simulation.py"),
+    ("Sự kiện đỉnh triều (nhãn đã sửa)", "data/derived/ec_peak_events_20261201/tide_peak_event.csv", "20261201",
+     "config/spatial_daily_strict.json → backend/domain/daily_anchors.py"),
+    ("Mẫu EC tháng MRC (nhãn mô hình tháng)", "data/research/mrc_ec_monthly_samples.csv", "snapshot workspace",
+     "backend/services/spatial_inputs.py; scripts/training/train_mytho_hydrology_primary.py"),
+    ("EC MRC gốc Tân Châu, Mỹ Tho", "data/raw/observations/mrc_conductivity", "tải từ MRC, giấy phép phi thương mại",
+     "scripts/processing/build_research_workspace.py"),
+    ("Danh tính trạm", "data/metadata/station_master_v2.csv", "v2, khóa", "scripts/db/load_acceptance.py; scripts/processing/build_ec_unified_20261129.py"),
+    ("Tọa độ trạm", "data/metadata/stations/station_location_v5_20261201/station_location_v5.csv", "v5 (v3/v4 trong data/archive)",
+     "config/spatial_daily_strict.json → backend/services/spatial_simulation.py"),
+    ("Danh mục cống", "data/raw/supplied/salinity_gate_compilation/03_sluice_gates_190_and_27_verified_gis.csv", "bộ chủ dự án cung cấp; DB public.irrigation_gate",
+     "backend/services/spatial_simulation.py GATE_CATALOG"),
+    ("Hành lang sông Tiền", "data/spatial/river_network/tien_river_corridor.geojson", "OSM tinh chỉnh", "backend/services/spatial_simulation.py"),
+    ("Tuyến sông cho lớp ngày", "data/spatial/river_network/routes_v1", "v1 + route_decision_20261201", "backend/domain/daily_anchors.py"),
+    ("Ranh giới hành chính", "data/spatial/boundaries/dong_thap_province_63.geojson", "63 tỉnh (tham khảo)", "backend/services/workspace.py boundaries()"),
+    ("Mô hình EC tháng", "data/models/multivariate_registry.json", "Mỹ Tho 20261108T_HYDROLOGY_PRIMARY_V1", "backend/domain/multivariate_ec.py"),
+    ("Mô hình EC ngày", "data/models/daily_registry.json", "20261129T_DAILY_V2_SERVING_5PCT",
+     "backend/domain/daily_ec.py; scripts/prospective/run_daily_cycle.py"),
+    ("Biên cửa sông", "data/models/estuary_boundary_v2.json", "v2 tuyến tính", "backend/services/spatial_simulation.py"),
+    ("Khí tượng tháng", "data/external/multivariate_weather", "ERA5, ghim tại chỗ", "backend/repositories/multivariate_inputs.py"),
+    ("Thủy văn tháng (Kratie, Tân Châu)", "data/external/mrc_kratie_discharge_20261029", "+ data/raw/hydrology/tien_manual_long_20261029, data/external/tien_manual_2024_2026_20261029",
+     "backend/repositories/hydrology_inputs.py"),
+    ("Protocol kiểm định triển vọng", "data/holdout/prospective_2026_27_protocol_v2.json", "V2, commit 4474c16, khóa", "scripts/prospective/run_daily_cycle.py"),
+    ("Sổ phát hành V2 và neo", "data/prospective/daily_issue_log.csv", "chỉ ghi thêm; neo ở log_anchors.csv", "scripts/prospective/anchor_log.py; backend/services/daily_forecast.py"),
+    ("Kho dữ liệu sống", "data/live/ec_live_2026_27.csv", "mùa 2026–27, chỉ ghi thêm", "scripts/live/collect_live.py; TLCN-v4/v5 (đọc)"),
+    ("Snapshot workspace", "data/research/workspace.json", "chế độ snapshot", "backend/repositories/workspace.py"),
+    ("Ánh xạ đường dẫn cũ → mới", "data/metadata/path_map.csv", "02/12/2026", "backend/paths.py"),
+]
+
+
+def status_of(path):
+    best = ""
+    for key in STATUS:
+        if (path == key or path.startswith(key + "/")) and len(key) > len(best):
+            best = key
+    return STATUS.get(best, "")
+
+
+def disk_tree(tracked):
+    tracked_dirs = set()
+    for f in tracked:
+        parts = f.split("/")
+        for i in range(1, len(parts)):
+            tracked_dirs.add("/".join(parts[:i]))
+
+    def summarize(path):
+        n = size = 0
+        for dirpath, dirnames, filenames in os.walk(path):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for name in filenames:
+                n += 1
+                try:
+                    size += os.path.getsize(os.path.join(dirpath, name))
+                except OSError:
+                    pass
+        return n, size
+
+    def render(path, rel, depth):
+        items = []
+        try:
+            entries = [e for e in os.scandir(path) if e.is_dir() and e.name not in SKIP_DIRS and not e.name.startswith(".")]
+        except OSError:
+            return ""
+        for e in sorted(entries, key=lambda x: x.name):
+            r = f"{rel}/{e.name}" if rel else e.name
+            n, size = summarize(e.path)
+            st = status_of(r) if r in tracked_dirs else "OWNER"
+            badge = f' <span class="sb sb-{st}">{STATUS_LABEL.get(st, st)}</span>' if st else ""
+            note = TREE_NOTES.get(r, "")
+            note_html = f' <span class="note">{html.escape(note)}</span>' if note else ""
+            meta = f'<span class="cnt">{n} tệp · {size / 1e6:,.1f} MB</span>'
+            inner = render(e.path, r, depth + 1) if depth < 3 else ""
+            head = (f'<span class="dir">{html.escape(e.name)}/</span> {meta}{badge}{note_html}'
+                    f'<button class="cp" data-p="{html.escape(r)}" title="Sao chép đường dẫn">⧉</button>')
+            if inner:
+                items.append(f'<li class="dn" data-p="{html.escape(r)}"><details><summary>{head}</summary><ul>{inner}</ul></details></li>')
+            else:
+                items.append(f'<li class="dn" data-p="{html.escape(r)}">{head}</li>')
+        return "".join(items)
+
+    return render(str(ROOT), "", 1)
+
+
+def data_groups():
+    rows = []
+    for name, path, version, module in DATA_GROUPS:
+        ok = (ROOT / path).exists()
+        flag = "" if ok else ' <span class="sb sb-HISTORY">thiếu</span>'
+        rows.append((html.escape(name), code(path) + flag, html.escape(version), html.escape(module)))
+    return table(["Nhóm dữ liệu", "Tệp chính thức", "Phiên bản", "Module dùng"], rows)
+
+
 def git_count(node):
     for k, v in node.items():
         if k == "__files__":
@@ -228,7 +347,8 @@ def main():
     flows = "".join(
         f'<div class="flow"><h4>{html.escape(t)}</h4><ol>' + "".join(f"<li>{html.escape(s)}</li>" for s in steps) + "</ol></div>"
         for t, steps in FLOWS)
-    cat_rows = [(html.escape(r["asset_id"]), html.escape(r["kind"]), f'<span class="st st-{html.escape(r["status"])}">{html.escape(r["status"])}</span>',
+    cat_rows = [(html.escape(r["asset_id"]), html.escape(r["kind"]), f'<span class="st st-{html.escape(r["status"])}">{html.escape(r["status"])}</span>'
+                 + (f' <span class="sb sb-PINNED" title="{html.escape(r["quality_flag"])}">cờ chất lượng</span>' if r.get("quality_flag") else ""),
                  html.escape(r["source_of_truth"]), html.escape(r["runtime_dependency"]), html.escape(r["size_mb"]),
                  html.escape(r["observation_row_count"]), html.escape(r["role"]), code(r["canonical_path"]))
                 for r in catalog]
@@ -247,7 +367,8 @@ def main():
     page = TEMPLATE.format(
         generated=vn.strftime("%d/%m/%Y %H:%M"), head=html.escape(head), branch=html.escape(branch),
         nfiles=len(files), ncat=len(catalog),
-        tree=render_tree(build_tree(files)),
+        tree=render_tree(build_tree(files)), disk=disk_tree(files), groups=data_groups(),
+        legend="".join(f'<span class="sb sb-{k}">{v}</span> ' for k, v in STATUS_LABEL.items()),
         functions=table(["Chức năng", "Mô tả", "File"], fn_rows, "fn"),
         flows=flows,
         schemas=table(["Schema", "Bảng", "View", "Vai trò", "Đối tượng"],
@@ -287,6 +408,9 @@ h2{{font-size:18px;margin:0 0 10px}}h4{{margin:0 0 6px;font-size:14px}}code{{fon
 input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px}}
 #res li{{list-style:none;padding:3px 0;border-bottom:1px dashed var(--line)}}#res{{padding:0;max-height:420px;overflow:auto}}
 .tree ul{{list-style:none;padding-left:16px;margin:2px 0}}.tree>ul{{padding-left:0}}.dir{{font-weight:600}}.cnt{{color:var(--mut);font-size:12px}}.note{{color:var(--mut);font-size:12.5px}}
+.sb{{font-size:11px;padding:0 6px;border-radius:9px;border:1px solid var(--line);margin-left:4px;white-space:nowrap}}
+.sb-ACTIVE{{color:var(--ok);border-color:var(--ok)}}.sb-FROZEN{{color:var(--acc);border-color:var(--acc)}}.sb-RESEARCH{{color:var(--warn);border-color:var(--warn)}}
+.sb-HISTORY,.sb-OWNER{{color:var(--mut)}}.sb-PINNED,.sb-STAGING{{color:var(--bad);border-color:var(--bad)}}
 .file span{{font:12.5px ui-monospace,Consolas,monospace}}.more{{color:var(--mut)}}summary{{cursor:pointer}}
 .st{{font-size:11.5px;padding:1px 6px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}}.st-FROZEN_SERVING,.st-SERVING,.st-SERVING_INPUT,.st-LIVE_APPEND{{color:var(--ok);border-color:var(--ok)}}
 .st-ACCEPTANCE{{color:var(--warn);border-color:var(--warn)}}.st-LEGACY,.st-HISTORICAL_COPY{{color:var(--bad);border-color:var(--bad)}}
@@ -296,7 +420,7 @@ input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);bor
 <header><h1>Tổng quan dự án WebGIS quan trắc và dự báo xâm nhập mặn Đồng Tháp – Tiền Giang</h1>
 <div class="sub">Trang tĩnh, chạy offline. Sinh lúc {generated} (giờ Việt Nam) từ nhánh <code>{branch}</code>, commit {head}. Sinh lại: <code>.venv\\Scripts\\python.exe -X utf8 scripts\\utilities\\build_project_overview.py</code></div></header>
 <div class="wrap"><nav>
-<a href="#tong-quan">Tổng quan</a><a href="#tim">Tìm file</a><a href="#chuc-nang">Chức năng → file</a><a href="#cay">Cây thư mục</a><a href="#luong">Luồng nghiệp vụ</a>
+<a href="#tong-quan">Tổng quan</a><a href="#tim">Tìm file</a><a href="#chuc-nang">Chức năng → file</a><a href="#cau-truc">Cấu trúc thực tế</a><a href="#nhom-du-lieu">Nhóm dữ liệu chính</a><a href="#cay">Cây tệp Git</a><a href="#luong">Luồng nghiệp vụ</a>
 <a href="#he-thong">Chính và nghiệm thu</a><a href="#csdl">CSDL</a><a href="#du-lieu">Dữ liệu</a><a href="#mo-hinh">Mô hình, benchmark</a>
 <a href="#lich">Scheduler, sổ</a><a href="#chay">Chạy và kiểm thử</a><a href="#worktree">Worktree</a><a href="#tai-lieu">Tài liệu</a></nav>
 <main>
@@ -315,13 +439,16 @@ input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);bor
 <input id="q" type="search" placeholder="Ví dụ: interpolation, daily, gate, registry, nội suy, cống…" autocomplete="off">
 <ul id="res"></ul></section>
 <section id="chuc-nang"><h2>Chức năng → file</h2>{functions}</section>
-<section id="cay" class="tree"><h2>Cây thư mục (tệp trong Git)</h2><ul>{tree}</ul></section>
+<section id="cau-truc" class="tree"><h2>Cấu trúc thực tế trên đĩa (3 cấp)</h2><p class="sub">Đếm cả tệp không nằm trong Git (dữ liệu lớn, nguồn hạn chế). Bỏ qua <code>.git</code>, môi trường Python, <code>node_modules</code>, <code>tmp</code>. Nhãn: {legend}. Đường dẫn cũ trước 02/12/2026: <a href="data/metadata/path_map.csv">data/metadata/path_map.csv</a>.</p>
+<input id="tq" type="search" placeholder="Lọc thư mục… (ví dụ: hydrology, spatial, archive)" autocomplete="off"><p><button id="tx" type="button">Mở hết</button> <button id="tc" type="button">Thu gọn</button></p><ul id="dt">{disk}</ul></section>
+<section id="nhom-du-lieu"><h2>Nhóm dữ liệu chính: tệp chính thức, phiên bản, module dùng</h2>{groups}</section>
+<section id="cay" class="tree"><h2>Cây tệp trong Git</h2><ul>{tree}</ul></section>
 <section id="luong"><h2>Luồng nghiệp vụ</h2><div class="two">{flows}</div><p class="sub">Sơ đồ đầy đủ (Mermaid): <a href="docs/SYSTEM_ARCHITECTURE.md">docs/SYSTEM_ARCHITECTURE.md</a></p></section>
 <section id="he-thong"><h2>Hệ thống chính và nghiệm thu</h2>
 <div class="two"><div class="box"><h4>Chính</h4><ul><li>Thư mục <code>D:\\Study\\TLCN</code>, nhánh <code>collectData</code></li><li>Web cổng 8000 (<code>start.ps1</code>), khởi động khi cần</li><li>CSDL <code>dongthap_gis</code>, migration 00–40; 41 chưa áp dụng</li><li>Lớp ngày đọc CSV (config <code>spatial_daily_strict.json</code>)</li></ul></div>
 <div class="box"><h4>Nghiệm thu</h4><ul><li>Thư mục <code>D:\\Study\\TLCN-acc</code>, nhánh <code>acceptance/wp-cd-20261201</code></li><li>Web cổng 8016 (<code>scripts/acc/serve_8016.py</code>)</li><li>CSDL <code>dongthap_gis_acc</code>, thêm migration 42–50</li><li>Chức năng ở đây <b>chưa</b> triển khai lên hệ thống chính</li></ul></div></div></section>
 <section id="csdl"><h2>CSDL <code>dongthap_gis</code> (catalog chỉ đọc 01/12/2026)</h2>{schemas}<p class="sub">Chi tiết: <a href="docs/DATABASE_GUIDE.md">DATABASE_GUIDE.md</a></p></section>
-<section id="du-lieu"><h2>Data Catalog và Source of Truth</h2><p class="sub">Xem bản nào là gốc: <a href="docs/SOURCE_OF_TRUTH.md">SOURCE_OF_TRUTH.md</a>. CSV đầy đủ (36 cột): <a href="docs/DATA_CATALOG.csv">DATA_CATALOG.csv</a>. "Số quan trắc" chỉ ghi khi đã xác minh tệp quan trắc chính.</p>
+<section id="du-lieu"><h2>Data Catalog và Source of Truth</h2><p class="sub">Xem bản nào là gốc: <a href="docs/SOURCE_OF_TRUTH.md">SOURCE_OF_TRUTH.md</a>. CSV đầy đủ (37 cột, gồm <code>lifecycle</code> và <code>quality_flag</code>): <a href="docs/DATA_CATALOG.csv">DATA_CATALOG.csv</a>. "Số quan trắc" chỉ ghi khi đã xác minh tệp quan trắc chính.</p>
 <input id="cq" type="search" placeholder="Lọc catalog…" autocomplete="off">{catalog}</section>
 <section id="mo-hinh"><h2>Mô hình đang dùng</h2>{models}<h4 style="margin-top:14px">Benchmark chính (hồi cứu, không phải kiểm định mù)</h4>{bench}<p class="sub">Chỉ so trong cùng giao thức. Chi tiết: <a href="docs/RESEARCH_GUIDE.md">RESEARCH_GUIDE.md</a></p></section>
 <section id="lich"><h2>Scheduler và sổ phát hành</h2>{tasks}<h4 style="margin-top:14px">Sổ phát hành</h4>{logs}<p class="sub">Xử lý sự cố: <a href="docs/OPERATIONS_GUIDE.md">OPERATIONS_GUIDE.md</a> mục 4.</p></section>
@@ -344,6 +471,13 @@ q.addEventListener('input',()=>{{const t=fold(q.value.trim());res.innerHTML='';i
  let n=0;for(const f of FILES){{if(fold(f).includes(t)){{out.push('<li><code>'+f+'</code><button class="cp" data-p="'+f+'">⧉</button></li>');if(++n>=150)break}}}}
  res.innerHTML=out.join('')||'<li>Không thấy.</li>'}});
 const cq=document.getElementById('cq');cq.addEventListener('input',()=>{{const t=fold(cq.value);document.querySelectorAll('table.cat tbody tr').forEach(r=>{{r.style.display=fold(r.textContent).includes(t)?'':'none'}})}});
+const tq=document.getElementById('tq'),dn=[...document.querySelectorAll('#dt li.dn')];
+tq.addEventListener('input',()=>{{const t=fold(tq.value.trim());
+ if(!t){{dn.forEach(li=>{{li.style.display=''}});return}}
+ dn.forEach(li=>{{li.style.display='none'}});
+ dn.forEach(li=>{{if(fold(li.dataset.p).includes(t)){{let n=li;while(n&&n.id!=='dt'){{if(n.tagName==='LI')n.style.display='';if(n.tagName==='DETAILS')n.open=true;n=n.parentElement}}}}}})}});
+document.getElementById('tx').addEventListener('click',()=>document.querySelectorAll('#dt details').forEach(d=>d.open=true));
+document.getElementById('tc').addEventListener('click',()=>document.querySelectorAll('#dt details').forEach(d=>d.open=false));
 </script></body></html>
 """
 
