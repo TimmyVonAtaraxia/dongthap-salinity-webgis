@@ -61,7 +61,7 @@ def entity_block(e, decision=False):
          f'<div class="meta">Nhánh: {esc(e["branch"])} {esc(e.get("branch_note",""))} · Quan hệ danh tính: <b>{esc(e["identity_status"])}</b> · '
          f'Tọa độ đại diện: <b>{esc(e["representative_candidate_id"] or "chưa chọn")}</b> '
          f'({esc(e["representative_lat"])}, {esc(e["representative_lon"])}; chất lượng nguồn {esc(e["representative_quality"])} — không nâng cấp) · '
-         f'Neo lớp nghiên cứu: <b>{esc(e["anchor_precision"])}</b>'
+         f'Ứng viên vị trí neo (nghiên cứu, chưa xác minh): <b>{esc(e["anchor_precision"])}</b>'
          f'{" — " + esc(e["anchor_block_reasons"]) if e["anchor_block_reasons"] else ""}</div>',
          svg_for(eid),
          '<table><tr><th>Candidate ID</th><th>Vai trò</th><th>Chất lượng</th><th>Vị trí</th><th>Cách đại diện</th><th>Quan hệ</th><th>Căn cứ</th></tr>']

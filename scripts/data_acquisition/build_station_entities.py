@@ -217,8 +217,8 @@ def main():
         ('rejected_coordinates', n_rej, 'Tọa độ bị loại (giữ provenance, không tạo thực thể)'),
         ('unverified_coordinates_kept_as_candidates', n_unver, 'Ứng viên chưa xác minh giữ cạnh thực thể'),
         ('documented_independent_sampling_locations', sum(r['documented_sampling_locations'] for r in ent), 'Điểm có mã lấy mẫu độc lập được tài liệu nguồn xác nhận'),
-        ('entities_with_observation_series', sum(1 for r in ent if r['n_series'] > 0), 'Thực thể có ≥1 chuỗi quan trắc liên kết (theo tên/mã, không phải theo tọa độ)'),
-        ('anchor_eligible_research_layer', sum(1 for r in ent if r['anchor_eligible_research'] == True), 'Neo đủ điều kiện ở lớp nghiên cứu; KHÔNG phải VERIFIED/STRICT'),  # noqa: E712
+        ('entities_with_linked_series_metadata', sum(1 for r in ent if r['n_series'] > 0), 'Thực thể có liên kết chuỗi theo tên/mã (metadata); KHÔNG chứng minh có quan trắc hợp lệ — xem entity_series_verification.csv'),
+        ('research_anchor_location_candidates', sum(1 for r in ent if r['anchor_eligible_research'] == True), 'Ứng viên vị trí có thể xem xét dùng trong nghiên cứu; KHÔNG phải neo đồng thời, không phải liên kết tuyến đã xác minh, không phải VERIFIED/STRICT'),  # noqa: E712
         ('anchor_approved_v5', sum(1 for r in ent if r['anchor_precision'] == 'APPROVED_V5'), 'Neo đã được owner duyệt trong v5 (không đổi)'),
     ]
     write_csv(R5 / 'before_after_semantics.csv', [dict(metric=a, value=b, definition=c) for a, b, c in sem])
