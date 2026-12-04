@@ -1,9 +1,10 @@
+import { whenDatabase } from "./capabilities.js";
 import { workspaceAPI as api } from "./workspace-api.js";
 import { node, num } from "./ui.js";
 
 let pending;
 export function loadThresholdPresets() {
-  if (!pending) pending = api("/threshold-presets").then(data => {
+  if (!pending) pending = whenDatabase(() => api("/threshold-presets")).then(data => {
     if (!Array.isArray(data.items)) throw new Error("Danh mục ngưỡng đối chiếu không hợp lệ.");
     return data.items;
   }).catch(error => { pending = null; throw error; });

@@ -57,6 +57,9 @@ export function riverRibbon(features, count = 8, thresholds = []) {
   if (!Number.isInteger(count) || count < 1) throw new Error('Invalid ribbon count.');
   return features.flatMap(feature => {
     const coordinates = feature.geometry.coordinates, props = feature.properties;
+    // Geometry remains visible when source values are withheld. Never coerce null to zero.
+    if (props.status === 'WITHHELD') return [{ ...feature, properties: { ...props,
+      ec_stops: undefined, start_ec_mS_m: null, end_ec_mS_m: null, ec_mS_m: null, salinity_g_l: null } }];
     const distances = [0];
     for (let i = 1; i < coordinates.length; i++) {
       distances.push(distances[i - 1] + geographicDistance(coordinates[i - 1], coordinates[i]));

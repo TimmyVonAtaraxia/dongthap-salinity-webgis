@@ -15,11 +15,11 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
   if (!host) throw new Error('Missing #databaseHistoryHost');
   const gate = createRequestGate();
   const state = { stations: [], datasets: [], dataset: null, rows: [], page: 0, busy: false, applied: null };
-  const title = node('h3', 'Lịch sử quan trắc PostgreSQL');
+  const title = node('h3', 'Lịch sử quan trắc đã lưu');
   const intro = node('p', 'Tra cứu EC theo nguồn, trạm, khoảng thời gian và loại số đo.', 'muted');
   const connect = node('button', 'Kết nối và tải danh sách trạm');
   connect.type = 'button';
-  const status = node('p', 'Chưa kết nối. Chế độ snapshot không tự kiểm tra PostgreSQL.', 'muted');
+  const status = node('p', 'Chưa kết nối. Chế độ bản chụp không tự kiểm tra cơ sở dữ liệu.', 'muted');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-live', 'polite');
   const form = node('form');
@@ -100,7 +100,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
       }
     }
     clear('Chọn bộ lọc rồi tải lịch sử EC.');
-    status.textContent = state.dataset ? 'Đã chọn trạm. Nhấn Tải lịch sử để đọc số đo.' : 'Trạm chưa có dữ liệu EC trong PostgreSQL.';
+    status.textContent = state.dataset ? 'Đã chọn trạm. Nhấn Tải lịch sử để đọc số đo.' : 'Trạm chưa có dữ liệu EC đã lưu.';
   }
   async function selectStation(code) {
     const feature = state.stations.find(item => item.properties.site_code === code);
@@ -115,7 +115,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
       if (!req.isCurrent()) return;
       state.datasets = datasets;
       chooseDataset();
-      if (!state.datasets.length) status.textContent = 'Trạm chưa có bộ dữ liệu EC trong PostgreSQL.';
+      if (!state.datasets.length) status.textContent = 'Trạm chưa có bộ dữ liệu EC đã lưu.';
       onSelectStation?.(code, feature);
     } catch (error) { if (req.isCurrent() && error.name !== 'AbortError') fail(error); }
     finally { if (req.isCurrent()) { state.busy = false; sync(); } }
@@ -132,7 +132,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
     const req = gate.next(); state.busy = true;
     state.stations = []; state.datasets = []; state.dataset = null;
     source.replaceChildren(); station.replaceChildren();
-    clear('Đang kết nối PostgreSQL…'); status.textContent = 'Đang tải danh sách trạm từ PostgreSQL…'; status.dataset.state = 'loading';
+    clear('Đang kết nối cơ sở dữ liệu…'); status.textContent = 'Đang tải danh sách trạm đã lưu…'; status.dataset.state = 'loading';
     try {
       const collection = await getStations(req);
       if (!req.isCurrent()) return;
@@ -140,7 +140,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
       const sources = new Map(state.stations.map(f => [f.properties.source_code, f.properties.source_name || f.properties.source_code]));
       source.replaceChildren(new Option('Tất cả nguồn', ''), ...Array.from(sources, ([code, label]) => new Option(label, code)));
       chooseSource();
-      status.textContent = state.stations.length ? `Đã kết nối · ${state.stations.length} trạm. Chọn nguồn và trạm để tiếp tục.` : 'PostgreSQL chưa có trạm. Nhập dữ liệu rồi kết nối lại.';
+      status.textContent = state.stations.length ? `Đã kết nối · ${state.stations.length} trạm. Chọn nguồn và trạm để tiếp tục.` : 'Chưa có trạm nào được lưu. Nhập dữ liệu rồi kết nối lại.';
       status.dataset.state = 'ready';
     } catch (error) { if (req.isCurrent() && error.name !== 'AbortError') fail(error); }
     finally { if (req.isCurrent()) { state.busy = false; sync(); } }
@@ -191,6 +191,6 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
     anchor.download = `ec-history-${state.applied.site.replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`;
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  clear('Kết nối PostgreSQL để tra cứu lịch sử quan trắc.');
+  clear('Kết nối để tra cứu lịch sử quan trắc đã lưu.');
   return { load, selectStation, destroy() { gate.next(); host.replaceChildren(); } };
 }

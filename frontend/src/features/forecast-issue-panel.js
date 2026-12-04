@@ -1,4 +1,5 @@
 import { requestJSON } from '../api.js';
+import { whenDatabase } from '../shared/capabilities.js';
 import { node, num } from '../shared/ui.js';
 
 export function issueRow(item) {
@@ -26,7 +27,7 @@ export function scoreSummary(summary) {
   }).join(' ');
 }
 
-export function createForecastIssuePanel(host, { load = () => requestJSON('/forecast-issues') } = {}) {
+export function createForecastIssuePanel(host, { load = () => whenDatabase(() => requestJSON('/forecast-issues')) } = {}) {
   const panel = node('details', undefined, 'mv-issue-ledger');
   panel.append(node('summary', 'Sổ phát hành và sai số vận hành thật'));
   const note = node('p', 'Lịch MONTHLY_D06_PREV: 09:00 ngày 06 tháng trước. Bản MISSED và LATE được giữ riêng; dự báo đã lưu thủ công không phải bản phát hành mù. Sai số MRC và EC25 thực địa báo cáo riêng vì cơ sở nhiệt độ của MRC chưa được xác nhận.', 'subtle');

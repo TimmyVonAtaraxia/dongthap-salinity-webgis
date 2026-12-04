@@ -137,7 +137,8 @@ def evaluate_on_route(chainage, anchors, method, max_spacing_km=None):
 def _split(value):
     items = [item.strip() for item in (value or '').replace('|', ';').split(';')]
     items = [item for item in items if item]
-    return None if not items or '*' in items else set(items)
+    # '*' and 'ALL' both mean every value (station_location files write ALL)
+    return None if not items or '*' in items or 'ALL' in items else set(items)
 
 
 def read_station_locations(path):

@@ -5,7 +5,7 @@ import {
   OBSERVATION_TYPE_OPTIONS, POLICY_OPTIONS, monthlyContextNotes,
 } from '../frontend/src/features/daily-strict-layer.js';
 import { createSimulationFrameLoader } from '../frontend/src/features/timeline-scrubber.js';
-import { advisoryColor } from '../frontend/src/shared/simulation-display.js';
+import { advisoryColor, ecRiverColor } from '../frontend/src/shared/simulation-display.js';
 
 const thresholds = { open_below_ec_ms_m: 120, close_at_or_above_ec_ms_m: 150 };
 const anchor = (station, chainage_km, ec_mS_m, extra = {}) => ({
@@ -69,12 +69,22 @@ test('strict layer draws null segments as dashed no-data lines and clears in mon
   assert.equal(features.length, 3);
   const styleOf = feature => [layer.layer.getStyle()(feature, 10)].flat()[0];
   const byStatus = Object.fromEntries(features.map(f => [f.get('status'), styleOf(f).getStroke()]));
-  assert.equal(byStatus.INTERPOLATED.getColor(), '#ef4444');
+  assert.equal(byStatus.INTERPOLATED.getColor(), '#be123c');
   assert.equal(byStatus.INTERPOLATED.getLineDash(), null);
   assert.ok(byStatus.OUTSIDE_ANCHOR_DOMAIN.getLineDash()?.length);
   assert.equal(byStatus.OUTSIDE_ANCHOR_DOMAIN.getColor(), '#94a3b8');
   layer.setFrame({ year_month: '2026-01', mode: 'MONTHLY_CONTEXT' });
   assert.equal(layer.layer.getSource().getFeatures().length, 0);
+});
+
+test('river EC colour is continuous and independent of station warning thresholds',()=>{
+  assert.notEqual(ecRiverColor(100),ecRiverColor(120));
+  assert.equal(ecRiverColor(null),'#94a3b8');
+  const layer=createDailyStrictLayer({addLayer(){}});
+  layer.setFrame(strictFrame());
+  const color=layer.layer.getStyle()(layer.layer.getSource().getFeatures()[0],10).getStroke().getColor();
+  layer.setFrame(strictFrame({thresholds:{open_below_ec_ms_m:2000,close_at_or_above_ec_ms_m:3000}}));
+  assert.equal(layer.layer.getStyle()(layer.layer.getSource().getFeatures()[0],10).getStroke().getColor(),color);
 });
 
 test('daily loader sends type and policy, accepts NO_ESTIMATE gates and rejects silent nulls', async () => {

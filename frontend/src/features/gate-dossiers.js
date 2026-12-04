@@ -8,18 +8,19 @@ import { createGateIntakeScreening } from './gate-intake-screening.js';
 export function createGateDossiers(map, role = 'PUBLIC') {
   const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
-  let gates = [], catalog = [], spatialGates = [], databaseGates = [];
+  let gates = [], catalog = [], spatialGates = [], databaseGates = [], publicSpatialCatalog = [];
+  let researchStations = [];
 
   function rebuildOptions(preferred = $('gateSelect').value) {
     const merged = new Map();
-    for (const gate of [...catalog, ...databaseGates, ...spatialGates]) {
+    for (const gate of [...catalog, ...databaseGates, ...publicSpatialCatalog, ...spatialGates]) {
       if (!gate?.gate_code) continue;
       merged.set(gate.gate_code, { ...merged.get(gate.gate_code), ...gate });
     }
     gates = [...merged.values()];
     $('gateSelect').replaceChildren();
     for (const gate of gates) {
-      const suffix = gate.database_catalog ? ' · PostgreSQL' : gate.spatial_catalog ? ' · GIS' : '';
+      const suffix = gate.database_catalog ? ' · danh mục lưu trữ' : gate.spatial_catalog ? ' · GIS' : '';
       const option = node('option', `${gate.gate_name || gate.gate_code}${suffix}`);
       option.value = gate.gate_code;
       $('gateSelect').append(option);
@@ -43,6 +44,18 @@ export function createGateDossiers(map, role = 'PUBLIC') {
     if (Number.isFinite(gate.chainage_km)) description.push(`Lý trình ${num(gate.chainage_km)} km`);
     if (gate.source_locator) description.push(gate.source_locator);
     $('gateInfo').textContent = description.join(' · ');
+    const publicNearby = $('publicGateNearby');
+    if (publicNearby) {
+      const xy = gate.geometry?.coordinates || gate.coordinates;
+      if (Array.isArray(xy) && xy.length === 2 && xy.every(Number.isFinite)) {
+        const rad = v => v * Math.PI / 180;
+        const nearby = researchStations.filter(s => s.location).map(s => {
+          const a = Math.sin(rad(s.location.lat - xy[1]) / 2) ** 2 + Math.cos(rad(xy[1])) * Math.cos(rad(s.location.lat)) * Math.sin(rad(s.location.lon - xy[0]) / 2) ** 2;
+          return { name: s.name, km: 6371 * 2 * Math.asin(Math.sqrt(a)) };
+        }).filter(s => s.km <= 50).sort((a, b) => a.km - b.km).slice(0, 3);
+        publicNearby.textContent = `Vị trí: ${num(xy[1])}°, ${num(xy[0])}°. ${nearby.length ? `Trạm gần theo đường chim bay: ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.` : 'Chưa có trạm nghiên cứu có tọa độ trong bán kính 50 km.'}`;
+      } else publicNearby.textContent = 'Công trình có trong danh mục tài liệu; chưa có tọa độ phù hợp trong bản ghi này để tính khoảng cách tới trạm.';
+    }
     if (!gate.database_catalog) return;
     try {
       const candidates = await api(`/database-gates/${encodeURIComponent(code)}/candidate-stations`, req);
@@ -92,7 +105,7 @@ export function createGateDossiers(map, role = 'PUBLIC') {
   async function loadDatabaseGates() {
     const req = databaseRequests.next();
     $('loadDatabaseGates').disabled = true;
-    $('databaseGateStatus').textContent = 'Đang đọc danh mục trong PostgreSQL…';
+    $('databaseGateStatus').textContent = 'Đang tải danh mục cống đã lưu…';
     try {
       const response = await api('/database-gates', req);
       if (!req.isCurrent()) return;
@@ -119,6 +132,13 @@ export function createGateDossiers(map, role = 'PUBLIC') {
   return {
     async load(items) {
       catalog = Array.isArray(items) ? items.map(gate => ({ ...gate })) : [];
+      if (role === 'PUBLIC' && $('publicGateNearby')) {
+        try {
+          const [stations, corridor] = await Promise.all([api('/station-research/catalog'), api('/simulation/corridor')]);
+          researchStations = stations.stations;
+          publicSpatialCatalog = (corridor.gates || []).map(g => ({ ...g, spatial_catalog: true }));
+        } catch { /* Original catalogue remains usable; no fabricated coordinate fallback. */ }
+      }
       rebuildOptions();
       await selectGate();
     },

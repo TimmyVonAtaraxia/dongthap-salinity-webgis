@@ -16,38 +16,36 @@
   </head>
   <body>
     <a class="skip" href="#main">Đến nội dung</a>
-    <header class="header">
+    <div class="app" id="app">
+    <header class="topbar">
+      <button id="sideToggle" class="icon-btn" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Thu gọn menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <a class="brand" href="#overview">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 13c8-7 14 7 22 0 3-2 5-3 8-3M5 23c8-7 14 7 22 0 3-2 5-3 8-3M5 33c8-7 14 7 22 0 3-2 5-3 8-3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>
-        <span>
-          <strong>WebGIS Đồng Tháp</strong>
-          <small>Quan trắc EC sông Tiền</small>
-        </span>
+        <strong>WebGIS Đồng Tháp</strong>
       </a>
-      <nav aria-label="Điều hướng chính">
-        <a href="#overview">Tổng quan</a>
-        <a href="#observations">Quan trắc</a>
-        <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo EC đa biến</a>
-        <a href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Chất lượng dữ liệu</a>
-        <a href="#gates">Hồ sơ cống</a>
-      </nav>
+      <h1 id="screenTitle" class="screen-title">Tổng quan</h1>
       <span id="modeBadge" class="badge" hidden>Đang tải…</span>
-      <div id="authHost"></div>
+      <div id="authHost" class="account"></div>
     </header>
+    <nav class="sidebar" id="sidebar" aria-label="Điều hướng chính">
+        <a href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tổng quan</span></a>
+        <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Quan trắc</span></a>
+        <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/><path d="M3 21h18"/></svg><span>Dự báo</span></a>
+        <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6 3 9 0"/><path d="M3 15c3-3 6 3 9 0s6 3 9 0"/></svg><span>Phân tích thủy văn</span></a>
+        <a href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Danh mục dữ liệu</span></a>
+        <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
+    </nav>
     <main id="main" class="shell">
-      <section id="overview" data-view="overview" class="intro">
-        <div class="intro-copy">
-          <h1>Đọc dòng sông qua dữ liệu EC.</h1>
-          <p>Quan sát trục Sông Tiền, các kênh có cống và dữ liệu EC trên cùng một không gian làm việc.</p>
-          <div class="intro-actions"><a class="primary-link" href="#observations">Mở bản đồ quan trắc</a><a class="quiet-link" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Xem dự báo EC</a></div>
+      <section id="overview" data-view="overview" class="ov-head">
+        <div class="ov-lead">
+          <h2 class="ov-title">Quan trắc EC trên sông Tiền</h2>
+          <p>Số liệu lịch sử đã thu thập, không phải đo thời gian thực. Mỗi số ghi ngày đo, nguồn và loại tổng hợp.</p>
         </div>
-        <figure class="intro-map"><img src="/river-diagram.svg" alt="Sơ đồ trục Sông Tiền và 10 tuyến kênh đi qua cống từ dữ liệu không gian của dự án"><figcaption>Hình học nghiên cứu của trục Sông Tiền và các kênh có cống. Màu EC chỉ xuất hiện khi chọn tháng mô phỏng trên bản đồ.</figcaption></figure>
+        <div class="ov-actions"><a class="btn primary" href="#observations">Mở bản đồ quan trắc</a><a class="btn" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo nghiên cứu</a></div>
         <aside class="scope" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <strong>Phạm vi hệ thống</strong>
-          <p>Chọn trạm và tháng để chạy mô hình đa biến. Mỗi kết quả ghi rõ các biến khí tượng đầu vào, phiên bản mô hình và kỳ huấn luyện.</p>
-          <button id="checkDatabase" class="text-button">Kiểm tra PostgreSQL</button>
-          <p id="dbStatus" role="status">Chế độ dữ liệu được ghi rõ trên thanh đầu trang.</p>
-          <a href="#observations">Tra cứu dữ liệu và lịch sử PostgreSQL</a>
+          <strong>Kết nối dữ liệu</strong>
+          <p id="dbStatus" role="status">Chế độ dữ liệu ghi ở góc trên bên phải.</p>
+          <button id="checkDatabase" class="text-button" type="button">Kiểm tra kết nối dữ liệu</button>
         </aside>
       </section>
       <div id="loadError" class="notice error" role="alert" hidden>
@@ -75,10 +73,13 @@
           <small>Mô hình khí tượng và mùa vụ</small>
         </article>
       </section>
-      <section data-view="overview" class="workflow-cards" aria-label="Luồng sử dụng">
-        <a class="panel workflow-card" href="#observations"><h2>Chọn trạm trên bản đồ</h2><p>Xem EC, nguồn số đo, khoảng thời gian và tải dữ liệu đang xem.</p></a>
-        <a class="panel workflow-card" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><h2>Chạy mô hình dự báo EC</h2><p>Chọn trạm, tháng và đầu vào mưa / nhiệt độ / gió để nhận kết quả.</p></a>
-        <a class="panel workflow-card" href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><h2>Truy nguồn dữ liệu</h2><p>Xem dữ liệu đầu vào, chất lượng nguồn và xuất kết quả dự báo.</p></a>
+      <section data-view="overview" id="researchOverview" class="panel" aria-label="Phạm vi dữ liệu nghiên cứu" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></section>
+      <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
+        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Chọn trạm hoặc ngày trên bản đồ, xem EC và nguồn số đo.</span></a>
+        <a class="quick" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Dự báo</strong><span>Khả năng và sai số dự báo D+1, D+3, D+7 theo từng trạm (nghiên cứu hồi cứu).</span></a>
+        <a class="quick" href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phân tích thủy văn</strong><span>Liên kết độ mặn với triều, lưu lượng và cao trình đáy.</span></a>
+        <a class="quick" href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Quản lý dữ liệu</strong><span>Độ phủ, nguồn và chất lượng dữ liệu.</span></a>
+        <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Rà soát điều kiện xem xét lấy nước tại công trình.</span></a>
       </section>
       <section data-view="overview" class="panel source-summary" aria-labelledby="overviewEcHeading">
         <h3 id="overviewEcHeading">EC quan trắc gần nhất theo trạm</h3>
@@ -88,9 +89,9 @@
       <section data-view="observations" id="observations" class="section">
         <div class="section-title">
           <div>
-            <h2>Nhìn dòng nước. Hiểu bối cảnh.</h2>
+            <h2 id="mapQuantityHeading">EC tại trạm và dọc sông</h2>
           </div>
-          <span class="subtle">Sông Tiền · Quan trắc &amp; kịch bản không gian</span>
+          <span class="subtle">Sông Tiền · Quan trắc &amp; dự báo ngày</span>
         </div>
         <div id="mapLayout" class="map-layout stations-collapsed">
           <aside id="stationPanel" class="panel station-panel" hidden>
@@ -142,7 +143,7 @@
               </aside>
               <div class="map-warning-dock"><button id="mapWarningToggle" type="button" aria-expanded="false" aria-controls="mapWarningContent" title="Hiện hoặc ẩn chú giải mức cảnh báo EC">Mức cảnh báo EC <span aria-hidden="true">▾</span></button><div id="mapWarningContent" class="map-water-legend" aria-label="Chú giải mức cảnh báo EC trên sông, nhánh kênh và chấm cống" hidden><strong id="simulationLegendTitle">Mức cảnh báo EC mô phỏng · mS/m</strong><div id="simulationLegendTicks" class="map-water-ticks"><span class="ec-level-safe">Dưới 100</span><span class="ec-level-caution">100 đến dưới 150</span><span class="ec-level-risk">Từ 150</span></div><small id="simulationLegendGateThresholds">Ngưỡng kịch bản: xem xét lấy &lt;100 mS/m; ngăn mặn từ 150 mS/m.</small><small id="simulationConversionNote" hidden></small></div></div>
             <aside id="simulationGateCard" class="simulation-gate-card" aria-label="Điều kiện mô phỏng tại cống" tabindex="-1" hidden></aside>
-            <div id="simulationTimeline" class="simulation-timeline" aria-label="Dòng thời gian mô phỏng"></div>
+            <div id="simulationTimeline" class="simulation-timeline" aria-label="Ngày dự báo và bổ khuyết"></div>
             <div class="map-legend-control">
             <button id="mapLegendToggle" type="button" aria-expanded="false" aria-controls="mapLegendPopover">Chú giải và nguồn</button>
             <div id="mapLegendPopover" class="map-legend-popover" role="region" aria-label="Chú giải, lớp bản đồ và nguồn" hidden>
@@ -233,7 +234,17 @@
           </details>
         </article>
         </details>
-        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc PostgreSQL</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
+        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc đã lưu</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
+      </section>
+      <div id="forecastTabs" data-view="forecasts" class="subtabs" role="tablist" aria-label="Loại dự báo">
+        <button type="button" role="tab" data-target="research-forecast">Đa trạm (nghiên cứu)</button>
+        <button type="button" role="tab" data-target="multivariate-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo tháng</button>
+        <button type="button" role="tab" data-target="daily-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo ngày</button>
+        <button type="button" role="tab" data-target="forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Đánh giá mô hình</button>
+      </div>
+      <section data-view="forecasts" id="research-forecast" class="section">
+        <div class="section-title"><div><h2>Dự báo đa trạm D+1, D+3, D+7.</h2></div><span class="badge">Hồi cứu · không phải bản tin dự báo</span></div>
+        <div id="researchForecastHost"></div>
       </section>
       <section data-view="forecasts" id="multivariate-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
         <div class="section-title"><div><h2>Dự báo EC theo trạm.</h2></div><span class="badge">Random Forest · mS/m</span></div>
@@ -328,10 +339,21 @@
         </article>
         </details>
       </section>
-      <section id="data-quality" data-view="data-quality" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+      <section id="hydro" data-view="hydro" class="section hydro-section">
+        <div class="section-title"><div><h2>Không gian phân tích thủy văn và xâm nhập mặn.</h2></div></div>
+        <div id="hydroExplorerHost"></div>
+      </section>
+      <div id="dataTabs" data-view="data-quality" class="subtabs" role="tablist" aria-label="Quản lý dữ liệu">
+        <button type="button" role="tab" data-target="availabilityHost">Độ phủ dữ liệu</button>
+        <button type="button" role="tab" data-target="data-quality">Chất lượng và tiếp nhận</button>
+        <button type="button" role="tab" data-target="future-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Ước tính lịch sử</button>
+      </div>
+      <section id="availabilityHost" data-view="data-quality" class="section"></section>
+      <section id="data-quality" data-view="data-quality" class="section">
         <h2>Dữ liệu có thể tin đến đâu?</h2>
         <p class="subtle">Xem nguồn, phạm vi và tình trạng xác minh trước khi dùng kết quả trên bản đồ.</p>
         <button id="retryIntake" class="secondary">Làm mới thông tin dữ liệu</button>
+        <div id="sourceCatalogHost"></div>
         <div id="fieldMeasurementsHost"></div>
         <div id="intakeHost"></div>
       </section>
@@ -409,6 +431,13 @@
           </div>
           <a class="text-button" href="/api/v1/workspace/gate-source#page=2" target="_blank" rel="noopener">Danh mục gốc · trang 2 ↗</a>
         </div>
+        <div id="gateSubmitHost"></div>
+        <ol class="flow-steps" id="gateSteps" aria-label="Các bước kiểm tra">
+          <li><button type="button" data-goto="gateSelect"><b>1</b> Chọn công trình</button></li>
+          <li><button type="button" data-goto="gateIntakeForm"><b>2</b> Nhập số đo</button></li>
+          <li><button type="button" data-goto="gateIntakeForm"><b>3</b> Đánh giá</button></li>
+          <li><button type="button" data-goto="gateIntakeConclusion"><b>4</b> Xem kết quả</button></li>
+        </ol>
           <article class="panel gate-selector">
             <label for="gateSelect">Chọn cống trong danh mục tài liệu / GIS<select id="gateSelect">
               </select>
@@ -416,13 +445,20 @@
             <p id="gateInfo">
             </p>
             <p class="notice">Danh mục có nguồn. Thông tin nhập là khai báo; công cụ không xác minh pháp lý hoặc quan hệ thủy lực và không phát lệnh đóng / mở cống.</p>
-            <button class="secondary" id="loadDatabaseGates">Đọc cống PostgreSQL</button>
+            <button class="secondary" id="loadDatabaseGates">Tải danh mục cống</button>
             <p id="databaseGateStatus" role="status" class="subtle">
             </p>
             <div id="databaseGateList">
             </div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
+        <article class="panel" id="publicGateContext" data-visible-for-roles="PUBLIC">
+          <h3>Bối cảnh nghiên cứu tại công trình</h3>
+          <p id="publicGateNearby">Chọn công trình để xem vị trí và các trạm nghiên cứu lân cận có tọa độ.</p>
+          <p>Chưa có dự báo tương lai đủ điều kiện để đánh giá công trình. Quan hệ gần nhau trên bản đồ chưa chứng minh liên thông thủy lực.</p>
+          <p>Để đánh giá vận hành cần số đo EC, mực nước cùng hệ cao độ ở cả hai phía cống, thời điểm đo, trạng thái cơ khí và quy trình được đơn vị quản lý phê duyệt.</p>
+          <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Khám phá bối cảnh thủy văn</a> · <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Xem kiểm định dự báo nghiên cứu</a>
+        </article>
         <div id="gateIntakeScreeningHost"></div>
       </section>
       <section data-view="overview" class="section">
@@ -434,7 +470,7 @@
         </details>
       </section>
     </main>
-    <footer>WebGIS Đồng Tháp · Quan trắc có nguồn · Kiểm chứng EC tháng · Rà soát hồ sơ</footer>
+    </div>
     <script type="module" src="/src/app/workspace.js">
     </script>
   </body>

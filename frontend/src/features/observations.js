@@ -81,6 +81,7 @@ export function createObservations({ onForecast } = {}) {
   // Keep the shared profile's keyboard-accessible SVG dots, without its legacy chip matrix.
   function polishProfile() {
     const host = $('simulationRiverProfile');
+    if (!host.querySelector('.river-profile-line')) return;     // the day profile keeps its own heading
     host.querySelector('.river-profile-gates')?.remove();
     host.querySelector('.river-profile-header')?.remove();
     const points = (host.querySelector('.river-profile-line')?.getAttribute('points') || '')
@@ -185,7 +186,7 @@ export function createObservations({ onForecast } = {}) {
   });
   dockSize.observe($('simulationTimeline'));
   window.addEventListener('workspace:simulation-profile-toggle', () => {
-    requestAnimationFrame(() => { map.refresh(); map.fit(); });
+    requestAnimationFrame(() => { map.refresh(); });
   });
   $('toggleStationList').addEventListener('click', () => {
     const show = $('stationPanel').hidden;
@@ -312,7 +313,7 @@ export function createObservations({ onForecast } = {}) {
     $("siteWarning").textContent = "";
     $("openStationForecast").hidden = true;
     $("stationForecastNote").textContent = "";
-    $("mapCount").textContent = "0 trạm";
+    $("mapCount").textContent = "Lớp MRC và RIA2: 0 điểm";
     $("retryObservations").disabled = true;
     $("dateFrom").value = "";
     $("dateTo").value = "";
@@ -334,6 +335,7 @@ export function createObservations({ onForecast } = {}) {
   }
 
   async function selectStation(code) {
+    if (map.readStationById?.(code)) return;
     const site = state.collection.features.find((f) => f.properties.site_code === code)?.properties;
     clearForecastBanner(); map.setForecast(null); $('mapForecastStatus').hidden = true;
     if (!site) { stationLoader.cancel(); clearObservations(); return; }
@@ -428,7 +430,7 @@ export function createObservations({ onForecast } = {}) {
   });
   $("showUnconfirmed").addEventListener("change", () => {
     const count = map.setUnconfirmed($("showUnconfirmed").checked);
-    $("mapCount").textContent = `${count}/${state.collection.features.length} trạm`;
+    $("mapCount").textContent = `Lớp MRC và RIA2: ${count}/${state.collection.features.length} điểm`;
     $("coordinateNotice").textContent = $("showUnconfirmed").checked ? "Điểm viền đứt: giả định WGS84 để xem tham khảo, CRS nguồn chưa xác nhận. Không dùng lớp này xác lập quan hệ thủy lực trạm–cống." : "Ranh giới từ tệp dự án, chưa xác minh phiên bản. Điểm có tọa độ chưa xác nhận đang ẩn.";
   });
   $("showBoundaries").addEventListener("change", () => map.setBoundaryVisible($("showBoundaries").checked));
@@ -497,7 +499,7 @@ export function createObservations({ onForecast } = {}) {
       return;
     }
     map.setUnconfirmed($("showUnconfirmed").checked);
-    $("mapCount").textContent = `${map.setStations(collection)}/${collection.features.length} trạm`;
+    $("mapCount").textContent = `Lớp MRC và RIA2: ${map.setStations(collection)}/${collection.features.length} điểm`;
     refreshMap();
     const saved = sessionStorage.getItem("workspace.station");
     const preferred = collection.features.find(f => f.properties.site_code === "MRC_VN_019805")

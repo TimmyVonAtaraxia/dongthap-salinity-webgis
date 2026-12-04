@@ -7,6 +7,7 @@ from backend.research import router as research_router
 from backend.api.workspace import router as workspace_router
 from backend.api.multivariate import router as multivariate_router
 from backend.api.daily import router as daily_router
+from backend.api.hydro import router as hydro_router
 from backend.api.dss_storage import multivariate_history_router
 from backend.api.data_freshness import router as data_freshness_router
 from backend.api.gate_screening import router as gate_screening_router
@@ -15,7 +16,10 @@ from backend.api.field_measurements import router as field_measurements_router
 from backend.api.auth import router as auth_router
 from backend.api.acceptance import router as acceptance_router
 from backend.services.workspace import WorkspaceError
+from backend.api.gate_review import router as gate_review_router
 from backend.intake import router as intake_router
+from backend.auth.current_user import require_role
+from backend.auth.roles import Role
 
 import psycopg
 from fastapi import Depends, FastAPI, HTTPException, Path, Query, Request
@@ -77,6 +81,8 @@ app.include_router(research_router)
 app.include_router(workspace_router, prefix='/api/v1/workspace', tags=['Workspace'])
 app.include_router(multivariate_router, prefix='/api/v1', tags=['Multivariate'])
 app.include_router(daily_router, prefix='/api/v1')
+app.include_router(hydro_router, prefix='/api/v1')
+app.include_router(gate_review_router, prefix='/api/v1')
 app.include_router(multivariate_history_router, prefix='/api/v1')
 app.include_router(data_freshness_router, prefix='/api/v1')
 app.include_router(gate_screening_router, prefix='/api/v1')
@@ -168,7 +174,8 @@ def datasets(site_code: SiteCode, repo: Repo):
     return DatasetCollection(site_code=site_code, items=repo.datasets(site_code))
 
 
-@app.get("/api/v1/stations/{site_code}/observations", response_model=ECHistory, tags=["EC"])
+@app.get("/api/v1/stations/{site_code}/observations", response_model=ECHistory, tags=["EC"],
+         dependencies=[Depends(require_role(Role.FIELD_STAFF, Role.INSPECTOR))])
 def observations(
     site_code: SiteCode,
     repo: Repo,

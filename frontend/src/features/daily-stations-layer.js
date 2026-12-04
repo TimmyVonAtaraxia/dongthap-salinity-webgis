@@ -19,15 +19,24 @@ const EXCLUSION_TEXT = {
   SNAP_DISTANCE_EXCEEDED: 'cách mạng sông GRIT quá ngưỡng bám',
   NOT_ON_ANY_ROUTE: 'không nằm trên tuyến nào (khác phân lưu)',
   COINCIDENT_ANCHOR_POSITION: 'trùng vị trí với neo khác trên tuyến',
+  NO_COORDINATE: 'chưa có tọa độ',
+  COMMUNE_REFERENCE_ONLY: 'chỉ có tọa độ cấp xã',
+  FAR_FROM_RIVER_NETWORK: 'cách mạng sông trên 2 km',
+  RIVER_BRANCH_UNKNOWN: 'chưa xác định nhánh sông',
+  NO_COMPATIBLE_SERIES: 'không có chuỗi cùng loại',
+  NOT_IN_BENCHMARK_SUBSET: 'ngoài tập 6 neo đã benchmark',
 };
 
 export function dailyObservationLines(row, frame, unit = 'ec') {
-  const lines = [formatWater(row.ec_mS_m, unit),
+  const nature = frame?.delivery_kind === 'FUTURE_FORECAST'
+    ? 'dự báo tương lai trực tiếp, không phải số đo'
+    : 'tái dựng hồi cứu, không phải số đo';
+  const lines = [...(row.value_basis === 'MODEL' ? [`Giá trị mô hình ${frame?.model?.family || ''} ${frame?.model?.config || ''} · ${nature}`] : []), row.value_withheld ? 'Giá trị không công khai (cần đăng nhập nội bộ)' : formatWater(row.ec_mS_m, unit),
     `${frame?.observation_date || row.observation_date || ''}${row.observation_time_local ? ` · ${row.observation_time_local}` : ''}${row.observation_type ? ` · ${row.observation_type}` : ''}${row.multi_value_day ? ' · nhiều giá trị trong ngày (lấy max)' : ''}`,
     `Nguồn ${(row.source_ids || [row.source_id]).filter(Boolean).join(', ')}${row.converted_from_g_l ? ' · quy đổi từ g/L' : ''}`];
   if (row.is_anchor === true) {
     const routes = Object.entries(row.routes || {}).map(([routeId, km]) => `${routeId} km ${Number(km).toFixed(2)}`).join(' · ');
-    lines.push(`Neo ${row.policy_tier || ''} · tọa độ ${row.coordinate_quality || 'chưa rõ'} · ${row.location_id || ''}${routes ? ` · ${routes}` : ''}`);
+    lines.push(`Neo ${row.policy_tier || ''}${row.chainage_km != null ? ` · km ${Number(row.chainage_km).toFixed(2)}` : ''} · tọa độ ${row.coordinate_quality || 'chưa rõ'} · ${row.location_id || ''}${routes ? ` · ${routes}` : ''}`);
   } else if (row.is_anchor === false) {
     lines.push(`Không làm neo: ${EXCLUSION_TEXT[row.anchor_exclusion_reason] || row.anchor_exclusion_reason || 'chưa rõ lý do'}`);
   }
@@ -46,14 +55,17 @@ export function createDailyStationsLayer(map, colors = { safe: '#10b981', cautio
     if (!frame?.observation_date) return;
     for (const row of frame.daily_station_observations) {
       const ec = row.ec_mS_m;
-      if (!row.coordinate?.every(Number.isFinite) || row.coordinate.length !== 2 || !Number.isFinite(ec)) continue;
-      const color = colors[ecWarningLevel(ec, frame.thresholds)];
+      if (!row.coordinate?.every(Number.isFinite) || row.coordinate.length !== 2 || (!Number.isFinite(ec) && !row.value_withheld)) continue;
+      // a value withheld for rights keeps its position, drawn grey
+      const color = row.value_withheld ? '#64748b' : colors[ecWarningLevel(ec, frame.thresholds)];
       // A station that is not an anchor keeps its observed colour as a ring only.
       const excluded = row.is_anchor === false;
-      const key = `${color}:${excluded}`;
+      // All available values carry warning colour; the outline distinguishes derived/unlinked points.
+      const model = ['MODEL','INTERPOLATED_FORECAST'].includes(row.value_basis);
+      const key = `${color}:${excluded}:${model}`;
       if (!styles.has(key)) styles.set(key, new Style({ image: new Circle({ radius: excluded ? 6 : 7,
-        fill: new Fill({ color: excluded ? 'rgba(255,255,255,.85)' : color }),
-        stroke: new Stroke({ color: excluded ? color : '#fff', width: excluded ? 3 : 2, lineDash: excluded ? [3, 2] : undefined }),
+        fill: new Fill({ color }),
+        stroke: new Stroke({ color: excluded || model ? color : '#fff', width: excluded || model ? 3 : 2, lineDash: excluded ? [3, 2] : undefined }),
       }) }));
       const feature = new Feature({ geometry: new Point(fromLonLat(row.coordinate)), dailyObservation: row });
       feature.setStyle(styles.get(key));

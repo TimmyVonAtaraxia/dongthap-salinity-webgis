@@ -2,10 +2,13 @@
 import hashlib
 import json
 from pathlib import Path
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import Depends, APIRouter, HTTPException, Query
 
 ROOT = Path(__file__).resolve().parents[1]
 INTAKE = ROOT / 'data/raw/supplied/user_v3_review_20261015'
+from backend.auth.current_user import require_role
+from backend.auth.roles import Role
+
 router = APIRouter(prefix='/intake', tags=['Data intake'])
 
 
@@ -73,7 +76,7 @@ def points():
     return dict(items=sorted(catalogue.values(),key=lambda r:r['key']),counts=data['counts'],status='REVIEW_ONLY')
 
 
-@router.get('/observations')
+@router.get('/observations', dependencies=[Depends(require_role(Role.FIELD_STAFF, Role.INSPECTOR))])
 def observations(point: str = Query(min_length=1,max_length=150), offset: int = Query(0,ge=0), limit: int = Query(100,ge=1,le=200)):
     data=read_normalized()
     selected=sorted([r for r in data['records'] if r['measurement_point_key']==point],key=lambda r:(r['observed_date'],r['record_id']))

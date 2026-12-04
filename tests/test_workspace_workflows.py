@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from backend.main import app
 from backend.repositories import workspace as workspace_repository
+from tests.staff_session import act_as_staff
 
 
 class WorkspaceWorkflowTests(unittest.TestCase):
@@ -22,6 +23,7 @@ class WorkspaceWorkflowTests(unittest.TestCase):
         self.addCleanup(configured.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
+        act_as_staff(self)
 
     def read(self, path, **params):
         response = self.client.get('/api/v1/workspace/' + path, params=params)

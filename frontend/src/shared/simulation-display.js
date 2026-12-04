@@ -17,6 +17,17 @@ export function salinityColor(ec) {
   return `rgb(${a.map((value, i) => Math.round(value + (b[i] - value) * t)).join(',')})`;
 }
 
+// Absolute EC scale for the river; independent of the user's warning thresholds at stations.
+export function ecRiverColor(ec) {
+  if (!Number.isFinite(ec) || ec<0) return '#94a3b8';
+  const stops=[[0,[6,182,212]],[156.25,[16,185,129]],[625,[245,158,11]],[937.5,[239,68,68]],[1250,[190,18,60]]];
+  const i=stops.findIndex(([v])=>ec<=v);
+  if (i===0) return '#06b6d4';
+  if (i<0) return '#be123c';
+  const [lo,a]=stops[i-1], [hi,b]=stops[i], fraction=(ec-lo)/(hi-lo);
+  return `rgb(${a.map((v,j)=>Math.round(v+fraction*(b[j]-v))).join(',')})`;
+}
+
 export function advisoryColor(gate) {
   // A gate without a verified river link has no EC estimate and must never look like a risk level.
   if (gate.advisory_code === 'NO_ESTIMATE' || (gate.ec_status === 'NO_ESTIMATE' && gate.simulated_outside_ec_mS_m == null)) return '#94a3b8';

@@ -15,6 +15,7 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
 from backend import paths
 from backend.services import spatial_simulation
+from tests.staff_session import act_as_staff
 
 
 METHODOLOGY = spatial_simulation.METHODOLOGY
@@ -45,6 +46,8 @@ class SpatialSimulationTests(unittest.TestCase):
         self.addCleanup(configured.stop)
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
+        # monthly values and their derivations are staff reads since 04/12
+        act_as_staff(self)
 
     def read(self, resource, **params):
         response = self.client.get('/api/v1/workspace/simulation/' + resource, params=params)

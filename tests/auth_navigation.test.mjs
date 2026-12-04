@@ -4,7 +4,7 @@ import { bindNavigation } from '../frontend/src/app/navigation.js';
 import { loginWithPassword, logout, getCurrentRole } from '../frontend/src/auth/auth-service.js';
 import { roleCanViewSection } from '../frontend/src/auth/auth-roles.js';
 
-test('guest cannot open staff tab and staff navigation shows only the selected section', async () => {
+test('guest opens only overview, observations and gates, staff-only panels stay hidden, only the selected section shows', async () => {
   const previous = { window: globalThis.window, document: globalThis.document, location: globalThis.location,
     sessionStorage: globalThis.sessionStorage, fetch: globalThis.fetch, CustomEvent: globalThis.CustomEvent };
   const events = new EventTarget();
@@ -19,12 +19,15 @@ test('guest cannot open staff tab and staff navigation shows only the selected s
   globalThis.location = { hash: '#data-quality' };
   globalThis.document = {
     title: '', querySelectorAll(selector) {
-      if (selector === '[data-view]') return elements;
+      // body[data-view] carries the current screen for CSS: a plain '[data-view]' query would return it and the loop would hide the whole page
+      if (selector === '[data-view]') return [...elements, document.body];
+      if (selector === '[data-view]:not(body)') return elements;
       if (selector === 'nav a') return links;
       if (selector === '[data-visible-for-roles]') return [...elements, ...links].filter(item => item.dataset.visibleForRoles);
       return [];
     },
     querySelector() { return links.find(link => link['aria-current'] === 'page'); },
+    body: { dataset: { view: 'overview' }, hidden: false },
     getElementById(view) { return elements.find(item => item.dataset.view === view); },
   };
   const store = new Map();
@@ -36,9 +39,10 @@ test('guest cannot open staff tab and staff navigation shows only the selected s
   try {
     bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
     assert.equal(location.hash, '#observations');
-    assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
+    assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);   // a staff-only panel inside it does not
     location.hash = '#forecasts'; events.dispatchEvent(new Event('hashchange'));
     assert.equal(location.hash, '#observations');
+    assert.equal(links.find(link => link.hash === '#forecasts').hidden, true);
     assert.equal(elements.find(item => item.dataset.view === 'forecasts').hidden, true);
     await loginWithPassword('canbo', 'test-password');
     location.hash = '#data-quality'; events.dispatchEvent(new Event('hashchange'));
@@ -46,6 +50,8 @@ test('guest cannot open staff tab and staff navigation shows only the selected s
     location.hash = '#forecasts'; events.dispatchEvent(new Event('hashchange'));
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
     assert.equal(elements.find(item => item.dataset.view === 'forecasts').hidden, false);
+    assert.equal(document.body.hidden, false, 'switching screens must never hide the page body');
+    assert.equal(document.body.dataset.view, 'forecasts');
   } finally {
     logout();
     Object.assign(globalThis, previous);

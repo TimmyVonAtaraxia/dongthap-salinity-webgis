@@ -46,23 +46,11 @@ desktop.ini
 # Ephemeral execution diagnostics; scientific runs remain deliverable
 runs/setup_checks/
 runs/webgis_evidence/
-data/archive/
-# Raw sources, GIS, model artifacts, split manifests and metrics are retained.
-# FES atlas binaries stay local; commit only the lightweight collection inventory.
-data/raw/tide/fes2022b/ocean_tide_extrapolated/
-data/raw/tide/fes2022b/collection_last_error.json
-# Ephemeral docs/verification outputs and packages
-docs/*.zip
-docs/screenshots/
-docs/*-verification.json
-# Large external archives exceeding GitHub 100MB limit
-*.zip
-*.gpkg
-
-# Restricted source data copied by the owner for acceptance (01/12/2026); never commit.
-data/external/mrc_inventory_20261129/
-data/external/odm_salinity_20261129/
-data/external/tiengiang_dry_notices_20261129/
-outputs/acceptance_inputs_20261201/source_listing.csv
-outputs/acceptance_inputs_20261201/verification.json
-outputs/acceptance_real_20261201/python_tests_system_python.txt
+# Owner request 05/12/2026: share project data, models and results in the private repository.
+# Large scientific files use Git LFS; source licence metadata is unchanged.
+# Citizen submissions and authentication state are local application state.
+data/submissions/
+# Reproducible web builds, test fixtures and duplicate download caches stay local.
+.tmp*/
+outputs/integration_delivery_20261204/web*/
+data/raw/tides/fes2022b/ocean_tide_extrapolated/*.xz

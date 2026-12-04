@@ -1,6 +1,8 @@
 import "./workspace.css";
 import "../styles/simulation.css";
+import "../styles/hydro.css";
 import "./refresh.css";
+import "./shell.css";
 import { $ } from "../shared/ui.js";
 import { workspaceAPI as api } from "../shared/workspace-api.js";
 import { createRequestGate } from "../api.js";
@@ -8,6 +10,7 @@ import { createForecasts } from "../features/forecasts.js";
 import { createDailyForecast } from "../features/daily-forecast.js";
 import { createWeatherEstimates } from "../features/weather-estimates.js";
 import { createGateDossiers } from "../features/gate-dossiers.js";
+import { createGateSubmissions } from "../features/gate-submissions.js";
 import { renderOverview, renderOverviewStations, bindDatabaseCheck, loadDataFreshness } from "../features/overview.js";
 import { showIntake } from "../intake.js";
 import { bindNavigation } from "./navigation.js";
@@ -17,12 +20,20 @@ import { createLoginPanel } from '../auth/login-panel.js';
 import { getCurrentRole, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { roleCanViewSection, ROLE_PUBLIC } from '../auth/auth-roles.js';
 import { applyRoleVisibility } from '../auth/role-visibility.js';
+import { setStorageMode } from "../shared/capabilities.js";
+import { initGateSteps, initObservationsShell, initSidebar, initSubtabs } from "./shell.js";
+import { renderResearchForecast, renderResearchOverview, renderSourceCatalog, resetResearchPublic } from "../features/research-public.js";
 
 createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
 bindDatabaseCheck();
 const forecasts = createForecasts();
 const dailyForecast = createDailyForecast();
+let hydro = null;
+function ensureHydro() {
+  if (hydro) { hydro.resize(); return Promise.resolve(); }
+  return import('../features/hydro/hydro-workspace.js').then(({ createHydroWorkspace }) => { hydro = createHydroWorkspace($('hydroExplorerHost')); });
+}
 let multivariate = null;
 let multivariatePromise = null;
 function ensureMultivariate() {
@@ -91,14 +102,31 @@ const mapBridge = {
   setGates(...args) { pendingGates = args; observations?.map.setGates(...args); },
 };
 let gates = createGateDossiers(mapBridge, ROLE_PUBLIC);
+let gateSubmissions = createGateSubmissions($('gateSubmitHost'), { role: ROLE_PUBLIC });
 window.addEventListener('workspace:viewchange', event => {
   if (['observations', 'gates'].includes(event.detail?.view)) ensureObservations().catch(error => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
+  if (event.detail?.view === 'hydro') ensureHydro();
+  if (event.detail?.view === 'overview' && getCurrentRole() !== ROLE_PUBLIC) renderResearchOverview($('researchOverview'));
+  if (event.detail?.view === 'forecasts') renderResearchForecast($('researchForecastHost'));
+  if (event.detail?.view === 'data-quality') { renderSourceCatalog($('sourceCatalogHost')); ensureAvailability(); loadIntakeOnce(); }
   if (event.detail?.view === 'forecasts' && getCurrentRole() !== ROLE_PUBLIC) ensureMultivariate().catch(error => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
 });
+let availability = null;
+function ensureAvailability() {
+  if (availability) return Promise.resolve();
+  return import('../features/hydro/hydro-workspace.js').then(({ createAvailabilityWorkspace }) => { availability = createAvailabilityWorkspace($('availabilityHost')); });
+}
+initSidebar();
+initObservationsShell();
+initGateSteps();
+initSubtabs('forecastTabs', 'forecasts', 'research-forecast');
+initSubtabs('dataTabs', 'data-quality', 'availabilityHost', target => { if (target === 'availabilityHost') ensureAvailability(); });
+let intakeLoaded = false;
+function loadIntakeOnce() { if (!intakeLoaded) { intakeLoaded = true; loadIntake(); } }
 bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
 let lastRole = null;
 window.addEventListener('workspace:auth-changed', () => {
@@ -110,6 +138,8 @@ window.addEventListener('workspace:auth-changed', () => {
   fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), role);
   gates.destroy();
   gates = createGateDossiers(mapBridge, role);
+  gateSubmissions?.destroy();
+  gateSubmissions = createGateSubmissions($('gateSubmitHost'), { role });
   if (role !== ROLE_PUBLIC && !databaseHistory) databaseHistory = createDatabaseHistory();
   if (role !== ROLE_PUBLIC) { weather?.destroy(); weather = createWeatherEstimates(); weather.load(); dailyForecast.refresh(); }
   else {
@@ -119,9 +149,14 @@ window.addEventListener('workspace:auth-changed', () => {
     dailyForecast.clearPrivate();
     window.dispatchEvent(new CustomEvent('workspace:multivariate-clear'));
   }
+  hydro?.destroy(); hydro = null;             // panels differ by role (restricted values, downloads)
+  availability?.destroy?.(); availability = null;
+  intakeLoaded = false;
+  resetResearchPublic();
+  for (const id of ['researchOverview', 'researchForecastHost', 'sourceCatalogHost']) $(id).dataset.ready = '';
   if (role !== ROLE_PUBLIC && multivariate) multivariate.load();
   loadWorkspace();
-  if (role !== ROLE_PUBLIC) loadIntake();
+  window.dispatchEvent(new Event('hashchange'));          // re-open the current screen with the new role's data
 });
 const requests = createRequestGate();
 async function loadWorkspace() {
@@ -143,6 +178,7 @@ async function loadWorkspace() {
     $("modeBadge").textContent = "Một phần dữ liệu chưa tải được";
   }
   const jobs = [];
+  setStorageMode(summary.status === "fulfilled" ? summary.value.storage_mode : null);
   if (summary.status === "fulfilled") {
     renderOverview(summary.value);
     if (getCurrentRole() !== ROLE_PUBLIC) jobs.push(loadDataFreshness(req));
@@ -165,7 +201,6 @@ async function loadWorkspace() {
   await Promise.allSettled(jobs);
 }
 async function loadIntake() {
-  if (getCurrentRole() === ROLE_PUBLIC) return;
   $("retryIntake").disabled = true;
   try {
     await showIntake();

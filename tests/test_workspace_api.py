@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from backend.main import app
 from backend.domain.gates import evaluate
 from run_gate_advisor import evaluate as cli_evaluate
+from tests.staff_session import act_as_staff
 
 
 class WorkspaceApiTests(unittest.TestCase):
@@ -19,6 +20,8 @@ class WorkspaceApiTests(unittest.TestCase):
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.client = TestClient(app)
+        # MRC/RIA2 values and the retrospective estimates are staff reads since 04/12
+        act_as_staff(self)
 
     def test_legacy_and_canonical_routes_share_contract(self):
         for path in ['summary', 'stations', 'gates', 'future-forecast']:
@@ -144,6 +147,58 @@ class WorkspaceApiTests(unittest.TestCase):
             self.client.get('/api/v1/workspace/intake/observations', params=params).json()['items'],
             [],
         )
+
+
+class VisitorWithholdingTests(unittest.TestCase):
+    """What a visitor without a session may not receive from the older MRC/RIA2 read paths."""
+
+    def setUp(self):
+        configured = patch.dict(os.environ, WEBGIS_RESEARCH_MODE='snapshot')
+        configured.start()
+        self.addCleanup(configured.stop)
+        self.client = TestClient(app)
+
+    def read(self, path):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def test_station_positions_stay_but_values_and_rows_are_withheld(self):
+        policy=patch('backend.domain.publication.PUBLIC_WATER_READINGS',False)
+        policy.start(); self.addCleanup(policy.stop)
+        for prefix in ('/api/v1/workspace/', '/api/v1/research/'):
+            stations = self.read(prefix + 'stations')
+            self.assertTrue(stations['values_withheld'])
+            self.assertTrue(stations['features'])
+            rows = self.read(prefix + 'stations/MRC_VN_019805/observations')
+            self.assertEqual((rows['items'], rows['total']), ([], 0))
+            self.assertGreater(rows['withheld_rows'], 0)
+
+    def test_owner_authorized_public_observation_rows_keep_their_original_dates(self):
+        data=self.read('/api/v1/workspace/stations/MRC_VN_019805/observations')
+        self.assertGreater(data['total'],0)
+        self.assertTrue(data['items'])
+
+    def test_monthly_frame_keeps_no_measured_or_derived_value(self):
+        frame = self.read('/api/v1/workspace/simulation/frame?year_month=2020-03')
+        self.assertTrue(frame['values_withheld'])
+        self.assertTrue(frame['river_segments'])
+        self.assertTrue(all(p['properties']['ec_mS_m'] is None for p in frame['river_segments']))
+        self.assertEqual(frame['boundary_conditions'], [])
+        for gate in frame['gates']:
+            self.assertIsNone(gate.get('simulated_outside_ec_mS_m'))
+            self.assertIsNone(gate.get('simulated_gate_state'))
+        timeline = self.read('/api/v1/workspace/simulation/timeline')
+        for item in timeline['items']:
+            self.assertIsNone(item.get('tan_chau_ec_mS_m'))
+            self.assertIsNone(item.get('my_tho_ec_mS_m'))
+
+    def test_staff_only_paths_refuse_a_visitor(self):
+        for path in ('future-forecast', 'monthly-estimates', 'monthly-estimates/export',
+                     'experiments/MYTHO_MONTHLY_LAG0', 'experiments/MYTHO_MONTHLY_LAG0/next-forecast',
+                     'artifacts/MYTHO_MONTHLY_LAG0/metrics.csv'):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get('/api/v1/workspace/' + path).status_code, 401)
 
 
 if __name__ == '__main__':
