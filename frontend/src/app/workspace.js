@@ -12,7 +12,7 @@ import { renderOverview, renderOverviewStations, bindDatabaseCheck, loadDataFres
 import { showIntake } from "../intake.js";
 import { bindNavigation } from "./navigation.js";
 import { createDatabaseHistory } from "../features/database-history.js";
-import { createFieldMeasurements } from "../features/field-measurements.js";
+import { createFieldMeasurements, createPublicApprovedFieldMeasurements } from "../features/field-measurements.js";
 import { createLoginPanel } from '../auth/login-panel.js';
 import { getCurrentRole, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { roleCanViewSection, ROLE_PUBLIC } from '../auth/auth-roles.js';
@@ -33,7 +33,18 @@ function ensureMultivariate() {
   }).catch(error => { multivariatePromise = null; throw error; });
   return multivariatePromise;
 }
-let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE_PUBLIC);
+let pendingApprovedFieldMeasurements = null;
+let latestSimulationFrame = null;
+window.addEventListener("workspace:approved-field-measurements", event => {
+  pendingApprovedFieldMeasurements = Array.isArray(event.detail) ? event.detail : [];
+});
+window.addEventListener("workspace:simulation-frame", event => {
+  latestSimulationFrame = event.detail || null;
+});
+const approvedFieldMeasurements = createPublicApprovedFieldMeasurements($("publicApprovedFieldMeasurementsHost"));
+let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE_PUBLIC, {
+  reloadApproved: () => approvedFieldMeasurements.reload(),
+});
 let observations = null;
 let observationsPromise = null;
 let stationPayload = null;
@@ -53,6 +64,7 @@ function ensureObservations() {
     } });
     if (pendingGates) observations.map.setGates(...pendingGates);
     if (pendingCandidates) observations.map.setCandidates(...pendingCandidates);
+    if (pendingApprovedFieldMeasurements) observations.map.setApprovedFieldMeasurements(pendingApprovedFieldMeasurements);
     if (stationPayload) await observations.load(...stationPayload);
     if (currentPrediction) showMapForecast(currentPrediction);
     return observations;
@@ -107,9 +119,11 @@ window.addEventListener('workspace:auth-changed', () => {
   if (role === lastRole) return;
   lastRole = role;
   fieldMeasurements.destroy?.();
-  fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), role);
+  fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), role, {
+    reloadApproved: () => approvedFieldMeasurements.reload(),
+  });
   gates.destroy();
-  gates = createGateDossiers(mapBridge, role);
+  gates = createGateDossiers(mapBridge, role, { initialSimulationFrame: latestSimulationFrame });
   if (role !== ROLE_PUBLIC && !databaseHistory) databaseHistory = createDatabaseHistory();
   if (role !== ROLE_PUBLIC) { weather?.destroy(); weather = createWeatherEstimates(); weather.load(); dailyForecast.refresh(); }
   else {
@@ -159,8 +173,16 @@ async function loadWorkspace() {
     stationPayload = null;
     observations?.showError(stations.reason.message);
   }
-  if (catalogue.status === "fulfilled") {
-    jobs.push(gates.load(catalogue.value.items));
+  const loadCatalogAndDbGates = async () => {
+    if (catalogue.status === "fulfilled") {
+      await gates.load(catalogue.value.items);
+    }
+    if (summary.status === "fulfilled" && summary.value.storage_mode === "postgres") {
+      await gates.loadDatabaseGates({ silent: true });
+    }
+  };
+  if (catalogue.status === "fulfilled" || (summary.status === "fulfilled" && summary.value.storage_mode === "postgres")) {
+    jobs.push(loadCatalogAndDbGates());
   }
   await Promise.allSettled(jobs);
 }

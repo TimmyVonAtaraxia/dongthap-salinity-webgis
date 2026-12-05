@@ -5,18 +5,30 @@ import { createFieldMeasurementSubmissionForm } from './field-measurement-submis
 import { createMyFieldMeasurementsList } from './my-field-measurements-list.js';
 import { createFieldMeasurementReviewQueue } from './field-measurement-review-queue.js';
 
-export function mountFieldMeasurementPanelForRole(host, role = 'PUBLIC') {
+export function mountFieldMeasurementPanelForRole(host, role = 'PUBLIC', { reloadApproved } = {}) {
   if (!host) return { loadApproved: async () => {}, destroy() {} };
   const panel = node('section', undefined, 'panel field-measurements');
   panel.append(node('h3', 'Phiếu EC thực địa'),
-    node('p', 'Phiếu mới luôn chờ duyệt, tách khỏi chuỗi MRC. Chỉ phiếu đã duyệt mới hiện trên bản đồ.', 'subtle'));
+    node('p', 'Phiếu mới luôn chờ duyệt, tách khỏi chuỗi MRC. Chỉ phiếu đã duyệt mới hiện trên bản đồ và danh sách công khai tại tab Quan trắc.', 'subtle'));
   let destroyForm = () => {};
-  const loadApproved = loadApprovedFieldMeasurementsForMap(panel);
+  let loadApproved;
+  if (typeof reloadApproved === 'function') {
+    loadApproved = reloadApproved;
+  } else {
+    loadApproved = loadApprovedFieldMeasurementsForMap(panel);
+  }
   if (role === ROLE_FIELD_STAFF) {
     const mine = createMyFieldMeasurementsList(panel);
     destroyForm = createFieldMeasurementSubmissionForm(panel, mine);
   }
   if (role === ROLE_INSPECTOR) createFieldMeasurementReviewQueue(panel, loadApproved);
   host.replaceChildren(panel);
-  return { loadApproved, destroy() { loadApproved.cancel?.(); destroyForm(); host.replaceChildren(); } };
+  return {
+    loadApproved,
+    destroy() {
+      if (typeof reloadApproved !== 'function') loadApproved.cancel?.();
+      destroyForm();
+      host.replaceChildren();
+    },
+  };
 }

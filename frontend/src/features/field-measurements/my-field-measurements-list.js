@@ -17,7 +17,11 @@ export function createMyFieldMeasurementsList(host) {
       const data = await listMyFieldMeasurements(cursor);
       if (ticket !== serial) return;
       if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total)) throw new Error('Trang phiếu của tôi không hợp lệ.');
-      for (const item of data.items || []) rows.append(node('p', `${item.measurement_id} · ${num(item.ec_mS_m)} mS/m · ${item.status} · ${item.observed_at}`));
+      for (const item of data.items || []) {
+        const flags = Array.isArray(item.flags) && item.flags.length ? ` · cờ ${item.flags.join(', ')}` : '';
+        const note = item.review_note ? ` · ghi chú duyệt: ${item.review_note}` : '';
+        rows.append(node('p', `${item.status} · ${num(item.ec_mS_m)} mS/m (${item.unit_original || '—'}, ${item.ec_basis || '—'}) · ${item.position_kind || '—'} · thiết bị ${item.device || '—'} · đo ${item.observed_at}${flags}${note} · mã ${item.measurement_id}`));
+      }
       loaded += data.items.length;
       cursor = data.next_cursor;
       more.hidden = !data.has_more;

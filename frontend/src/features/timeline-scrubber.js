@@ -170,15 +170,28 @@ export function createTimelineScrubber() {
     if (frame.observation_date) return `Đang xem ${frame.observation_date} · EC hạ lưu theo ngày và neo thượng lưu theo tháng ${frame.year_month}. Chọn điểm trạm để xem EC và nguồn.`;
     return `Đang xem ${frame.year_month} · ${state.unit === 'ec' ? 'EC nội suy (mS/m)' : 'độ mặn quy đổi ước tính (g/L)'} trên trục Sông Tiền và các nhánh có cống · ${simulationInputLabel(frame.inputs)}. Màu cảnh báo theo mốc EC đang chọn; cần đo thực tế tại nơi sử dụng.`;
   }
+  function formatLegendBound(value) {
+    if (state.unit === 'salinity') {
+      const salinity = (value * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+      return `${num(value)} mS/m (~${salinity} g/L)`;
+    }
+    return `${num(value)} mS/m`;
+  }
   function renderGateThresholds(open, close) {
     const valid = Number.isFinite(open) && Number.isFinite(close) && close > open;
+    const title = $('simulationLegendTitle');
+    if (title) {
+      title.textContent = state.unit === 'salinity'
+        ? 'Dải màu cảnh báo EC · mS/m (kèm g/L ước tính)'
+        : 'Dải màu cảnh báo EC mô phỏng · mS/m';
+    }
     $('simulationLegendGateThresholds').textContent = valid
-      ? `Ngưỡng kịch bản: xem xét lấy <${num(open)} mS/m; ngăn mặn từ ${num(close)} mS/m.`
+      ? `EC càng cao nước càng mặn · Xem xét lấy <${num(open)} mS/m; ngăn mặn từ ${num(close)} mS/m.`
       : 'Ngưỡng cảnh báo chưa hợp lệ; kiểm tra hai giá trị đã nhập.';
     $('simulationLegendTicks').replaceChildren(...(valid ? [
-      node('span', `Dưới ${num(open)}`, 'ec-level-safe'),
-      node('span', `${num(open)} đến dưới ${num(close)}`, 'ec-level-caution'),
-      node('span', `Từ ${num(close)}`, 'ec-level-risk'),
+      node('span', `An toàn · Dưới ${formatLegendBound(open)}`, 'ec-level-safe'),
+      node('span', `Chú ý · ${num(open)} đến dưới ${formatLegendBound(close)}`, 'ec-level-caution'),
+      node('span', `Nguy cơ mặn · Từ ${formatLegendBound(close)}`, 'ec-level-risk'),
     ] : [node('span', 'Chưa có mức cảnh báo hợp lệ')]));
   }
   window.addEventListener('workspace:active-forecast-context', event => {
@@ -407,6 +420,9 @@ export function createTimelineScrubber() {
     state.unit = input.value;
     $('simulationConversionNote').hidden = state.unit !== 'salinity';
     $('simulationConversionNote').textContent = state.unit === 'salinity' ? 'Độ mặn chỉ là ước tính quy đổi từ EC (1 mS/m ≈ 0,0064 g/L); màu cảnh báo vẫn theo EC.' : '';
+    const open = currentFrame?.thresholds?.open_below_ec_ms_m ?? state.thresholds?.open_below_ec;
+    const close = currentFrame?.thresholds?.close_at_or_above_ec_ms_m ?? state.thresholds?.close_above_ec;
+    renderGateThresholds(open, close);
     if (currentFrame) status(frameStatus(currentFrame)); else renderStatus();
     renderBanner();
     emit('workspace:simulation-unit', { unit: state.unit });

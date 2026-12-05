@@ -83,7 +83,7 @@ export function createPredictionHistory(host, { onSaved, role = getCurrentRole }
       for (const value of [prediction.station, prediction.target_month, num(prediction.predicted_ec_mS_m), prediction.input_mode, prediction.model_version, item.saved_at]) tr.append(node("td", String(value ?? "—")));
       const actions = node("td"), details = node("details"), summary = node("summary", "Xem đầu vào"), list = node("ul");
       for (const input of prediction.inputs || []) list.append(node("li", `${input.label || input.name}: ${num(input.value)} ${input.unit || ""} · ${typeof input.source === "object" ? JSON.stringify(input.source) : input.source || ""}`));
-      details.append(summary, node("p", `Mã: ${prediction.prediction_id} · Kỳ đầu vào: ${prediction.input_month} · Phát hành: ${prediction.issued_at}`, "subtle"), list);
+      details.append(summary, node("p", `Mã: ${prediction.prediction_id} · Kỳ đầu vào: ${prediction.input_month} · Thời điểm chạy: ${prediction.issued_at}`, "subtle"), list);
       const exportButton = node("button", "JSON", "text-button"), mapButton = node("button", "Bản đồ", "text-button");
       exportButton.type = mapButton.type = "button";
       exportButton.addEventListener("click", () => save(`${prediction.station}_${prediction.target_month}_${prediction.prediction_id}.json`, item));

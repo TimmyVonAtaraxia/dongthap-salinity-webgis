@@ -4,11 +4,20 @@ import { createRequestGate } from '../api.js';
 import { loadMultivariateForecastContext } from '../shared/forecast-map-overlay.js';
 import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
+import { createGateTemplates } from './gate-templates.js';
+import { createGateDrafts } from './gate-drafts.js';
 
-export function createGateDossiers(map, role = 'PUBLIC') {
+export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null } = {}) {
   const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role });
+  const templates = createGateTemplates($('gateTemplatesHost'));
+  const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
   let gates = [], catalog = [], spatialGates = [], databaseGates = [];
+  if (initialSimulationFrame) {
+    spatialGates = (Array.isArray(initialSimulationFrame.gates) ? initialSimulationFrame.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
+    screening.setSpatialFrame(initialSimulationFrame);
+    drafts.setSimulationFrame(initialSimulationFrame);
+  }
 
   function rebuildOptions(preferred = $('gateSelect').value) {
     const merged = new Map();
@@ -34,6 +43,8 @@ export function createGateDossiers(map, role = 'PUBLIC') {
     $('databaseGateStatus').textContent = '';
     $('gateInfo').textContent = '';
     screening.setGate(gate || null);
+    templates.setGate(gate || null);
+    drafts.setGate(gate || null);
     if (!gate) return;
     const description = [`Mã ${code}`];
     if (gate.admin_label_source) description.push(gate.admin_label_source);
@@ -59,11 +70,16 @@ export function createGateDossiers(map, role = 'PUBLIC') {
 
   function onSpatialFrame(event) {
     spatialGates = (Array.isArray(event.detail?.gates) ? event.detail.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
+    drafts.setSimulationFrame(event.detail || null);
     rebuildOptions();
-    screening.setGate(gates.find(gate => gate.gate_code === $('gateSelect').value) || null);
+    const current = gates.find(gate => gate.gate_code === $('gateSelect').value) || null;
+    screening.setGate(current);
+    templates.setGate(current);
+    drafts.setGate(current);
   }
   function onMapGate(event) {
     if (!createSpatialGateDraft(event.detail)) return;
+    if (event.detail?.frame) drafts.setSimulationFrame(event.detail.frame);
     const gate = { ...event.detail.gate, spatial_catalog: true };
     const index = spatialGates.findIndex(item => item.gate_code === gate.gate_code);
     if (index < 0) spatialGates.push(gate); else spatialGates[index] = gate;
@@ -89,25 +105,27 @@ export function createGateDossiers(map, role = 'PUBLIC') {
     forecastRequests.next();
     $('gateContextStatus').textContent = '';
   }
-  async function loadDatabaseGates() {
+  async function loadDatabaseGates({ silent = false } = {}) {
     const req = databaseRequests.next();
-    $('loadDatabaseGates').disabled = true;
-    $('databaseGateStatus').textContent = 'Đang đọc danh mục trong PostgreSQL…';
+    const status = $('databaseGateStatus');
+    if (!silent && status) status.textContent = 'Đang đọc danh mục trong PostgreSQL…';
     try {
       const response = await api('/database-gates', req);
       if (!req.isCurrent()) return;
       if (!Array.isArray(response.items)) throw new Error('Danh mục cống không hợp lệ.');
       databaseGates = response.items.map(gate => ({ ...gate, database_catalog: true }));
-      rebuildOptions();
-      map.setGates(response.items);
-      $('databaseGateList').replaceChildren();
-      for (const gate of databaseGates) $('databaseGateList').append(node('span', `${gate.gate_name || gate.gate_code} · ${gate.gate_code}`, 'database-gate'));
-      await selectGate();
-      if (req.isCurrent()) $('databaseGateStatus').textContent = `${response.items.length} cống trong database. ${response.note || ''}`;
+      if (databaseGates.length) {
+        rebuildOptions();
+        map.setGates?.(response.items);
+        await selectGate();
+      }
+      if (!silent && req.isCurrent() && status) {
+        status.textContent = `${response.items.length} cống trong database. ${response.note || ''}`;
+      }
     } catch (error) {
-      if (req.isCurrent() && error.name !== 'AbortError') $('databaseGateStatus').textContent = error.message;
-    } finally {
-      if (req.isCurrent()) $('loadDatabaseGates').disabled = false;
+      if (!silent && req.isCurrent() && error.name !== 'AbortError' && status) {
+        status.textContent = error.message;
+      }
     }
   }
 
@@ -115,18 +133,17 @@ export function createGateDossiers(map, role = 'PUBLIC') {
     ['workspace:apply-forecast-to-gate', onForecast], ['workspace:active-forecast-context', onActiveForecast]];
   listeners.forEach(([name, listener]) => window.addEventListener(name, listener));
   $('gateSelect').addEventListener('change', selectGate);
-  $('loadDatabaseGates').addEventListener('click', loadDatabaseGates);
   return {
     async load(items) {
       catalog = Array.isArray(items) ? items.map(gate => ({ ...gate })) : [];
       rebuildOptions();
       await selectGate();
     },
+    loadDatabaseGates,
     destroy() {
-      candidateRequests.next(); databaseRequests.next(); forecastRequests.next(); screening.destroy();
+      candidateRequests.next(); databaseRequests.next(); forecastRequests.next(); screening.destroy(); templates.destroy(); drafts.destroy();
       listeners.forEach(([name, listener]) => window.removeEventListener(name, listener));
       $('gateSelect').removeEventListener('change', selectGate);
-      $('loadDatabaseGates').removeEventListener('click', loadDatabaseGates);
     },
   };
 }

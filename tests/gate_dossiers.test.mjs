@@ -24,7 +24,7 @@ class Element extends EventTarget {
 }
 const nodes = root => [root, ...root.children.flatMap(nodes)];
 function harness(t, handler) {
-  const elements = new Map(['gateSelect', 'gateInfo', 'gateContextStatus', 'loadDatabaseGates', 'databaseGateStatus', 'databaseGateList', 'gateIntakeScreeningHost']
+  const elements = new Map(['gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
     .map(id => [id, new Element(id === 'gateSelect' ? 'select' : 'div')]));
   const previous = Object.fromEntries(['window', 'document', 'location'].map(key => [key, globalThis[key]]));
   const doc = new EventTarget(); doc.getElementById = id => elements.get(id) || null; doc.createElement = tag => new Element(tag);
@@ -105,11 +105,13 @@ test('map transfer selects the real gate without copying simulated EC into field
   assert.equal(h.get('gateSelect').value, 'GIS_A');
 });
 
-test('database gates remain selectable and ignore late candidate results after another selection', async t => {
+test('database gates auto-load cleanly, remain selectable, and ignore late candidate results after another selection', async t => {
   let release;
   const h = harness(t, call => call.url.pathname.endsWith('/candidate-stations') ? new Promise(resolve => { release = resolve; }) : undefined);
-  await h.load(); h.get('loadDatabaseGates').dispatchEvent(new Event('click')); await flush();
-  assert.equal(h.mappedGates.length, 1); assert.equal(h.get('loadDatabaseGates').disabled, false);
+  await h.load(); await h.app.loadDatabaseGates({ silent: true }); await flush();
+  assert.equal(h.mappedGates.length, 1);
+  assert.equal(h.get('gateSelect').children.some(option => option.value === 'DB_A'), true);
+  assert.equal(h.get('databaseGateStatus').textContent, '');
   h.change('DB_A'); await flush(); assert.equal(typeof release, 'function');
   h.change('B'); release({ gate_geometry: {}, items: [{ site_name: 'Late', distance_m: 1000 }] }); await flush();
   assert.equal(h.get('gateSelect').value, 'B'); assert.deepEqual(h.candidates.at(-1), [null, []]);

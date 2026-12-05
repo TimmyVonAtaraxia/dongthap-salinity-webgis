@@ -140,14 +140,14 @@
                 <p id="mapRiverDirectionStatus" hidden><span class="direction-river-symbol" aria-hidden="true">➤</span><span>Vệt sáng chạy trên sông: hướng lan mặn/nước ngọt theo kịch bản EC; không phải dòng chảy đo thực.</span></p>
                 <p id="mapWindDirectionStatus" hidden><span id="mapWindDirectionArrow" class="direction-wind-symbol" aria-hidden="true" hidden>↑</span><span id="mapWindDirectionText"></span></p>
               </aside>
-              <div class="map-warning-dock"><button id="mapWarningToggle" type="button" aria-expanded="false" aria-controls="mapWarningContent" title="Hiện hoặc ẩn chú giải mức cảnh báo EC">Mức cảnh báo EC <span aria-hidden="true">▾</span></button><div id="mapWarningContent" class="map-water-legend" aria-label="Chú giải mức cảnh báo EC trên sông, nhánh kênh và chấm cống" hidden><strong id="simulationLegendTitle">Mức cảnh báo EC mô phỏng · mS/m</strong><div id="simulationLegendTicks" class="map-water-ticks"><span class="ec-level-safe">Dưới 100</span><span class="ec-level-caution">100 đến dưới 150</span><span class="ec-level-risk">Từ 150</span></div><small id="simulationLegendGateThresholds">Ngưỡng kịch bản: xem xét lấy &lt;100 mS/m; ngăn mặn từ 150 mS/m.</small><small id="simulationConversionNote" hidden></small></div></div>
+              <div class="map-warning-dock"><button id="mapWarningToggle" type="button" aria-expanded="true" aria-controls="mapWarningContent" title="Hiện hoặc ẩn chú giải dải màu mức cảnh báo EC"><span class="warning-toggle-label"><span class="warning-toggle-swatches" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span>Chú thích dải màu mặn (EC)</span><span class="warning-toggle-caret" aria-hidden="true">▾</span></button><div id="mapWarningContent" class="map-water-legend" aria-label="Chú giải dải màu mức cảnh báo EC trên sông, nhánh kênh và chấm cống"><strong id="simulationLegendTitle">Dải màu cảnh báo EC mô phỏng · mS/m</strong><div class="map-water-bar" aria-hidden="true"><span class="bar-safe"></span><span class="bar-caution"></span><span class="bar-risk"></span></div><div id="simulationLegendTicks" class="map-water-ticks"><span class="ec-level-safe">An toàn · Dưới 100 mS/m</span><span class="ec-level-caution">Chú ý · 100 đến dưới 150 mS/m</span><span class="ec-level-risk">Nguy cơ mặn · Từ 150 mS/m</span></div><small id="simulationLegendGateThresholds">EC càng cao nước càng mặn · Xem xét lấy &lt;100 mS/m; ngăn mặn từ 150 mS/m.</small><small id="simulationConversionNote" hidden></small></div></div>
             <aside id="simulationGateCard" class="simulation-gate-card" aria-label="Điều kiện mô phỏng tại cống" tabindex="-1" hidden></aside>
             <div id="simulationTimeline" class="simulation-timeline" aria-label="Dòng thời gian mô phỏng"></div>
             <div class="map-legend-control">
             <button id="mapLegendToggle" type="button" aria-expanded="false" aria-controls="mapLegendPopover">Chú giải và nguồn</button>
             <div id="mapLegendPopover" class="map-legend-popover" role="region" aria-label="Chú giải, lớp bản đồ và nguồn" hidden>
             <strong>Chú giải &amp; Nguồn</strong>
-            <p class="map-point-legend"><span class="point-symbol station">Mỹ Tho</span> Ba trạm chính <span class="point-symbol station-secondary" aria-hidden="true"></span> Trạm RIA2 tham khảo <span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span> Cống trên nhánh kênh <small>Rê hoặc chọn điểm trạm để xem mẫu đo. Chấm cống chỉ đổi màu khi liên kết cống – sông đã được duyệt; cống chưa duyệt có màu xám "chưa có ước tính". Màu không biểu thị trạng thái đóng/mở.</small></p>
+            <p class="map-point-legend"><span class="point-symbol station">Mỹ Tho</span> Ba trạm chính <span class="point-symbol station-secondary" aria-hidden="true"></span> Trạm RIA2 tham khảo <span class="point-symbol field-approved" aria-hidden="true"></span> Phiếu thực địa đã duyệt (không phải MRC) <span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span> Cống trên nhánh kênh <small>Rê hoặc chọn điểm trạm để xem mẫu đo. Tam giác tím là phiếu đo thực địa đã duyệt, tách khỏi chuỗi MRC. Chấm cống chỉ đổi màu khi liên kết cống – sông đã được duyệt; cống chưa duyệt có màu xám "chưa có ước tính". Màu không biểu thị trạng thái đóng/mở.</small></p>
             <div class="map-options">
               <label>
                 <input id="showUnconfirmed" type="checkbox" checked> Điểm RIA2 tham khảo</label>
@@ -232,6 +232,10 @@
             <p class="subtle">Các mẫu rời rạc không được nội suy thành số đo theo giờ; EC chưa được quy đổi thành độ mặn.</p>
           </details>
         </article>
+        </details>
+        <details id="approvedFieldMeasurementsPanel" class="panel compact-details">
+          <summary>Phiếu đo EC thực địa đã duyệt (công khai · không phải quan trắc MRC)</summary>
+          <div id="publicApprovedFieldMeasurementsHost"></div>
         </details>
         <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc PostgreSQL</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
       </section>
@@ -416,14 +420,13 @@
             <p id="gateInfo">
             </p>
             <p class="notice">Danh mục có nguồn. Thông tin nhập là khai báo; công cụ không xác minh pháp lý hoặc quan hệ thủy lực và không phát lệnh đóng / mở cống.</p>
-            <button class="secondary" id="loadDatabaseGates">Đọc cống PostgreSQL</button>
             <p id="databaseGateStatus" role="status" class="subtle">
             </p>
-            <div id="databaseGateList">
-            </div>
+            <div id="gateTemplatesHost"></div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
         <div id="gateIntakeScreeningHost"></div>
+        <div id="gateDraftsHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
       </section>
       <section data-view="overview" class="section">
         <details class="panel" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>

@@ -136,7 +136,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
   const evaluationFollowup = node("details", undefined, "mv-remedy-research");
   evaluation.append(evaluationSummary, labelFor('Giai đoạn mất EC giả lập', evaluationExperiment), evaluationStatus, evaluationGuidance, evaluationChart, evaluationLegend, evaluationMetrics, evaluationRemedies, evaluationFollowup);
   host.append(evaluation);
-  createForecastIssuePanel(host);
+  const issuePanel = createForecastIssuePanel(host, { role });
   const predictionHistory = createPredictionHistory(host, { role,
     onSaved(data) {
       result = data;
@@ -372,7 +372,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
     cropSection.append(cropTableWrap, node('p', 'Các ngưỡng minh họa dùng chung với mô phỏng bản đồ, chưa được xác nhận là tiêu chuẩn tưới. EC trung bình tháng không thay số đo tại vườn/cống và không xác nhận nước dùng cho sinh hoạt. Chưa quy đổi EC dự báo sang độ mặn vì thiếu hiệu chuẩn phù hợp.', 'subtle'));
     output.append(cropSection);
     if (data.target_is_before_current_month) output.append(node("p", "Dự báo hồi cứu: tháng mục tiêu nằm trong quá khứ. Đối chiếu mốc huấn luyện và thời điểm sẵn có của đầu vào khi diễn giải kết quả.", "mv-retrospective"));
-    output.append(node("p", `Phiên bản ${textValue(data.model_version)} · phát hành ${textValue(data.issued_at)} · mã ${textValue(data.prediction_id)}`, "subtle"));
+    output.append(node("p", `Phiên bản ${textValue(data.model_version)} · thời điểm chạy ${textValue(data.issued_at)} · mã ${textValue(data.prediction_id)}`, "subtle"));
     const table = node("table", undefined, "mv-input-table");
     const head = node("thead"), header = node("tr");
     for (const title of ["Biến đầu vào", "Giá trị", "Đơn vị", "Nguồn"]) header.append(node("th", title));
@@ -532,6 +532,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
   applyMode();
   return { load, selectStation, clearPrivate() {
     catalogRequests.next(); inputRequests.next(); evaluationRequests.next();
+    issuePanel.clearPrivate();
     predictionHistory.clearPrivate();
     clearResult('Đăng nhập để xem dự báo.');
   } };

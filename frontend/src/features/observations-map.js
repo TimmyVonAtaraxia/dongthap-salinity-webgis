@@ -508,6 +508,10 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       candidateSource.addFeatures(formatter.readFeatures({ type: 'FeatureCollection', features }, options));
     },
     setGates(items) { gateSource.clear(); gateSource.addFeatures(formatter.readFeatures(databaseGateFeatureCollection(items), options)); },
+    setApprovedFieldMeasurements(items) {
+      fieldSource.clear();
+      fieldSource.addFeatures(formatter.readFeatures(fieldMeasurementFeatureCollection(items), options));
+    },
     select(code) { selected = code; stations.changed(); },
     fit: fitMap,
     setBase(value) { base.setVisible(value); },
