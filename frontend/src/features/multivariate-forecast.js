@@ -46,7 +46,10 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
     label.append(control);
     return label;
   }
-  form.append(labelFor("Trạm dự báo", station), labelFor("Tháng cần dự báo EC", month), labelFor("Nguồn đầu vào", mode));
+  form.append(labelFor("Trạm dự báo", station), labelFor("Tháng cần dự báo EC", month));
+  // manual weather inputs are an advanced mode: the default flow is station, month, result
+  const advanced = node('details', undefined, 'wide mv-advanced');
+  advanced.append(node('summary', 'Nâng cao: nguồn đầu vào và nhập tay khí tượng'), labelFor("Nguồn đầu vào", mode));
   const monthChoices = node('div', undefined, 'wide mv-month-choices');
   const currentMonth = node('button', '', 'secondary');
   const nextMonth = node('button', '', 'secondary');
@@ -65,7 +68,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
   monthChoices.append(node('span', 'Chọn nhanh kỳ dự báo:'), currentMonth, nextMonth);
   form.append(monthChoices);
   const inputMonth = node("p", "Chọn trạm và tháng để đọc kỳ dữ liệu đầu vào.", "subtle wide");
-  form.append(inputMonth);
+  form.append(inputMonth, advanced);
   const controls = new Map(), fieldLabels = new Map();
   for (const field of fields) {
     const control = node("input");
@@ -77,7 +80,8 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
     const title = node("span", `${field.label} (${field.unit})`);
     const label = node("label");
     label.append(title, control);
-    form.append(label);
+    advanced.append(label);
+    control.addEventListener("invalid", () => { advanced.open = true; });
     controls.set(field.name, control);
     fieldLabels.set(field.name, title);
   }
@@ -90,7 +94,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
   const persistRun = node('input');
   persistRun.type = 'checkbox';
   persistRun.checked = true;
-  const persistLabel = node('label', 'Lưu lượt chạy vào PostgreSQL');
+  const persistLabel = node('label', 'Lưu lượt chạy vào lịch sử dự báo');
   persistLabel.prepend(persistRun);
   action.append(persistLabel);
   const updatePersistencePermission = () => {
@@ -144,7 +148,7 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
       jsonButton.disabled = csvButton.disabled = mapButton.disabled = gateButton.disabled = false;
       window.dispatchEvent(new CustomEvent("workspace:multivariate-prediction", { detail: data }));
       onPrediction?.(data);
-      status.textContent = "Đã cập nhật kết quả theo lượt mô hình được máy chủ chạy lại và lưu trong PostgreSQL.";
+      status.textContent = "Đã cập nhật kết quả theo lượt mô hình được máy chủ chạy lại và lưu vào lịch sử dự báo.";
     },
   });
 
@@ -430,8 +434,8 @@ export function createMultivariateForecast({ onStation, onPrediction, role = get
       window.dispatchEvent(new CustomEvent("workspace:multivariate-prediction", { detail: data }));
       onPrediction?.(data);
       status.textContent = persist
-        ? `Đã lưu dự báo PostgreSQL · ${data.prediction_id} · ${response.saved_at}. Có thể xem lại trong lịch sử.`
-        : 'Đã chạy mô hình dự báo EC đa biến; chưa lưu PostgreSQL. Có thể tải JSON/CSV hoặc lưu riêng.';
+        ? `Đã lưu dự báo · ${data.prediction_id} · ${response.saved_at}. Có thể xem lại trong lịch sử.`
+        : 'Đã chạy mô hình dự báo EC đa biến; chưa lưu vào lịch sử. Có thể tải JSON/CSV hoặc lưu riêng.';
     } catch (error) {
       if (req.isCurrent()) status.textContent = error.message;
     } finally {

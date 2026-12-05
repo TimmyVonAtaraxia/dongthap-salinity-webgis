@@ -3,7 +3,7 @@
 Registered in backend/main.py under /api/v1 on the acceptance branch. /acceptance/anchors keeps the
 views of migration 44 (WP C); /acceptance/daily-anchors reads v_daily_anchor_v4 (migration 49: research_use,
 resolved route, daily types only). The connection must point to dongthap_gis_acc with the reader role;
-settings come from the standard libpq PG* variables of the process, or WEBGIS_ACC_DSN when it is set.
+the connection comes from WEBGIS_ACC_DSN only (no fallback to PG* variables).
 """
 import os
 from typing import Annotated, Literal
@@ -17,18 +17,27 @@ ValueType = Literal["sample", "at_07h", "tidal_peak_am", "tidal_peak_pm", "max_t
 DailyValueType = Literal["at_07h", "tidal_peak_am", "tidal_peak_pm", "daily_max_2peaks"]
 
 
+def _unavailable(code, message):
+    return HTTPException(503, dict(code=code, data_source="POSTGRES_ACCEPTANCE", fallback="NONE", message=message))
+
+
 def acceptance_connection():
     import psycopg
 
+    dsn = os.environ.get("WEBGIS_ACC_DSN", "").strip()
+    if not dsn:  # an empty DSN would silently connect with the PG* variables of the main database
+        raise _unavailable("ACCEPTANCE_DB_NOT_CONFIGURED", "WEBGIS_ACC_DSN is required.")
     try:
-        conn = psycopg.connect(os.environ.get("WEBGIS_ACC_DSN", ""), autocommit=False,
+        conn = psycopg.connect(dsn, autocommit=False,
                                application_name="webgis_acc_api", connect_timeout=5)
     except psycopg.Error as error:
-        raise HTTPException(503, dict(code="ACCEPTANCE_DB_UNAVAILABLE", data_source="POSTGRES_ACCEPTANCE",
-                                      fallback="NONE", message=type(error).__name__)) from error
+        raise _unavailable("ACCEPTANCE_DB_UNAVAILABLE", type(error).__name__) from error
     with conn:
         conn.read_only = True
-        repo.check_database_name(conn.execute("SELECT current_database()").fetchone()[0])
+        try:
+            repo.check_database_name(conn.execute("SELECT current_database()").fetchone()[0])
+        except RuntimeError as error:
+            raise _unavailable("ACCEPTANCE_DB_GUARD", str(error)) from error
         conn.rollback()
         yield conn
 

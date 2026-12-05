@@ -3,7 +3,7 @@ import VectorSource from 'ol/source/Vector.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import { Stroke, Style } from 'ol/style.js';
 import { ecWarningLevel } from './gated-waterways.js';
-import { formatWater } from '../shared/simulation-display.js';
+import { formatWater, ecRiverColor } from '../shared/simulation-display.js';
 
 // Strict daily observation layer (WP D): one observation type, one route, values only between
 // two anchors of the same day. Null pieces are drawn as dashed "no data" lines, never coloured.
@@ -13,7 +13,24 @@ export const OBSERVATION_TYPE_OPTIONS = [
   { value: 'tidal_peak_pm', label: 'Đỉnh triều chiều' },
   { value: 'at_07h', label: 'Lúc 07h' },
 ];
+// Expanded (research) also reads the notice and period statistics; they are never pooled with the others.
+export const EXPANDED_TYPE_OPTIONS = [
+  { value: 'max_to_morning', label: 'Cao nhất tính tới sáng (thông báo)' },
+  { value: 'period_max', label: 'Cực đại theo kỳ' },
+];
+export const METHOD_OPTIONS = [
+  { value: 'linear', label: 'Tuyến tính' },
+  { value: 'log_linear', label: 'Log-tuyến tính' },
+  { value: 'river_idw', label: 'IDW theo sông' },
+  { value: 'euclid_idw', label: 'IDW chim bay' },
+  { value: 'nearest', label: 'Láng giềng gần nhất' },
+];
+export const SUBSET_OPTIONS = [
+  { value: 'all', label: 'Mọi neo nghiên cứu' },
+  { value: 'benchmark', label: 'Chỉ 6 neo đã benchmark' },
+];
 export const POLICY_OPTIONS = [
+  { value: 'EXPANDED', label: 'EXPANDED · nghiên cứu mở rộng' },
   { value: 'STRICT', label: 'STRICT · tọa độ đã xác minh' },
   { value: 'RESEARCH', label: 'RESEARCH · gồm tọa độ gần đúng đã duyệt' },
 ];
@@ -26,13 +43,15 @@ const STATUS_TEXT = {
 };
 const numberVi = (value, digits = 2) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });
 const stationName = value => String(value || '').replaceAll('_', ' ');
-const typeLabel = value => OBSERVATION_TYPE_OPTIONS.find(option => option.value === value)?.label || value || 'chưa rõ kiểu';
+export const typeLabel = value => [...OBSERVATION_TYPE_OPTIONS, ...EXPANDED_TYPE_OPTIONS].find(option => option.value === value)?.label || value || 'chưa rõ kiểu';
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 export function dailyControlsMarkup() {
   const options = list => list.map(option => `<option value="${escapeHtml(option.value)}">${escapeHtml(option.label)}</option>`).join('');
-  return `<label id="simulationObservationTypeControl" hidden>Kiểu quan trắc <select id="simulationObservationType">${options(OBSERVATION_TYPE_OPTIONS)}</select></label>`
-    + `<label id="simulationAnchorPolicyControl" hidden>Chính sách neo <select id="simulationAnchorPolicy">${options(POLICY_OPTIONS)}</select></label>`;
+  return `<label id="simulationObservationTypeControl" hidden>Kiểu quan trắc <select id="simulationObservationType">${options(OBSERVATION_TYPE_OPTIONS).replace('value="at_07h"', 'value="at_07h" selected')}</select></label>`
+    + `<label id="simulationAnchorPolicyControl" hidden>Chính sách neo <select id="simulationAnchorPolicy">${options(POLICY_OPTIONS)}</select></label>`
+    + `<label id="simulationMethodControl" hidden>Phương pháp <select id="simulationMethod">${options(METHOD_OPTIONS)}</select></label>`
+    + `<label id="simulationSubsetControl" hidden>Tập neo <select id="simulationSubset">${options(SUBSET_OPTIONS)}</select></label>`;
 }
 
 function anchorText(anchor) {
@@ -40,7 +59,19 @@ function anchorText(anchor) {
   return `${stationName(anchor.station)} (km ${numberVi(anchor.chainage_km)}${branch}, ${formatWater(anchor.ec_mS_m)})`;
 }
 
+const GAP_TEXT = { LE10: 'hai neo cách ≤ 10 km', '10_20': 'hai neo cách 10–20 km', GT20: 'hai neo cách trên 20 km · chưa có kiểm định' };
+const methodLabel = value => METHOD_OPTIONS.find(option => option.value === value)?.label || value;
+
+function expandedAnchorText(anchor, unit) {
+  const value = anchor.ec_mS_m == null ? 'giá trị không công khai' : formatWater(anchor.ec_mS_m, unit);
+  return `${stationName(anchor.station)} (km ${numberVi(anchor.chainage_km)}, tọa độ ${anchor.coordinate_quality}${anchor.in_benchmark ? '' : ', chưa benchmark'}, ${value})`;
+}
+
 export function strictSegmentLabel(props = {}, unit = 'ec') {
+  if (props.research_expanded) {
+    const value = props.ec_mS_m == null ? 'giá trị không công khai (cần quyền nội bộ)' : formatWater(props.ec_mS_m, unit);
+    return `${props.system_label} · km ${numberVi(props.chainage_km)} · ${value} · ${methodLabel(props.interpolation_method)} giữa ${expandedAnchorText(props.left_anchor, unit)} và ${expandedAnchorText(props.right_anchor, unit)} · ${GAP_TEXT[props.gap_class]} · ${typeLabel(props.observation_type)} · nghiên cứu, không dùng cho vận hành`;
+  }
   const route = Object.entries(props.route_chainage_km || {})
     .map(([routeId, [start, end]]) => `${routeId} km ${numberVi(Math.min(start, end))}–${numberVi(Math.max(start, end))}`).join(' · ');
   const head = `${props.grit_name || 'Đoạn GRIT'} · ${route}`;
@@ -81,8 +112,23 @@ export function dataSourceText(frame) {
   return `Nguồn dữ liệu: CSV ${source.labels?.path || source.observations?.path || ''} · ${rule}.`;
 }
 
+function expandedLegendItems(frame) {
+  const routes = (frame.routes || []).map(route => `${route.label}: ${route.n_anchors} neo (${route.anchors.map(a => `${stationName(a.station)} km ${numberVi(a.chainage_km)}`).join(', ')})${route.anchor_spacing_km.length ? ` · khoảng cách ${route.anchor_spacing_km.map(km => `${numberVi(km)} km`).join(' · ')}` : ' · không tô màu'}${route.not_same_path.length ? ` · ${route.not_same_path.map(stationName).join(', ')} nằm trên nhánh khác nên không nối` : ''}${route.loso_possible ? ' · đủ 3 neo để thử bỏ một trạm' : ''}`);
+  return [
+    `Ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.policy_label}.`,
+    ...(frame.reference_date ? [`${frame.forecast.nature}`] : []),
+    ...(frame.coverage_notes || []),
+    `Phương pháp: ${frame.interpolation_method_label}. Đoạn được hỗ trợ: ${numberVi(frame.supported_length_km)} km; không ngoại suy ngoài hai neo.`,
+    ...(frame.values_withheld ? ['Giá trị từ nguồn chưa có quyền công bố không hiển thị công khai. Vị trí và số neo vẫn hiển thị.'] : []),
+    ...((frame.routes || []).some(r => r.withheld_anchors?.length) ? [`Ước lượng chỉ dùng neo từ nguồn được phép công bố; không dùng: ${frame.routes.flatMap(r => r.withheld_anchors || []).map(stationName).join(', ')}.`] : []),
+    ...routes,
+    'Giá trị quy đổi từ độ mặn công bố (g/L ÷ 0,0064). Đã kiểm (bỏ một trạm) chỉ trên 6 neo Sông Tiền; mọi phương pháp hụt đỉnh. Nét đứt: hai neo cách trên 20 km.',
+  ];
+}
+
 export function strictLegendItems(frame) {
   if (frame?.mode !== 'DAILY_STRICT') return [];
+  if (frame.research_expanded) return expandedLegendItems(frame);
   const anchors = (frame.routes || []).flatMap(route => route.anchors || []);
   const sources = [...new Set(anchors.flatMap(anchor => anchor.source_ids || []))];
   const qualities = [...new Set(anchors.map(anchor => `${anchor.coordinate_quality} (${anchor.policy_tier})`))];
@@ -110,13 +156,18 @@ export function createDailyStrictLayer(map, colors = { safe: '#10b981', caution:
   const source = new VectorSource();
   let thresholds = null;
   const styles = new Map();
+  const withheldStyle = new Style({ stroke: new Stroke({ color: '#7c3aed', width: 4, lineDash: [8, 5], lineCap: 'butt' }), zIndex: 2 });
   const style = feature => {
+    // an interpolated stretch whose value may not be published: show where it is, not what it is
+    if (feature.get('status') === 'WITHHELD') return withheldStyle;
     const ec = feature.get('ec_mS_m');
     const empty = ec == null || feature.get('status') !== 'INTERPOLATED';
-    const key = empty ? 'empty' : ecWarningLevel(ec, thresholds);
+    const level = empty ? 'empty' : ecRiverColor(ec);
+    const weak = !empty && feature.get('gap_class') === 'GT20';
+    const key = `${level}:${weak}`;
     if (!styles.has(key)) styles.set(key, new Style({ stroke: new Stroke(empty
       ? { color: colors.unknown, width: 2, lineDash: [6, 6], lineCap: 'butt' }
-      : { color: colors[key] || colors.unknown, width: 6, lineCap: 'round', lineJoin: 'round' }), zIndex: empty ? 1 : 2 }));
+      : { color: level, width: weak ? 4 : 6, lineDash: weak ? [10, 8] : undefined, lineCap: 'round', lineJoin: 'round' }), zIndex: empty ? 1 : 2 }));
     return styles.get(key);
   };
   const layer = new VectorLayer({ source, zIndex: 18, style });

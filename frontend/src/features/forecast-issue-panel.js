@@ -1,6 +1,7 @@
 import { requestJSON } from '../api.js';
 import { ROLE_INSPECTOR } from '../auth/auth-roles.js';
 import { getCurrentRole } from '../auth/auth-service.js';
+import { whenDatabase } from '../shared/capabilities.js';
 import { forecastMonthFromToday, validMonth } from '../shared/forecast-contract.js';
 import { node, num } from '../shared/ui.js';
 
@@ -94,7 +95,7 @@ export function describeIssueApiError(error) {
 export function createForecastIssuePanel(
   host,
   {
-    load = () => requestJSON('/forecast-issues'),
+    load = () => whenDatabase(() => requestJSON('/forecast-issues')),
     issue = payload => requestJSON('/forecast-issues', { method: 'POST', body: payload, timeoutMs: 120_000 }),
     role = getCurrentRole,
     eventTarget = globalThis.window,

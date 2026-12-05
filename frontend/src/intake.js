@@ -1,4 +1,5 @@
 import { createRequestGate } from "./api.js";
+import { getCurrentRole } from "./auth/auth-service.js";
 import { workspaceAPI as requestJSON } from "./shared/workspace-api.js";
 
 const cell = (tag, value) => {
@@ -99,7 +100,7 @@ export async function showIntake(host = document.getElementById("intakeHost")) {
     const observationWrap = document.createElement("div");
     review.append(label, observationStatus, observationWrap);
     const measurementDetail = detail("Tra cứu số đo độ mặn chưa xác minh", review);
-    section.append(measurementDetail);
+    if (getCurrentRole() !== 'PUBLIC') section.append(measurementDetail);     // unverified values stay with staff; the server refuses them too
 
     const requests = createRequestGate();
     async function loadPoint() {

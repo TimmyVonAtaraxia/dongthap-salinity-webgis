@@ -161,6 +161,62 @@ KNOWN = {
     "TLCN-v4:data/live_v4": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
     "TLCN-v5:data/prospective_v5": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES (V5 shadow log)"),
     "TLCN-v5:runs/daily_ec_v5_candidates": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
+    # Private research data collected 02/12/2026 (owner decision "GTSM, bathymetry & hydrological data"). Never committed.
+    "data/raw/terrain/riverbed_bathymetry_hull_vasilopoulos_2018_20261202": dict(
+        canonical_path="data/raw/terrain/riverbed_bathymetry_hull_vasilopoulos_2018_20261202/extracted/VMD_Channel_BedLevels_2018/VMD_Channel_BedLevels_2018.shp",
+        observation_row_count=559577, parameter="channel bed elevation Z_HonDau_m", unit="m (Hon Dau MSL, negative below)",
+        temporal_resolution="single survey, May 2018", aggregation_type="point sample (single-beam echosounding), no per-point time or line id",
+        time_start="2018-05", time_end="2018-05", coordinate_status="VERIFIED CRS (EPSG:32648 from .prj); no GRIT link in the source",
+        producer="University of Hull (Vasilopoulos, Parsons, Le Quan); Eslami et al. 2021 data", consumers_verified="none (research only, not read by web or scheduler)",
+        runtime_dependency="NO", version="20261202 (survey 2018)", source_of_truth="YES (2018 bed elevation, Hon Dau datum)",
+        redistribution_status="CC BY-NC-SA 4.0 (PRIVATE, not redistributed)",
+        notes="Covers both GRIT routes end to end (100% of 99.8/100.9 km with >=20 points per km) and 83% of the 213.5 km path to Tan Chau; mostly along-channel tracks (10 cross-channel passes in 143 tracks), so NOT a cross-section set. Not merged with PANGAEA 909665 (EGM2008); co-located median offset -0.96 m (diagnostic)."),
+    "data/raw/oceanography/gtsm_reanalysis_v3_mouths_20261202": dict(
+        canonical_path="data/raw/oceanography/gtsm_reanalysis_v3_mouths_20261202/extract", observation_row_count=1473024,
+        parameter="total_water_level; storm_surge_residual (GTSM v3 reanalysis)", unit="m (mean sea level; int16 scale 0.001)", temporal_resolution="hourly (centre-of-interval mean, UTC)",
+        aggregation_type="mean of 10-min values hh-30..hh+20 (verified)", time_start="2016-01-01T00:00Z", time_end="2024-12-31T23:00Z (2016, 2018 and 2021-2024 only)",
+        coordinate_status="14 offshore model points; priority 16651 (18.6 km from the Cua Tieu outlet) and 16652 (16.1 km from Cua Dai)",
+        producer="Copernicus C3S CDS sis-water-level-change-timeseries-cmip6 v3 (Deltares GTSM v3.0, ERA5)", consumers_verified="none (research only)", runtime_dependency="NO",
+        version="v3, 144 monthly files verified complete: 2021-2024 (35,064 h per point) and 2016, 2018 (17,544 h per point); 736,512 point-hours", source_of_truth="YES (private GTSM extract); global files deleted after verification",
+        redistribution_status="CC-BY-4.0 on CDS; NetCDF says Copernicus Products License (discrepancy unresolved); kept PRIVATE",
+        notes="Reanalysis, never an issue-time feature. NaN kept: 70 TWL (2021-2024), 47 TWL and 92 surge (2016, 2018; fill-value collision). Time axis differs by period (int64 hours since vs float64 seconds since 1900) but UTC for both; GTSM and Hull read as UTC+7 agree at lag 0 (FES too), the repository UHSLC runs 1 h early against them. Supersedes gtsm_cuatieu_20261129 (DEFERRED, no data)."),
+    "data/raw/oceanography/gtsm_cuatieu_20261129": dict(
+        notes="DEFERRED record of 29/11/2026 (no data). Superseded by gtsm_reanalysis_v3_mouths_20261202 (owner decision 02/12/2026)."),
+    "data/raw/terrain/riverbed_bathymetry_20261129": dict(
+        notes="Search inventory of 29/11/2026 (no points). Superseded by riverbed_bathymetry_hull_vasilopoulos_2018_20261202 and riverbed_bathymetry_surveys_20261202."),
+    "data/raw/terrain/riverbed_bathymetry_surveys_20261202": dict(
+        canonical_path="data/raw/terrain/riverbed_bathymetry_surveys_20261202/pangaea_909665_jordan_2019", parameter="bed elevation grid 1 m (Tien River, Sa Dec to Vinh Long); apex 2013/2022 points",
+        unit="m (EGM2008 geoid height)", temporal_resolution="surveys 2018-05 and 2018-10 (PANGAEA); 2013 and 2022 (Zenodo apex)",
+        aggregation_type="gridded 1 m (PANGAEA); point (Zenodo)", time_start="2013", time_end="2022", coordinate_status="VERIFIED CRS (EPSG:32648)",
+        producer="Jordan et al. 2019 (PANGAEA 909665); Le and Hackney (Zenodo 23678830)", runtime_dependency="NO", version="20261202",
+        source_of_truth="NO (vertical datum differs from Hull set; kept separate)", redistribution_status="CC-BY-4.0 (kept PRIVATE)",
+        notes="Zenodo apex data lie at Phnom Penh (OUT_OF_DOMAIN). Supersedes the 20261129 search inventory as the downloaded record."),
+    "data/raw/hydrology/hull_vmd_discharge_2001_2018_20261202": dict(
+        canonical_path="data/raw/hydrology/hull_vmd_discharge_2001_2018_20261202/derived/discharge_long.csv.gz", observation_row_count=797688,
+        parameter="discharge", unit="m3/s (signed; negative on every station)", temporal_resolution="hourly", aggregation_type="not stated (assumed instantaneous; UNVERIFIED)",
+        time_start="1996-01-01 (Tan Chau); 2001-01-01 (others)", time_end="2018-12-31 (Vam Nao 2017-12-31)", coordinate_status="NONE (no coordinates in the file)",
+        producer="University of Hull (Vasilopoulos, Parsons, Le Quan)", runtime_dependency="NO", version="20261202 (2001-2018)",
+        source_of_truth="YES (signed hourly Q 2001-2018, 5 stations)", redistribution_status="CC BY-NC-SA 4.0 (PRIVATE, not redistributed)",
+        notes="797,688 = unique station-timestamps; 806,454 physical rows incl. a duplicated Vam Nao block labelled 2017 (8,760 rows, values differ) and 6 padding rows. 788,880 theoretical - 35,040 (missing years Can Tho 2003; My Thuan 2003, 2006; Vam Nao 2018) + 43,848 (Tan Chau 1996-2000, outside metadata). Sign inferred from Q vs dH/dt and the seasonal pattern (not documented). Tan Chau 2000 spikes flagged, not removed."),
+    "data/raw/hydrology/hydro_explorer_results_20261202": dict(
+        canonical_path="data/raw/hydrology/hydro_explorer_results_20261202/manifest.json", observation_row_count="NOT_APPLICABLE",
+        parameter="derived result tables (harmonics, ranges, discharge relation audit, coverage matrices)", unit="mixed (m, h, ratio, counts)", temporal_resolution="year / season tables",
+        aggregation_type="derived", time_start="2016", time_end="2018", coordinate_status="NOT_APPLICABLE",
+        producer="Claude (analysis 02/12/2026, scripts in outputs/data_acquisition_20261202_private and scripts/hydro)", runtime_dependency="YES (web: /api/v1/hydro, server-side only)",
+        version="20261202", source_of_truth="NO (copies of analysis outputs; rebuild with scripts/hydro/build_explorer_results_store.py)", redistribution_status="PRIVATE (derived from Hull CC BY-NC-SA 4.0, Copernicus, FES2022b, MRC)",
+        notes="Read by the hydrology explorer after sha256 check against its manifest. The yearly coverage tables were corrected on 02/12/2026 (GTSM 2016/2018 had been missing from the GTSM column); see coverage_tables_correction.json."),
+    "outputs/thesis/figures": dict(
+        canonical_path="outputs/thesis/figures/FIGURE_INDEX.html", observation_row_count="NOT_APPLICABLE", parameter="thesis figure library (35 figures, PNG/PDF/SVG, captions)", unit="NOT_APPLICABLE",
+        temporal_resolution="NOT_APPLICABLE", aggregation_type="NOT_APPLICABLE", time_start="NOT_APPLICABLE", time_end="NOT_APPLICABLE", coordinate_status="NOT_APPLICABLE",
+        producer="Claude (scripts/figures)", runtime_dependency="NO", version="20261202", source_of_truth="NO (regenerate with scripts/figures/build_all.py)", redistribution_status="PRIVATE (default; derived from restricted sources)",
+        notes="Git-ignored. Figures from Hull, GTSM, FES, MRC data carry their licence limits; see publication_status in figure_catalog.csv."),
+    "data/raw/hydrology/hull_vmd_waterlevel_2016_2018_20261202": dict(
+        canonical_path="data/raw/hydrology/hull_vmd_waterlevel_2016_2018_20261202/derived/waterlevel_long.csv.gz", observation_row_count=139744,
+        parameter="water level", unit="m (datum not stated; Hon Dau-type, UNVERIFIED)", temporal_resolution="hourly", aggregation_type="not stated",
+        time_start="2016-01-01 01:00", time_end="2018-12-30 23:00", coordinate_status="NONE (no coordinates in the file)",
+        producer="University of Hull (Vasilopoulos, Parsons, Le Quan)", runtime_dependency="NO", version="20261202 (2016, 2018)",
+        source_of_truth="YES (hourly WL at 8 stations incl. 5 estuary/coastal ones, 2016 and 2018)", redistribution_status="CC BY-NC-SA 4.0 (PRIVATE, not redistributed)",
+        notes="Time zone not stated; read as UTC+7 it agrees with GTSM v3 and FES at lag 0 (hypothesis, not documented); the repository UHSLC file runs 1 h earlier; no shift applied. Binh Dai = Vung Tau + 0.397 m and Ben Trai = 1.044 x An Thuan - 0.005: 2 of the 8 series are NOT independent observations (6 independent). No station coordinates in the file."),
 }
 
 # Web runtime reads verified line by line (01/12/2026). Units with a web-code string hit that are NOT listed

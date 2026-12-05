@@ -1,4 +1,7 @@
-import { requestJSON } from '../../api.js';
+import { requestJSON as rawRequestJSON } from '../../api.js';
+import { whenDatabase } from '../../shared/capabilities.js';
+
+const requestJSON = (...args) => whenDatabase(() => rawRequestJSON(...args));
 
 export const submitFieldMeasurement = payload => requestJSON('/field-measurements', { method: 'POST', body: payload });
 const pagePath = (path, cursor, limit = 200) => {

@@ -1,7 +1,7 @@
 import { mountQuickScenarios } from '../frontend/src/features/overview.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ADVISORY_PRESETS, validateThresholds, createSimulationFrameLoader, createTimelineScrubber, renderSpatialSummary, simulationInputLabel } from '../frontend/src/features/timeline-scrubber.js';
+import { ADVISORY_PRESETS, validateThresholds, createSimulationFrameLoader, createTimelineScrubber, renderSpatialSummary, simulationInputLabel, calendarDayWindow } from '../frontend/src/features/timeline-scrubber.js';
 
 const thresholds = { open_below_ec: 100, close_above_ec: 150 };
 function frame(month, values = thresholds) {
@@ -153,7 +153,7 @@ test('invalid threshold edits after scrubbing cannot reload old advisories throu
     }
     return { ok: true, json: async () => body };
   });
-  const scrubber = createTimelineScrubber();
+  const scrubber = createTimelineScrubber({ initialMode: 'month' });
   await scrubber.load();
   assert.equal(frames.length, 1);
   get('simulationSlider').value = '0';
@@ -189,7 +189,7 @@ function installDOM(t) {
   class Element extends EventTarget {
     value = ''; textContent = ''; dataset = {}; children = []; hidden = false;
     classList = { toggle() {} }; style = { setProperty() {} };
-    setAttribute() {} replaceChildren() { this.children = []; }
+    setAttribute() {} removeAttribute() {} replaceChildren() { this.children = []; }
     append(...children) { this.children.push(...children); }
   }
   const elements = new Map();
@@ -231,7 +231,7 @@ test('timeline reload clears the displayed month and cancels a prior frame even 
     if (url.searchParams.get('year_month') === '2016-03') return new Promise(resolve => { delayedFrame = () => resolve(result(frame('2016-03'))); });
     return result(frame(url.searchParams.get('year_month')));
   });
-  const scrubber = createTimelineScrubber(); await scrubber.load();
+  const scrubber = createTimelineScrubber({ initialMode: 'month' }); await scrubber.load();
   assert.equal(frames.length, 1);
   const older = scrubber.selectMonth('2016-03');
   failTimeline = true; const reload = scrubber.load();
@@ -256,7 +256,7 @@ test('scenario event before timeline load preserves preset and selects nearest a
     else { queries.push(url.searchParams); body = { ...frame(url.searchParams.get('year_month'), ADVISORY_PRESETS.durian), inputs: { year_month: url.searchParams.get('year_month'), data_regime: 'ML_FORECAST_ERA5' } }; }
     return { ok: true, json: async () => body };
   });
-  const scrubber = createTimelineScrubber();
+  const scrubber = createTimelineScrubber({ initialMode: 'month' });
   window.dispatchEvent(new CustomEvent('workspace:simulation-scenario', { detail: { month: '2024-04', preset: 'durian' } }));
   await scrubber.load();
   assert.equal(get('simulationMonth').textContent, '2024-03');
@@ -324,4 +324,106 @@ test('overview actions dispatch scenario contracts directly and navigate to fore
   for (const card of grid.children) card.children.at(-1).dispatchEvent(new Event('click'));
   assert.deepEqual(actions, [{ month: '2024-04' }, { month: '2022-10' }, { preset: 'durian' }]);
   assert.equal(location.hash, 'forecasts');
+});
+
+
+test('daily observation view requests arbitrary missing dates without snapping', async t => {
+  const get = installDOM(t), requests = [];
+  const unit = get('testSimulationUnit'); unit.value = 'salinity'; unit.checked = true;
+  document.querySelectorAll = selector => selector === 'input[name="simulationUnit"]' ? [unit] : [];
+  get('simulationOpenBelow').value = '100'; get('simulationCloseAbove').value = '150';
+  get('simulationAnchorPolicy').value = 'EXPANDED'; get('simulationSubset').value = 'all';
+  get('simulationObservationType').value = 'at_07h';
+  t.mock.method(globalThis, 'fetch', async path => {
+    const url = new URL(path, 'https://test.invalid'); requests.push(url);
+    let body;
+    if (url.pathname.endsWith('/timeline')) body = { items: [{ year_month: '2026-12' }] };
+    else if (url.pathname.endsWith('/corridor')) body = { gates: [], corridor: {} };
+    else if (url.pathname.endsWith('/dates')) body = { items: ['2026-12-12'], default_date: '2026-12-12' };
+    else body = { ...frame(url.searchParams.get('date').slice(0, 7)), observation_date: url.searchParams.get('date'), daily_station_observations: [] };
+    return { ok: true, json: async () => body };
+  });
+  const scrubber = createTimelineScrubber(); await scrubber.load();
+  assert.equal(get('simulationTimeline').dataset.mode, 'day');
+  assert.equal(get('simulationDateInput').value, '2026-12-12');
+  for (const id of ['simulationAnchorPolicyControl', 'simulationMethodControl', 'simulationSubsetControl', 'simulationDateControl']) assert.equal(get(id).hidden, true);
+  get('simulationDateInput').value = '2022-03-21'; get('simulationDateInput').dispatchEvent(new Event('change'));
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).searchParams.get('date'), '2022-03-21');
+  assert.equal(requests.at(-1).searchParams.get('basis'), 'observed');
+  unit.dispatchEvent(new Event('change'));
+  assert.equal(get('simulationMonth').textContent, '2022-03-21', 'a unit change must not replace the selected day with the background month');
+  assert.equal(get('simulationDateInput').value, '2022-03-21');
+  scrubber.stop();
+});
+
+test('delivery selects the exact past or future calendar date, retaining it across unit/model changes and stopping at the limit', async t => {
+  const get = installDOM(t), requests = [];
+  const unit = get('testSimulationUnit'); unit.value = 'salinity'; unit.checked = true;
+  document.querySelectorAll = selector => selector === 'input[name="simulationUnit"]' ? [unit] : [];
+  get('mapBasis').value = 'delivery';
+  get('mapModelFamily').value = 'RF';
+  get('simulationOpenBelow').value = '100'; get('simulationCloseAbove').value = '150';
+  get('simulationAnchorPolicy').value = 'EXPANDED'; get('simulationSubset').value = 'all';
+  get('simulationObservationType').value = 'at_07h';
+  t.mock.method(globalThis, 'fetch', async path => {
+    const url = new URL(path, 'https://test.invalid'); requests.push(url);
+    let body;
+    if (url.pathname.endsWith('/timeline')) body = { items: [{ year_month: '2026-12' }] };
+    else if (url.pathname.endsWith('/corridor')) body = { gates: [], corridor: {} };
+    else if (url.pathname.endsWith('/dates')) {
+      body = { items:['2026-12-06','2026-12-12'],min_date:'1996-02-01',max_date:'2026-12-12',default_date:'2026-12-06' };
+    } else body = { ...frame(url.searchParams.get('date').slice(0,7)), observation_date: url.searchParams.get('date'),
+      reference_date: url.searchParams.get('reference_date'), daily_station_observations: [] };
+    return { ok: true, json: async () => body };
+  });
+  const scrubber = createTimelineScrubber(); await scrubber.load();
+  assert.equal(get('simulationDateInput').value,'2026-12-06');
+  assert.equal(get('simulationMonth').textContent,'2026-12-06');
+  get('simulationDateInput').value='2026-01-23'; get('simulationDateInput').dispatchEvent(new Event('change'));
+  await new Promise(setImmediate);
+  assert.equal(get('simulationSlider').max,30);
+  assert.equal(requests.at(-1).searchParams.get('reference_date'),null);
+  assert.equal(requests.at(-1).searchParams.get('date'),'2026-01-23');
+  get('simulationNext').dispatchEvent(new Event('click'));
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).searchParams.get('date'),'2026-01-24');
+  assert.equal(get('simulationDateInput').value,'2026-01-24');
+  unit.dispatchEvent(new Event('change'));
+  assert.equal(get('simulationMonth').textContent,'2026-01-24');
+  assert.equal(get('simulationDateInput').value,'2026-01-24');
+  get('mapModelFamily').value='MLP'; get('simulationTimeline').dispatchEvent(new Event('timeline:settings'));
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).searchParams.get('model'),'MLP');
+  assert.equal(requests.at(-1).searchParams.get('reference_date'),null);
+  assert.equal(requests.at(-1).searchParams.get('date'),'2026-01-24');
+  get('simulationDateInput').value='2026-12-12'; get('simulationDateInput').dispatchEvent(new Event('change'));
+  await new Promise(setImmediate);
+  const count=requests.length;
+  get('simulationNext').dispatchEvent(new Event('click'));
+  await new Promise(setImmediate);
+  assert.equal(requests.at(-1).searchParams.get('date'),'2026-12-12','next cannot go past today plus seven days');
+  assert.equal(requests.length,count);
+  assert.equal(get('simulationNext').disabled,true);
+  get('simulationDateInput').value='2026-12-13'; get('simulationDateInput').dispatchEvent(new Event('change'));
+  await new Promise(setImmediate);
+  assert.equal(requests.length,count,'invalid direct date cannot trigger a request');
+  assert.equal(get('simulationDateInput').value,'2026-12-12');
+  scrubber.stop();
+});
+
+test('calendar day windows preserve leap dates, the earliest date and the seven-day future boundary',()=>{
+  assert.ok(calendarDayWindow('2024-02-29','1996-02-01','2026-12-12').includes('2024-02-29'));
+  assert.equal(calendarDayWindow('2026-12-12','1996-02-01','2026-12-12').at(-1),'2026-12-12');
+  assert.equal(calendarDayWindow('1996-02-01','1996-02-01','2026-12-12')[0],'1996-02-01');
+  assert.throws(()=>calendarDayWindow('2026-12-13','1996-02-01','2026-12-12'));
+});
+
+test('delivery loader rejects a frame calculated from a different reference date', async () => {
+  const h=harness();
+  const result=h.loader.load('2026-01-30',thresholds,{ daily:true, anchorPolicy:'EXPANDED',basis:'delivery',referenceDate:'2026-01-23' });
+  h.pending[0].resolve({ ...frame('2026-01'),observation_date:'2026-01-30',reference_date:'2026-01-22',daily_station_observations:[] });
+  assert.equal(await result,null);
+  assert.equal(h.frames.length,0);
+  assert.equal(h.errors.length,1);
 });

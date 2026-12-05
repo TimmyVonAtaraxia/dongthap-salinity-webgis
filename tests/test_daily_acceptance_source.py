@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
+from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.roles import Role
 from backend.main import app
 from backend.domain import daily_anchors as da
 from backend.services import spatial_simulation as simulation
@@ -41,6 +43,9 @@ class SourceEnvironment(unittest.TestCase):
         self.addCleanup(configured.stop)
         simulation.clear_daily_caches()
         self.addCleanup(simulation.clear_daily_caches)
+        # values of the bulletin layer need internal access since 04/12: simulate a staff user (mock, not a login)
+        app.dependency_overrides[read_optional_user] = lambda: AuthenticatedUser('0', 'synthetic', 'Synthetic', Role.FIELD_STAFF)
+        self.addCleanup(app.dependency_overrides.pop, read_optional_user, None)
         self.client = TestClient(app)
 
     def frame(self, **params):

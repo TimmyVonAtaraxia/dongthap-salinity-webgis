@@ -7,8 +7,15 @@ import { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 export { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 
 import { ADVISORY_PRESETS } from '../shared/water-advisory.js';
-import { dailyControlsMarkup, strictLegendItems, monthlyContextNotes, OBSERVATION_TYPE_OPTIONS } from './daily-strict-layer.js';
+import { EXPANDED_TYPE_OPTIONS, typeLabel, dailyControlsMarkup, strictLegendItems, monthlyContextNotes, OBSERVATION_TYPE_OPTIONS } from './daily-strict-layer.js';
 export { ADVISORY_PRESETS };
+
+export function calendarDayWindow(day, min, max) {
+  const stamp=Date.parse(`${day}T00:00:00Z`), first=Date.parse(`${min}T00:00:00Z`), last=Date.parse(`${max}T00:00:00Z`);
+  if (![stamp,first,last].every(Number.isFinite) || stamp<first || stamp>last) throw new Error('Ngày xem nằm ngoài khoảng dữ liệu; chỉ dự báo đến 7 ngày sau hôm nay.');
+  const start=Math.max(first,Math.min(stamp-15*86400000,last-30*86400000));
+  return Array.from({length:Math.min(31,Math.floor((last-start)/86400000)+1)},(_,i)=>new Date(start+i*86400000).toISOString().slice(0,10));
+}
 
 export function simulationInputLabel(item) {
   if (item?.data_regime === 'OBSERVED_MRC') return `Mẫu nguồn MRC${item.imputed ? ' + nội suy thời gian' : ''}`;
@@ -32,7 +39,7 @@ export function createSimulationFrameLoader({ api = workspaceAPI, onFrame, onErr
   return {
     cancel() { requests.next(); },
     setAvailableMonths(months) { availableMonths = [...months]; requests.next(); },
-    async load(period, thresholds, { daily = false, observationType, anchorPolicy } = {}) {
+    async load(period, thresholds, { daily = false, observationType, anchorPolicy, method, subset, basis, config, model, h, referenceDate } = {}) {
       const req = requests.next();
       let year_month = daily ? period.slice(0, 7) : period;
       if (!daily && availableMonths !== undefined) {
@@ -43,12 +50,21 @@ export function createSimulationFrameLoader({ api = workspaceAPI, onFrame, onErr
       }
       onLoading?.({ year_month, thresholds, ...(daily ? { observation_date: period } : {}) });
       try {
+        const expanded = daily && anchorPolicy === 'EXPANDED';
+        // Date delivery combines historical reconstruction with genuine future calendar forecasts.
+        const mapped = expanded && Boolean(basis) && (subset || 'all') === 'all';
         const query = new URLSearchParams({ ...(daily ? { date: period } : { year_month }), ...thresholds,
           ...(daily && observationType ? { observation_type: observationType } : {}),
-          ...(daily && anchorPolicy ? { anchor_policy: anchorPolicy } : {}) });
-        const frame = await api(`/simulation/${daily ? 'daily-frame' : 'frame'}?${query}`, { ...req, timeoutMs: 60_000 });
+          ...(daily && anchorPolicy && !expanded ? { anchor_policy: anchorPolicy } : {}),
+          ...(expanded ? { method: method || 'linear' } : {}),
+          ...(expanded && !mapped ? { subset: subset || 'all' } : {}),
+          ...(mapped ? { basis, config: config || 'M1', model: model || 'RF', h: h || '1' } : {}),
+          ...(mapped && basis === 'delivery' && referenceDate ? { reference_date: referenceDate } : {}) });
+        const path = mapped ? '/station-research/map/frame' : expanded ? '/station-research/expanded/frame' : `/simulation/${daily ? 'daily-frame' : 'frame'}`;
+        const frame = await api(`${path}?${query}`, { ...req, timeoutMs: 60_000 });
         if (!req.isCurrent()) return null;
         if (frame.year_month !== year_month || frame.simulation_layer !== true ||
+            (mapped && basis === 'delivery' && referenceDate && frame.reference_date !== referenceDate) ||
             (daily && (frame.observation_date !== period || !Array.isArray(frame.daily_station_observations))) ||
             !Array.isArray(frame.river_segments) || !Array.isArray(frame.gates) ||
             (frame.inputs && frame.inputs.year_month !== year_month) ||
@@ -82,7 +98,9 @@ export function renderSpatialSummary(frame) {
   }
   const group = node('div', undefined, 'spatial-kpi-group');
   const heading = frame.mode === 'DAILY_STRICT' ? 'Quan trắc ngày' : frame.mode === 'MONTHLY_CONTEXT' ? 'Bối cảnh tháng' : 'Mô phỏng';
-  group.append(node('strong', `${heading} · ${(frame.gates || []).length} cống`));
+  group.append(node('strong', frame.research_expanded
+    ? `${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo tương lai' : 'Nghiên cứu ngày'} · ${frame.n_anchors} neo nhiều nhất trên một sông · ${num(frame.supported_length_km)} km được hỗ trợ`
+    : `${heading} · ${(frame.gates || []).length} cống`));
   for (const [code, label, color] of [
     ['OPEN_INTAKE', 'thuận lợi theo ngưỡng', 'safe'],
     ['CAUTION_TRANSITION', 'cần đo kiểm', 'caution'],
@@ -102,7 +120,7 @@ export function renderSpatialSummary(frame) {
     levels.append(node('span', `EC ${num(open)}–<${num(close)} mS/m: chuyển tiếp`, 'spatial-pill pill-caution'));
     levels.append(node('span', `EC từ ${num(close)} mS/m: đạt ngưỡng ngừng lấy`, 'spatial-pill pill-risk'));
   }
-  const input = frame.mode === 'DAILY_STRICT' ? `Quan trắc ngày ${frame.observation_date} · ${OBSERVATION_TYPE_OPTIONS.find(o => o.value === frame.observation_type)?.label || frame.observation_type} · ${frame.n_anchors ?? 0} neo trên tuyến nhiều neo nhất · chính sách ${frame.anchor_policy}. `
+  const input = frame.mode === 'DAILY_STRICT' ? `${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo tương lai' : frame.delivery_kind === 'HISTORICAL_RECONSTRUCTION' ? 'Bổ khuyết quá khứ' : 'Quan trắc ngày'} ${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.n_anchors ?? 0} neo trên tuyến nhiều neo nhất. `
     : frame.inputs ? `Đầu vào ${frame.year_month}: ${simulationInputLabel(frame.inputs)} · ${frame.interpolation_mode === 'PIECEWISE_3_STATION' ? 'Nội suy 3 trạm, 2 chặng qua Mỹ Thuận' : 'Nội suy 2 trạm · khuyết mẫu Mỹ Thuận'}. ` : '';
   const notes = [...strictLegendItems(frame), ...monthlyContextNotes(frame)];
   const details = node('ul', undefined, 'spatial-context-notes');
@@ -111,26 +129,31 @@ export function renderSpatialSummary(frame) {
   box.append(group, levels, node('small', `${input}Màu theo ngưỡng cảnh báo EC của kịch bản đang chọn. Chọn cống hoặc nhánh để xem chi tiết.`, 'spatial-click-hint'), ...(notes.length ? [details] : []));
 }
 
-export function createTimelineScrubber() {
+export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   const host = $('simulationTimeline');
   const state = { items: [], index: 0, unit: 'ec', thresholds: { ...ADVISORY_PRESETS.citrus }, playing: false, speed: 1 };
   const initialRequests = createRequestGate();
   const dateRequests = createRequestGate();
-  let mode = 'month';
+  let mode = initialMode;
   let selectedDate = '';
+  let referenceDate = '';
+  let minDate = '', maxDate = '';
   let playbackTimer, scrubTimer, thresholdTimer, playbackGeneration = 0, pendingMonth = null, clampNotice = '';
   let forecastJumpButtons = [];
+  let dayItems = [];
+  const modelSetting = id => document.getElementById(id)?.value || undefined;
   let forecastContext = null, statusMessage = '', statusError = false, currentFrame = null;
   host.innerHTML = `<div id="simulationProfilePanel" hidden><div id="simulationRiverProfile" hidden></div></div><div class="timeline-banner"><div class="timeline-month"><small>Tháng đang xem</small><strong id="simulationMonth">—</strong><span id="simulationRegime" class="timeline-regime">Đang đọc dữ liệu</span></div><div class="timeline-stations"><div><small>Thượng lưu: Tân Châu</small><strong id="simulationTanChau">—</strong></div><div><small>Trung lưu: Mỹ Thuận</small><strong id="simulationMyThuan">—</strong></div><div><small>Hạ lưu: Mỹ Tho</small><strong id="simulationMyTho">—</strong></div></div><p id="simulationWeather" class="timeline-weather"></p></div>
-    <div class="timeline-controls"><button id="simulationPlay" type="button" disabled>Phát chu kỳ</button><label class="timeline-speed">Tốc độ<select id="simulationSpeed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label><label class="timeline-month-picker">Chọn tháng<select id="simulationMonthPicker" aria-label="Chọn tháng có frame dữ liệu" disabled></select></label><input id="simulationSlider" type="range" min="0" max="0" value="0" step="1" disabled aria-label="Tháng mô phỏng" aria-valuetext="Đang tải"><button id="simulationRetry" type="button" hidden>Thử lại</button></div>
+    <div class="timeline-controls"><button id="simulationPrev" type="button" aria-label="Lùi một bước">‹</button><button id="simulationPlay" type="button" disabled>Phát</button><button id="simulationNext" type="button" aria-label="Tiến một bước">›</button><label class="timeline-speed">Tốc độ<select id="simulationSpeed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label><label class="timeline-month-picker">Chọn tháng<select id="simulationMonthPicker" aria-label="Chọn tháng có frame dữ liệu" disabled></select></label><input id="simulationSlider" type="range" min="0" max="0" value="0" step="1" disabled aria-label="Tháng mô phỏng" aria-valuetext="Đang tải"><button id="simulationRetry" type="button" hidden>Thử lại</button></div>
     <div class="timeline-axis"><span id="simulationStart">—</span><span>QUAN TRẮC MRC <i></i> KHÍ TƯỢNG &amp; ML</span><span id="simulationEnd">—</span></div>
-    <div class="timeline-secondary"><div class="profile-dock-heading"><button id="simulationProfileToggle" type="button" aria-expanded="false" aria-controls="simulationProfilePanel">Hiện cắt dọc sông</button><span id="simulationProfileTitle" class="profile-dock-title">Sơ đồ cắt dọc Sông Tiền</span></div><div id="simulationJumps" class="timeline-jumps" aria-label="Chọn nhanh giai đoạn"></div></div><p id="simulationStatus" class="timeline-status" role="status">Đang tải trục sông và dòng thời gian…</p>`;
+    <div class="timeline-secondary"><div class="profile-dock-heading"><button id="simulationProfileToggle" type="button" aria-expanded="false" aria-controls="simulationProfilePanel">Xem cắt dọc sông</button><span id="simulationProfileTitle" class="profile-dock-title">Sơ đồ cắt dọc Sông Tiền</span></div><div id="simulationJumps" class="timeline-jumps" aria-label="Chọn nhanh giai đoạn"></div></div><p id="simulationStatus" class="timeline-status" role="status">Đang tải trục sông và dòng thời gian…</p>`;
   host.dataset.profileExpanded = 'false';
   host.dataset.mode = mode;
   host.innerHTML = `<div class="daily-map-controls" role="group" aria-label="Thời điểm mô phỏng">
     <button id="simulationModeMonth" type="button" aria-pressed="true">Tháng</button>
     <button id="simulationModeDay" type="button" aria-pressed="false" disabled>Ngày</button>
     <label id="simulationDateControl" hidden>Chọn ngày <select id="simulationDatePicker" disabled></select></label>
+    <label id="simulationDateAnyControl" hidden><span id="simulationDateLabel">Ngày xem</span> <input id="simulationDateInput" type="date" disabled></label>
     ${dailyControlsMarkup()}
   </div>${host.innerHTML}`;
   const datePicker = $('simulationDatePicker');
@@ -139,7 +162,7 @@ export function createTimelineScrubber() {
     $('simulationProfilePanel').hidden = !expanded;
     host.dataset.profileExpanded = String(expanded);
     $('simulationProfileToggle').setAttribute('aria-expanded', String(expanded));
-    $('simulationProfileToggle').textContent = expanded ? 'Ẩn cắt dọc sông' : 'Hiện cắt dọc sông';
+    $('simulationProfileToggle').textContent = expanded ? 'Ẩn cắt dọc sông' : 'Xem cắt dọc sông';
     emit('workspace:simulation-profile-toggle', { expanded });
   });
   const slider = $('simulationSlider'), play = $('simulationPlay');
@@ -152,7 +175,7 @@ export function createTimelineScrubber() {
     playbackGeneration += 1;
     state.playing = false;
     clearTimeout(playbackTimer);
-    play.textContent = 'Phát chu kỳ';
+    play.textContent = 'Phát';
     play.setAttribute('aria-pressed', 'false');
   }
   function status(text, error = false) {
@@ -166,6 +189,19 @@ export function createTimelineScrubber() {
     $('simulationStatus').classList.toggle('is-error', statusError);
   }
   function frameStatus(frame) {
+    if (frame.value_basis === 'delivery' && frame.training?.status === 'TRAINED_AND_EVALUATED') {
+      const score = frame.training.scores?.find(s => s.split === 'test' && s.scenario === 'NATURAL');
+      const paired = frame.training.paired_test;
+      return `${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo' : 'Ước lượng quá khứ'} từ ${frame.model.family}. Bấm trạm để xem giá trị, nguồn và loại ước lượng. ${frame.forecast.nature}${score ? ` Sai số kiểm tra mô hình: ${num(score.station_macro_MAE)} g/L.` : ''}${paired && paired.model_macro_MAE >= paired.persistence_macro_MAE ? ' Mô hình thử nghiệm chưa vượt mốc giữ số đo gần nhất.' : ''}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
+    }
+    if (frame.value_basis === 'observed' && frame.daily_station_observations?.length) return `Số đo ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}. Bấm trạm để đọc giá trị và nguồn; bật Nội suy để xem đoạn sông đủ điều kiện.${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
+    if (frame.observation_date && !frame.daily_station_observations?.length && frame.delivery_kind !== 'FUTURE_FORECAST') return `Ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}: chưa có số đo hoặc ước tính bổ khuyết trong phạm vi mô hình đã kiểm tra. Chọn ngày khác.`;
+    if (frame.delivery_kind === 'FUTURE_FORECAST') return frame.model_available
+      ? `Dự báo nghiên cứu ngày ${frame.observation_date} (+${frame.forecast.actual_lead_days} ngày) · ${typeLabel(frame.observation_type)} · M1 D+1 lặp, tham chiếu ${frame.forecast.reference_dates.join(', ')}. Quy tắc lặp chưa kiểm định độc lập; tháng 12 ngoài mùa huấn luyện.${frame.values_withheld ? ' Giá trị chỉ dành cho tài khoản nội bộ.' : ''}`
+      : `Ngày dự báo ${frame.observation_date} · ${typeLabel(frame.observation_type)}: chưa có dự báo đủ đầu vào cho kiểu này. Không thay bằng số đo hoặc kiểu khác.`;
+    if (frame.delivery_kind === 'HISTORICAL_RECONSTRUCTION') return `Bổ khuyết quá khứ ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)} · thực đo ưu tiên, ngày thiếu dùng ước tính ngoài tập học; không phải số đo.${frame.values_withheld ? ' Giá trị hạn chế quyền công bố.' : ''}`;
+    if (frame.values_withheld && !frame.observation_date) return `Khung tháng ${frame.year_month}: công khai vị trí và bối cảnh khí tượng; giá trị MRC/RIA2 và nội suy dẫn xuất đang hạn chế quyền công bố.`;
+    if (frame.research_expanded) return `Đang xem nghiên cứu mở rộng ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.interpolation_method_label}${frame.values_withheld ? ' · giá trị không công khai, cần đăng nhập nội bộ' : ''}. Không dùng cho quyết định vận hành.`;
     if (frame.mode === 'DAILY_STRICT') return `Đang xem quan trắc ngày ${frame.observation_date} · ${OBSERVATION_TYPE_OPTIONS.find(o => o.value === frame.observation_type)?.label || frame.observation_type} · chỉ nội suy giữa hai neo cùng ngày, cùng kiểu, cùng tuyến · ${frame.anchor_policy}${frame.layer_fully_verified ? '' : ' (lớp nghiên cứu)'} · phương pháp ${frame.interpolation_method}, chờ benchmark. Đoạn nét đứt: ngoài miền nội suy.`;
     if (frame.observation_date) return `Đang xem ${frame.observation_date} · EC hạ lưu theo ngày và neo thượng lưu theo tháng ${frame.year_month}. Chọn điểm trạm để xem EC và nguồn.`;
     return `Đang xem ${frame.year_month} · ${state.unit === 'ec' ? 'EC nội suy (mS/m)' : 'độ mặn quy đổi ước tính (g/L)'} trên trục Sông Tiền và các nhánh có cống · ${simulationInputLabel(frame.inputs)}. Màu cảnh báo theo mốc EC đang chọn; cần đo thực tế tại nơi sử dụng.`;
@@ -207,7 +243,9 @@ export function createTimelineScrubber() {
     $('simulationMonthPicker').value = item.year_month;
     const regime = resolveValidTimelineMonth(item.year_month, [item.year_month]);
     const observed = regime.regimeLabel === 'HISTORICAL_MRC_OBSERVED';
-    $('simulationRegime').textContent = `${simulationInputLabel(item)} · ${item.interpolation_mode === 'PIECEWISE_3_STATION' ? 'Nội suy 3 trạm, 2 chặng' : 'Nội suy 2 trạm: khuyết mẫu Mỹ Thuận'}`;
+    $('simulationRegime').textContent = item.values_withheld
+      ? 'Chỉ metadata · giá trị MRC/RIA2 chưa được phép công bố'
+      : `${simulationInputLabel(item)} · ${item.interpolation_mode === 'PIECEWISE_3_STATION' ? 'Nội suy 3 trạm, 2 chặng' : 'Nội suy 2 trạm: khuyết mẫu Mỹ Thuận'}`;
     $('simulationRegime').dataset.regime = observed ? 'observed' : 'estimate';
     $('simulationRegime').title = observed ? 'Tổng hợp các mẫu nguồn sẵn có, giữ cờ O/E và chất lượng; không đại diện chuỗi đo liên tục cả tháng. Đoạn sông và cống là mô phỏng.' : item.data_regime === 'SEASONAL_SCENARIO' ? 'Kịch bản tham khảo từ trung vị lịch sử cùng tháng; không phải dự báo khí tượng tương lai hay số đo thực tế.' : 'Dự báo hoặc ước tính từ mô hình; chưa phải dự báo vận hành được kiểm chứng.';
     $('simulationTanChau').textContent = formatWater(item.tan_chau_ec_mS_m, state.unit, item.tan_chau_salinity_g_l);
@@ -238,6 +276,7 @@ export function createTimelineScrubber() {
       host.dataset.loading = 'false';
       emit('workspace:simulation-frame', frame);
       status(frameStatus(frame));
+      if (frame.observation_date) { $('simulationRegime').textContent = frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo tương lai · nghiên cứu' : 'Thực đo / ước tính bổ khuyết'; $('simulationWeather').textContent = ''; }
     },
     onError(error) {
       currentFrame = null;
@@ -249,7 +288,7 @@ export function createTimelineScrubber() {
     },
   });
   function requestFrame() {
-    if (!state.items.length || (mode === 'day' && (!selectedDate || datePicker.disabled))) return Promise.resolve(null);
+    if ((mode === 'month' && !state.items.length) || (mode === 'day' && (!selectedDate || datePicker.disabled))) return Promise.resolve(null);
     clearTimeout(scrubTimer);
     // Every entry point (jump, play, retry or scrub) must use the visible inputs.
     // An invalid edit must never revive a frame with previously valid thresholds.
@@ -266,16 +305,75 @@ export function createTimelineScrubber() {
       return Promise.resolve(null);
     }
     return loader.load(mode === 'day' ? selectedDate : state.items[state.index].year_month, { ...state.thresholds },
-      { daily: mode === 'day', observationType: $('simulationObservationType').value, anchorPolicy: $('simulationAnchorPolicy').value });
+      { daily: mode === 'day', observationType: $('simulationObservationType').value, anchorPolicy: $('simulationAnchorPolicy').value,
+        method: $('simulationMethod').value, subset: $('simulationSubset').value, basis: modelSetting('mapBasis') || 'observed',
+        config: modelSetting('mapModelConfig'), model: modelSetting('mapModelFamily'), h: modelSetting('mapModelH'), referenceDate });
+  }
+  // The same slider, play and step controls serve both modes; in day mode they walk the dates that have data.
+  function renderDaySlider() {
+    const delivery = modelSetting('mapBasis') === 'delivery';
+    const index = Math.max(0, dayItems.indexOf(selectedDate));
+    slider.max = Math.max(0, dayItems.length - 1);
+    slider.value = index;
+    slider.setAttribute('aria-label', 'Ngày dự báo hoặc bổ khuyết');
+    slider.setAttribute('aria-valuetext', selectedDate || 'chưa chọn');
+    slider.style.setProperty('--progress', `${index / Math.max(1, dayItems.length - 1) * 100}%`);
+    $('simulationMonth').textContent = selectedDate || '—';
+    $('simulationDateLabel').textContent = delivery ? 'Ngày xem' : 'Ngày xem số đo';
+    $('simulationDateInput').value = selectedDate;
+    $('simulationPrev').disabled = delivery && selectedDate<=minDate;
+    $('simulationNext').disabled = delivery && selectedDate>=maxDate;
+    if (!delivery) { $('simulationDateInput').removeAttribute('max'); $('simulationDateInput').removeAttribute('min'); }
+    $('simulationStart').textContent = dayItems[0] || '—';
+    $('simulationEnd').textContent = dayItems.at(-1) || '—';
+    datePicker.value = selectedDate;
+  }
+  function chooseDay(day) {
+    if (modelSetting('mapBasis') === 'delivery') {
+      try { const window=calendarDayWindow(day,minDate,maxDate); if (!dayItems.includes(day)) dayItems=window; }
+      catch (error) { $('simulationDateInput').value=selectedDate; status(error.message,true); return Promise.resolve(null); }
+    }
+    selectedDate = day;
+    if (!dayItems.includes(day)) {
+      dayItems = [...dayItems, day].sort();
+    }
+    renderDaySlider();
+    return requestFrame();
+  }
+  function stepBy(offset) {
+    stop(); clampNotice = '';
+    if (mode !== 'day') return chooseIndex(state.index + offset);
+    if (modelSetting('mapBasis') === 'delivery') {
+      const next=new Date(Date.parse(`${selectedDate}T00:00:00Z`)+offset*86400000).toISOString().slice(0,10);
+      return next<minDate || next>maxDate ? Promise.resolve(null) : chooseDay(next);
+    }
+    if (!dayItems.length) return Promise.resolve(null);
+    const index = Math.max(0, Math.min(dayItems.length - 1, Math.max(0, dayItems.indexOf(selectedDate)) + offset));
+    return chooseDay(dayItems[index]);
   }
   function renderMode(next) {
     mode = next;
     host.dataset.mode = next;
     $('simulationModeMonth').setAttribute('aria-pressed', String(next === 'month'));
     $('simulationModeDay').setAttribute('aria-pressed', String(next === 'day'));
-    $('simulationDateControl').hidden = next !== 'day';
+    $('simulationDateControl').hidden = true;
+    $('simulationDateAnyControl').hidden = next !== 'day';
+    host.dispatchEvent?.(new CustomEvent('timeline:mode', { bubbles: true, detail: { mode: next } }));
     $('simulationObservationTypeControl').hidden = next !== 'day';
-    $('simulationAnchorPolicyControl').hidden = next !== 'day';
+    const caption = host.querySelector?.('.timeline-month small'); if (caption) caption.textContent = next === 'day' ? 'Ngày đang xem' : 'Tháng đang xem';
+    $('simulationAnchorPolicyControl').hidden = true;
+    syncPolicyControls();
+  }
+  function syncPolicyControls() {
+    const expanded = $('simulationAnchorPolicy').value === 'EXPANDED';
+    $('simulationMethodControl').hidden = true;
+    $('simulationSubsetControl').hidden = true;
+    const types = $('simulationObservationType');
+    const current = types.value;
+    const allTypes = expanded ? [...OBSERVATION_TYPE_OPTIONS, ...EXPANDED_TYPE_OPTIONS] : OBSERVATION_TYPE_OPTIONS;
+    const wanted = modelSetting('mapBasis') === 'delivery' ? allTypes.filter(o => ['at_07h', 'daily_max_2peaks', 'max_to_morning'].includes(o.value)) : allTypes;
+    types.replaceChildren(...wanted.map(item => { const option = node('option', item.label); option.value = item.value; return option; }));
+    types.value = wanted.some(item => item.value === current) ? current : wanted[0].value;
   }
   async function loadDates() {
     const req = dateRequests.next();
@@ -284,24 +382,41 @@ export function createTimelineScrubber() {
     renderSpatialSummary(null);
     emit('workspace:simulation-loading', { year_month: state.items[state.index]?.year_month, thresholds: state.thresholds });
     datePicker.disabled = true;
+    $('simulationDateInput').disabled=true;
     $('simulationRetry').hidden = true;
     host.dataset.loading = 'true';
-    status('Đang tải danh sách ngày quan trắc…');
+    status('Đang tải ngày dự báo và bổ khuyết quá khứ…');
     try {
-      const query = new URLSearchParams({ observation_type: $('simulationObservationType').value, anchor_policy: $('simulationAnchorPolicy').value });
-      const { items, anchor_counts: anchorCounts = {} } = await workspaceAPI(`/simulation/daily-dates?${query}`, req);
+      const expanded = $('simulationAnchorPolicy').value === 'EXPANDED';
+      const query = new URLSearchParams({ observation_type: $('simulationObservationType').value,
+        ...(expanded ? { subset: $('simulationSubset').value } : { anchor_policy: $('simulationAnchorPolicy').value }) });
+      const basis = modelSetting('mapBasis') || 'observed';
+      const mapped = expanded && basis && basis !== 'observed' && $('simulationSubset').value === 'all';
+      const path = mapped ? '/station-research/map/dates' : expanded ? '/station-research/expanded/dates' : '/simulation/daily-dates';
+      const dateQuery = mapped ? new URLSearchParams({ observation_type: $('simulationObservationType').value,
+        config: modelSetting('mapModelConfig') || 'M1', model: modelSetting('mapModelFamily') || 'RF', h: modelSetting('mapModelH') || '1', basis,
+        ...(basis === 'delivery' && referenceDate ? { reference_date: referenceDate } : {}) }) : query;
+      const { items, default_date: defaultDate, anchor_counts: anchorCounts = {}, min_date: firstDate, max_date: lastDate } = await workspaceAPI(`${path}?${dateQuery}`, req);
       if (!req.isCurrent()) return;
+      if (basis === 'delivery') {
+        referenceDate = '';
+        minDate=firstDate; maxDate=lastDate;
+        $('simulationDateInput').min=minDate;
+        $('simulationDateInput').max=maxDate;
+      }
       if (!Array.isArray(items) || !items.length) throw new Error('Chưa có ngày quan trắc cho kiểu đã chọn.');
       datePicker.replaceChildren(...items.map(day => {
         const option = node('option', `${day} · ${anchorCounts[day] ?? 0} neo`); option.value = day;
         return option;
       }));
-      if (!items.includes(selectedDate)) {
+      if (basis === 'delivery' ? !selectedDate || selectedDate<minDate || selectedDate>maxDate : !items.includes(selectedDate)) {
         const month = state.items[state.index]?.year_month;
-        selectedDate = items.findLast(day => day.startsWith(month)) || items.at(-1);
+        selectedDate = defaultDate || items.findLast(day => day.startsWith(month)) || items.at(-1);
       }
-      datePicker.value = selectedDate;
+      dayItems = basis==='delivery' ? calendarDayWindow(selectedDate,minDate,maxDate) : items;
       datePicker.disabled = false;
+      $('simulationDateInput').disabled=false;
+      renderDaySlider();
       await requestFrame();
     } catch (error) {
       if (!req.isCurrent()) return;
@@ -322,11 +437,30 @@ export function createTimelineScrubber() {
     if (mode === 'month') return;
     dateRequests.next();
     renderMode('month');
+    slider.max = Math.max(0, state.items.length - 1);
+    slider.setAttribute('aria-label', 'Tháng mô phỏng');
     renderBanner();
     requestFrame();
   });
-  datePicker.addEventListener('change', () => { selectedDate = datePicker.value; requestFrame(); });
-  for (const id of ['simulationObservationType', 'simulationAnchorPolicy']) $(id).addEventListener('change', () => { if (mode === 'day') loadDates(); });
+  datePicker.addEventListener('change', () => { stop(); chooseDay(datePicker.value); });
+  $('simulationDateInput').addEventListener('change', event => {
+    const day = event.target.value;
+    if (!day) return;
+    stop();
+    if (modelSetting('mapBasis') === 'delivery') {
+      chooseDay(day);
+      return;
+    }
+    if (dayItems.includes(day)) { chooseDay(day); return; }
+    // The server decides whether this date has an estimate; never snap an arbitrary date to a different day.
+    chooseDay(day);
+  });
+  $('simulationPrev').addEventListener('click', () => stepBy(-1));
+  $('simulationNext').addEventListener('click', () => stepBy(1));
+  host.addEventListener('timeline:settings', () => { syncPolicyControls(); if (mode === 'day') { stop(); loadDates(); } });
+  for (const id of ['simulationObservationType', 'simulationSubset']) $(id).addEventListener('change', () => { if (mode === 'day') loadDates(); });
+  $('simulationAnchorPolicy').addEventListener('change', () => { syncPolicyControls(); if (mode === 'day') loadDates(); });
+  $('simulationMethod').addEventListener('change', () => { if (mode === 'day') requestFrame(); });
   function chooseIndex(index, debounce = false, source = 'user') {
     if (!state.items.length) return Promise.resolve(null);
     currentFrame = null;
@@ -373,7 +507,11 @@ export function createTimelineScrubber() {
   window.addEventListener('workspace:simulation-scenario', event => selectScenario(event.detail));
   async function tick(generation) {
     if (!state.playing || generation !== playbackGeneration || document.hidden) return;
-    await chooseIndex((state.index + 1) % state.items.length);
+    if (mode === 'day') {
+      if (!dayItems.length) return stop();
+      if (modelSetting('mapBasis') === 'delivery' && selectedDate>=maxDate) return stop();
+      await chooseDay(dayItems[(dayItems.indexOf(selectedDate) + 1) % dayItems.length]);
+    } else await chooseIndex((state.index + 1) % state.items.length);
     if (state.playing && generation === playbackGeneration) playbackTimer = setTimeout(() => tick(generation), 1500 / state.speed);
   }
   play.addEventListener('click', () => {
@@ -385,8 +523,16 @@ export function createTimelineScrubber() {
     tick(++playbackGeneration);
   });
   $('simulationSpeed').addEventListener('change', event => { state.speed = Number(event.target.value); });
-  slider.addEventListener('input', () => { stop(); clampNotice = ''; chooseIndex(Number(slider.value), true); });
-  slider.addEventListener('change', () => { stop(); clampNotice = ''; chooseIndex(Number(slider.value)); });
+  slider.addEventListener('input', () => {
+    stop(); clampNotice = '';
+    if (mode !== 'day') { chooseIndex(Number(slider.value), true); return; }
+    selectedDate = dayItems[Number(slider.value)] || selectedDate;
+    $('simulationMonth').textContent = selectedDate;
+  });
+  slider.addEventListener('change', () => {
+    stop(); clampNotice = '';
+    if (mode === 'day') chooseDay(dayItems[Number(slider.value)] || selectedDate); else chooseIndex(Number(slider.value));
+  });
   $('simulationMonthPicker').addEventListener('change', event => selectMonth(event.target.value));
   $('simulationRetry').addEventListener('click', () => mode === 'day' && datePicker.disabled ? loadDates() : state.items.length ? requestFrame() : load());
   function applyThresholds() {
@@ -424,7 +570,7 @@ export function createTimelineScrubber() {
     const close = currentFrame?.thresholds?.close_at_or_above_ec_ms_m ?? state.thresholds?.close_above_ec;
     renderGateThresholds(open, close);
     if (currentFrame) status(frameStatus(currentFrame)); else renderStatus();
-    renderBanner();
+    if (mode === 'day') renderDaySlider(); else renderBanner();
     emit('workspace:simulation-unit', { unit: state.unit });
   });
   window.addEventListener('workspace:viewchange', event => { if (event.detail.view !== 'observations') stop(); });
@@ -499,6 +645,7 @@ export function createTimelineScrubber() {
       play.disabled = slider.disabled = false;
       $('simulationModeDay').disabled = false;
       renderBanner();
+      renderMode(mode);
       if (mode === 'day') await loadDates();
       else await requestFrame();
     } catch (error) {

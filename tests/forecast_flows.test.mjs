@@ -224,7 +224,7 @@ test('selecting a station without a model clears the prior prediction, candidate
 test('saved prediction cannot replace a newer form candidate and history rejects rows outside requested filters', async () => {
   const env = environment(), host = new Element(), saved = [];
   const feature = createPredictionHistory(host, { role: () => 'FIELD_STAFF', onSaved: value => saved.push(value) });
-  const all = descendants(host), save = all.find(row => row.textContent === 'Chạy và lưu dự báo vào PostgreSQL');
+  const all = descendants(host), save = all.find(row => row.textContent === 'Chạy và lưu dự báo vào lịch sử');
   feature.setCandidate({ station: 'MyTho', target_month: '2026-11', input_mode: 'ARCHIVE' });
   const saving = save.emit('click'); feature.setCandidate(null);
   env.pending.at(-1).respond({ prediction: prediction(), saved_at: '2026-10-28' }); await saving;
@@ -249,7 +249,7 @@ test('both forecast save actions use the signed session without an API key promp
   assert.equal(request.url, '/api/v1/workspace/multivariate/predict');
   assert.equal(request.options.headers['X-API-Key'], undefined);
   request.respond(prediction()); await submission;
-  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào PostgreSQL');
+  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào lịch sử');
   const saving = save.click(); request = env.pending.at(-1);
   assert.equal(request.options.headers['X-API-Key'], undefined);
   request.respond({ prediction: prediction(), saved_at: '2026-11-16' }); await saving;
@@ -283,7 +283,7 @@ test('failed separate save reports API error and allows retry', async () => {
   assert.equal(ui.all.find(row => row.textContent === 'Tải dự báo JSON ↓').disabled, true);
   ui.persistRun.checked = false;
   submission = ui.form.emit('submit'); env.pending.at(-1).respond(prediction()); await submission;
-  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào PostgreSQL');
+  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào lịch sử');
   let saving = save.click(); env.pending.at(-1).respond({ detail }, false, 401); await saving;
   assert.equal(save.disabled, false);
   assert.match(env.get('multivariateForecastHost').textContent, /Chưa lưu được: Phiên đăng nhập/);
@@ -440,8 +440,8 @@ test('backtest station selection restores saved sensitivity runs to each station
 });
 test('guest forecast runs without saving and does not show save controls', async () => {
   const env = environment(), ui = await loadMultivariate(env, 'PUBLIC');
-  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào PostgreSQL');
-  const persist = ui.all.find(row => row.tagName === 'label' && row.textContent.includes('Lưu lượt chạy vào PostgreSQL'));
+  const save = ui.all.find(row => row.textContent === 'Chạy và lưu dự báo vào lịch sử');
+  const persist = ui.all.find(row => row.tagName === 'label' && row.textContent.includes('Lưu lượt chạy vào lịch sử dự báo'));
   assert.equal(save.hidden, true);
   assert.equal(persist.hidden, true);
   const submission = ui.form.emit('submit');

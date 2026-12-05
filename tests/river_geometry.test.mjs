@@ -98,3 +98,17 @@ test('warning ribbon cuts at the exact EC thresholds instead of only equal-dista
   assert.deepEqual(ribbon[0].geometry.coordinates[0], source.geometry.coordinates[0]);
   assert.deepEqual(ribbon.at(-1).geometry.coordinates.at(-1), source.geometry.coordinates.at(-1));
 });
+
+
+test('withheld river geometry keeps null values instead of manufacturing freshwater', () => {
+  const source = { ...feature([[106, 10], [106.1, 10.1]], 'withheld'), properties: {
+    status: 'WITHHELD', ec_mS_m: null, start_ec_mS_m: null, end_ec_mS_m: null,
+    ec_stops: [{ fraction: 0, ec_mS_m: null }, { fraction: 1, ec_mS_m: null }],
+  } };
+  const result = riverRibbon([source]);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0].geometry, source.geometry);
+  assert.equal(result[0].properties.ec_mS_m, null);
+  assert.equal(result[0].properties.salinity_g_l, null);
+  assert.equal(source.properties.ec_stops.length, 2);
+});

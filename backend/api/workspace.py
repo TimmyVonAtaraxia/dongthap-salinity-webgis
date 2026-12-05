@@ -3,29 +3,51 @@ import csv
 import io
 import json
 from typing import Annotated
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response
 from backend.services import workspace, forecasts, gates, spatial_simulation
 from backend.api.multivariate import router as multivariate_router
 from backend.api.dss_storage import router as dss_storage_router
+from backend.api.station_research import internal_access, router as station_research_router
+from backend.services.station_research import withhold_daily_frame
+from backend.domain import publication, publication_legacy
+from backend.auth.current_user import require_role
+from backend.auth.roles import Role
+from datetime import date
 
 core_router = APIRouter()
 router = APIRouter()
 router.include_router(multivariate_router)
 router.include_router(dss_storage_router)
+router.include_router(station_research_router)
 
 core_router.add_api_route('/summary', workspace.summary, methods=['GET'])
-core_router.add_api_route('/stations', workspace.stations, methods=['GET'])
-core_router.add_api_route(
-    '/stations/{site_code}/observations', workspace.observations, methods=['GET']
-)
-core_router.add_api_route('/experiments/{experiment_id}', workspace.experiment, methods=['GET'])
-core_router.add_api_route('/experiments/{experiment_id}/next-forecast', forecasts.next_forecast, methods=['GET'])
+staff_only = [Depends(require_role(Role.FIELD_STAFF, Role.INSPECTOR))]
+
+
+@core_router.get('/stations')
+def public_stations(internal: bool = Depends(internal_access)):
+    result = workspace.stations()
+    return result if internal or publication.PUBLIC_WATER_READINGS else publication_legacy.metadata_only(result)
+
+
+@core_router.get('/stations/{site_code}/observations')
+def public_observations(site_code: str, date_from: date | None = None, date_to: date | None = None,
+                        internal: bool = Depends(internal_access)):
+    result = workspace.observations(site_code, date_from, date_to)
+    if not internal and not publication.PUBLIC_WATER_READINGS:
+        result = dict(result, items=[], total=0, withheld_rows=result['total'], values_withheld=True,
+                      publication_note=publication_legacy.REASON)
+    return result
+
+
+core_router.add_api_route('/experiments/{experiment_id}', workspace.experiment, methods=['GET'], dependencies=staff_only)
+core_router.add_api_route('/experiments/{experiment_id}/next-forecast', forecasts.next_forecast, methods=['GET'], dependencies=staff_only)
 core_router.add_api_route('/boundaries', workspace.boundaries, methods=['GET'])
 core_router.add_api_route('/gates', workspace.gates, methods=['GET'])
 core_router.add_api_route('/database-gates', workspace.database_gates, methods=['GET'])
-core_router.add_api_route('/future-forecast', forecasts.monthly_estimates, methods=['GET'])
-core_router.add_api_route('/monthly-estimates', forecasts.monthly_estimates, methods=['GET'])
+core_router.add_api_route('/future-forecast', forecasts.monthly_estimates, methods=['GET'], dependencies=staff_only)
+core_router.add_api_route('/monthly-estimates', forecasts.monthly_estimates, methods=['GET'], dependencies=staff_only)
 
 
 @core_router.get('/simulation/corridor')
@@ -34,8 +56,14 @@ def simulation_corridor():
 
 
 @core_router.get('/simulation/timeline')
-def simulation_timeline():
-    return spatial_simulation.simulation_timeline()
+def simulation_timeline(internal: bool = Depends(internal_access)):
+    result = spatial_simulation.simulation_timeline()
+    if internal:
+        return result
+    result = publication_legacy.metadata_only(result)
+    for item in result.get('items', []):
+        item['values_withheld'] = True
+    return result
 
 
 @core_router.get('/simulation/frame')
@@ -43,8 +71,10 @@ def simulation_frame(
     year_month: Annotated[str, Query(pattern=r'^\d{4}-(0[1-9]|1[0-2])$')],
     open_below_ec: Annotated[float, Query(ge=0, allow_inf_nan=False)] = 120.0,
     close_above_ec: Annotated[float, Query(gt=0, allow_inf_nan=False)] = 150.0,
+    internal: bool = Depends(internal_access),
 ):
-    return spatial_simulation.simulation_frame(year_month, open_below_ec, close_above_ec)
+    result = spatial_simulation.simulation_frame(year_month, open_below_ec, close_above_ec)
+    return result if internal else publication_legacy.monthly_frame(result)
 
 
 @core_router.get('/simulation/daily-dates')
@@ -69,9 +99,12 @@ def simulation_daily_frame(
     observation_type: Annotated[str | None, Query(max_length=32)] = None,
     anchor_policy: Annotated[str | None, Query(max_length=16)] = None,
     label_rule: Annotated[str | None, Query(max_length=16)] = None,
+    internal: bool = Depends(internal_access),
 ):
-    return spatial_simulation.simulation_daily_frame(date, open_below_ec, close_above_ec,
-                                                     observation_type, anchor_policy, label_rule)
+    frame = spatial_simulation.simulation_daily_frame(date, open_below_ec, close_above_ec,
+                                                      observation_type, anchor_policy, label_rule)
+    # the daily layer is built from bulletins whose redistribution rights are not established
+    return frame if internal or publication.PUBLIC_WATER_READINGS else withhold_daily_frame(frame)
 
 
 @core_router.get('/database-gates/{gate_code}/candidate-stations')
@@ -114,7 +147,7 @@ async def gate_evaluation(request: Request):
         ) from exc
 
 
-@core_router.get('/monthly-estimates/export')
+@core_router.get('/monthly-estimates/export', dependencies=staff_only)
 def export_estimates(station: str | None = None):
     result = forecasts.monthly_estimates(station)
     stream = io.StringIO(newline='')
@@ -134,7 +167,7 @@ def export_estimates(station: str | None = None):
     )
 
 
-@core_router.get('/artifacts/{experiment_id}/{filename}')
+@core_router.get('/artifacts/{experiment_id}/{filename}', dependencies=staff_only)
 def artifact(experiment_id: str, filename: str):
     return FileResponse(
         workspace.artifact_path(experiment_id, filename),

@@ -13,7 +13,7 @@ export function createPredictionHistory(host, { onSaved, role = getCurrentRole }
     return item ? { site_code: item.site_code } : {};
   };
   const session = [];
-  const saveButton = node("button", "Chạy và lưu dự báo vào PostgreSQL", "secondary");
+  const saveButton = node("button", "Chạy và lưu dự báo vào lịch sử", "secondary");
   saveButton.type = "button"; saveButton.disabled = true;
   const saveStatus = node("p", "Lưu sẽ chạy lại mô hình trên máy chủ với cùng yêu cầu và lưu kết quả máy chủ tạo ra.", "subtle");
   saveStatus.setAttribute("role", "status");
@@ -32,16 +32,16 @@ export function createPredictionHistory(host, { onSaved, role = getCurrentRole }
   const download = node("button", "Tải bảng so sánh CSV", "secondary");
   const clear = node("button", "Xóa bảng so sánh phiên", "text-button");
   download.type = clear.type = "button";
-  comparison.append(summary, node("p", "Chênh lệch chỉ so với lượt đầu cùng trạm, tháng và phiên bản mô hình. Bảng phiên mất khi tải lại trang; lịch sử PostgreSQL được lưu riêng.", "subtle"), comparisonTable, download, clear);
+  comparison.append(summary, node("p", "Chênh lệch chỉ so với lượt đầu cùng trạm, tháng và phiên bản mô hình. Bảng phiên mất khi tải lại trang; lịch sử dự báo đã lưu được giữ riêng.", "subtle"), comparisonTable, download, clear);
   host.append(comparison);
   const history = node("details", undefined, "mv-prediction-history");
-  history.append(node("summary", "Lịch sử dự báo đã lưu trong PostgreSQL"));
+  history.append(node("summary", "Lịch sử dự báo đã lưu"));
   const filters = node("form", undefined, "field-grid");
   const station = node("select"), month = node("input"); month.type = "month";
   station.append(new Option("Tất cả trạm", ""));
   const stationLabel = node("label", "Trạm"), monthLabel = node("label", "Tháng dự báo (để trống: tất cả)");
   stationLabel.append(station); monthLabel.append(month);
-  const reload = node("button", "Tải lịch sử PostgreSQL", "secondary"); reload.type = "submit";
+  const reload = node("button", "Tải lịch sử dự báo", "secondary"); reload.type = "submit";
   filters.append(stationLabel, monthLabel, reload);
   const status = node("p", "Nhấn Tải lịch sử để đọc các dự báo đã lưu.", "subtle"); status.setAttribute("role", "status");
   const tableHost = node("div", undefined, "table-wrap");
@@ -98,7 +98,7 @@ export function createPredictionHistory(host, { onSaved, role = getCurrentRole }
     const expected = { ...(station.value ? { station: station.value } : {}), ...(month.value ? { target_month: month.value } : {}) };
     reload.disabled = previous.disabled = next.disabled = true;
     rows = []; tableHost.replaceChildren(); count.textContent = "Đang tải…";
-    status.textContent = "Đang đọc lịch sử PostgreSQL…";
+    status.textContent = "Đang tải lịch sử dự báo…";
     const params = new URLSearchParams({ limit: "20", offset: String(offset) });
     if (station.value) params.set("station", station.value);
     if (month.value) params.set("target_month", month.value);
@@ -108,7 +108,7 @@ export function createPredictionHistory(host, { onSaved, role = getCurrentRole }
       if (!Array.isArray(data.items) || !Number.isSafeInteger(data.total) || data.total < 0 || data.offset !== offset || data.items.some(item => !validPrediction(item.prediction, { ...expected, ...catalogIdentity(item.prediction?.station) }))) throw new Error("Lịch sử trả về không hợp lệ hoặc không khớp bộ lọc.");
       rows = data.items; total = data.total; renderHistory();
       count.textContent = rows.length ? `${offset + 1}–${offset + rows.length} / ${total} lượt` : "0 lượt";
-      status.textContent = "Lịch sử đã lưu trong PostgreSQL; xem từng lượt để đối chiếu đầu vào và phiên bản mô hình.";
+      status.textContent = "Lịch sử dự báo đã lưu; xem từng lượt để đối chiếu đầu vào và phiên bản mô hình.";
       previous.disabled = offset === 0; next.disabled = offset + rows.length >= total;
     } catch (error) { if (req.isCurrent()) { status.textContent = error.message; count.textContent = "Chưa tải được"; } }
     finally { if (req.isCurrent()) reload.disabled = false; }
