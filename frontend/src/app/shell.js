@@ -82,7 +82,7 @@ export function initObservationsShell() {
   actions.prepend(toggle);
   document.querySelector('#observations .map-scene')?.append(panel);
   void pills;
-  const history = [...document.querySelectorAll('#observations > details.compact-details')].find(d => d.id !== 'stationDetails');
+  const history = [...document.querySelectorAll('#observations > details.compact-details')].find(d => d.querySelector('#databaseHistoryHost'));
   if (history) { const sum = history.querySelector('summary'); if (sum) sum.textContent = 'Lịch sử quan trắc đã lưu'; document.getElementById('stationDetails')?.append(history); }
   // station drawer: opens when a station is chosen
   const details = document.getElementById('stationDetails');

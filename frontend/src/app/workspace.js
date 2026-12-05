@@ -16,6 +16,7 @@ import { showIntake } from "../intake.js";
 import { bindNavigation } from "./navigation.js";
 import { createDatabaseHistory } from "../features/database-history.js";
 import { createFieldMeasurements, createPublicApprovedFieldMeasurements } from "../features/field-measurements.js";
+import { createMeteoEtlPanel } from "../features/meteo-etl-panel.js";
 import { createLoginPanel } from '../auth/login-panel.js';
 import { getCurrentRole, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { roleCanViewSection, ROLE_PUBLIC } from '../auth/auth-roles.js';
@@ -56,6 +57,7 @@ const approvedFieldMeasurements = createPublicApprovedFieldMeasurements($("publi
 let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE_PUBLIC, {
   reloadApproved: () => approvedFieldMeasurements.reload(),
 });
+let meteoEtl = createMeteoEtlPanel($("meteoEtlHost"), { role: getCurrentRole });
 let observations = null;
 let observationsPromise = null;
 let stationPayload = null;
@@ -122,7 +124,7 @@ window.addEventListener('workspace:viewchange', event => {
   if (event.detail?.view === 'hydro') ensureHydro();
   if (event.detail?.view === 'overview' && getCurrentRole() !== ROLE_PUBLIC) renderResearchOverview($('researchOverview'));
   if (event.detail?.view === 'forecasts') renderResearchForecast($('researchForecastHost'));
-  if (event.detail?.view === 'data-quality') { renderSourceCatalog($('sourceCatalogHost')); ensureAvailability(); loadIntakeOnce(); }
+  if (event.detail?.view === 'data-quality') { renderSourceCatalog($('sourceCatalogHost')); ensureAvailability(); loadIntakeOnce(); loadMeteoOnce(); }
   if (event.detail?.view === 'forecasts' && getCurrentRole() !== ROLE_PUBLIC) ensureMultivariate().catch(error => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
@@ -136,9 +138,11 @@ initSidebar();
 initObservationsShell();
 initGateSteps();
 initSubtabs('forecastTabs', 'forecasts', 'research-forecast');
-initSubtabs('dataTabs', 'data-quality', 'availabilityHost', target => { if (target === 'availabilityHost') ensureAvailability(); });
+initSubtabs('dataTabs', 'data-quality', 'availabilityHost', target => { if (target === 'availabilityHost') ensureAvailability(); if (target === 'data-quality') loadMeteoOnce(); });
 let intakeLoaded = false;
 function loadIntakeOnce() { if (!intakeLoaded) { intakeLoaded = true; loadIntake(); } }
+let meteoLoaded = false;
+function loadMeteoOnce() { if (!meteoLoaded && getCurrentRole() !== ROLE_PUBLIC) { meteoLoaded = true; meteoEtl.load(); } }
 bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
 let lastRole = null;
 window.addEventListener('workspace:auth-changed', () => {
@@ -161,11 +165,13 @@ window.addEventListener('workspace:auth-changed', () => {
     databaseHistory?.destroy(); databaseHistory = null;
     multivariate?.clearPrivate();
     dailyForecast.clearPrivate();
+    meteoEtl.clearPrivate();
     window.dispatchEvent(new CustomEvent('workspace:multivariate-clear'));
   }
   hydro?.destroy(); hydro = null;             // panels differ by role (restricted values, downloads)
   availability?.destroy?.(); availability = null;
   intakeLoaded = false;
+  meteoLoaded = false;
   resetResearchPublic();
   for (const id of ['researchOverview', 'researchForecastHost', 'sourceCatalogHost']) $(id).dataset.ready = '';
   if (role !== ROLE_PUBLIC && multivariate) multivariate.load();
