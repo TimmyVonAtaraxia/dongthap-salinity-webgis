@@ -25,6 +25,64 @@ export function filterStations(stations, { group = '', label = '', branch = '', 
     && (!needle || `${s.name} ${s.station_id}`.toLocaleLowerCase('vi').includes(needle)));
 }
 
+export function formatMissingByConfig(missingByConfig) {
+  const entries = Object.entries(missingByConfig || {});
+  if (!entries.length) return '—';
+  const groups = new Map();
+  for (const [cfg, vars] of entries) {
+    const list = Array.isArray(vars) ? vars : [];
+    const sig = list.join(', ');
+    if (!groups.has(sig)) groups.set(sig, { configs: [], vars: list });
+    groups.get(sig).configs.push(cfg);
+  }
+  return Array.from(groups.values())
+    .map(({ configs, vars }) => `${configs.join('/')}: ${vars.length ? vars.join(', ') : 'đủ biến'}`)
+    .join(' · ');
+}
+
+export function summarizeMissingByStation(records) {
+  const list = Array.isArray(records) ? records : [];
+  const hasRf = list.some(r => r?.model_name === 'RF');
+  const source = hasRf ? list.filter(r => r?.model_name === 'RF') : list;
+  const groups = new Map();
+  for (const r of source) {
+    const canonicalMissingSig = JSON.stringify(
+      Object.entries(r.missing_by_config || {}).map(([k, v]) => [k, Array.isArray(v) ? v : []]),
+    );
+    const key = `${r.station_id}|${r.target_type}|${r.forecast_status ?? ''}|${r.data_age ?? ''}|${canonicalMissingSig}`;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        station_id: r.station_id,
+        target_type: r.target_type,
+        horizonsSet: new Set(),
+        datesSet: new Set(),
+        data_age: r.data_age,
+        forecast_status: r.forecast_status,
+        missing_by_config: r.missing_by_config,
+      });
+    }
+    const g = groups.get(key);
+    if (Number.isFinite(Number(r.forecast_horizon)) && Number(r.forecast_horizon) > 0) {
+      g.horizonsSet.add(Number(r.forecast_horizon));
+    }
+    if (r.valid_date) g.datesSet.add(r.valid_date);
+  }
+  return Array.from(groups.values()).map(({ horizonsSet, datesSet, ...rest }) => ({
+    ...rest,
+    horizons: Array.from(horizonsSet).sort((a, b) => a - b),
+    dates: Array.from(datesSet).sort(),
+  }));
+}
+
+function formatMergedTargets(horizons, dates) {
+  if (!dates.length) return horizons.length ? horizons.map(h => `D+${h}`).join(', ') : '—';
+  if (dates.length === 1) {
+    return horizons.length === 1 ? `D+${horizons[0]} (${dates[0]})` : dates[0];
+  }
+  const prefix = horizons.length ? `${horizons.map(h => `D+${h}`).join(', ')} · ` : '';
+  return `${prefix}${dates[0]} → ${dates[dates.length - 1]}`;
+}
+
 function table(headers, rows) {
   const wrap = node('div', undefined, 'table-wrap tall');
   const element = node('table', undefined, 'research-table');
@@ -236,13 +294,13 @@ export async function renderForecastDelivery(host) {
     futureBox.append(node('h3', 'Dự báo tương lai thực sự'),
       node('p', future.counts.issued ? `${future.counts.issued} dự báo nghiên cứu đã tạo.` : 'Chưa phát hành dự báo tương lai: đầu vào hiện tại chưa đủ điều kiện.', 'notice'),
       node('p', future.issue_time ? `Lần kiểm tra: ${new Date(future.issue_time).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (UTC+7). ${future.counts.stations_issuable} trạm đủ dữ liệu.` : future.message, 'subtle'));
-    const blocked = node('details'); blocked.append(node('summary', 'Biến còn thiếu theo trạm và tầm dự báo'));
-    const unique = (future.records || []).filter(r => r.model_name === 'RF');
+    const grouped = summarizeMissingByStation(future.records || []);
+    const blocked = node('details'); blocked.append(node('summary', `Biến còn thiếu theo trạm và tầm dự báo (${grouped.length} dòng)`));
     const names = new Map(audit.stations.map(s => [s.station_id, s.name]));
-    blocked.append(table(['Trạm', 'Loại nhãn', 'Đích', 'Tuổi số đo (ngày)', 'Trạng thái', 'Biến thiếu theo cấu hình'], unique.map(r => [
-      names.get(r.station_id) || r.station_id, LABEL_TEXT[r.target_type], r.valid_date, r.data_age ?? '—',
+    blocked.append(table(['Trạm', 'Loại nhãn', 'Tầm / Ngày đích', 'Tuổi số đo (ngày)', 'Trạng thái', 'Biến thiếu theo cấu hình'], grouped.map(r => [
+      names.get(r.station_id) || r.station_id, LABEL_TEXT[r.target_type], formatMergedTargets(r.horizons, r.dates), r.data_age ?? '—',
       r.forecast_status === 'ISSUED_RESEARCH' ? 'Đã phát hành nghiên cứu' : 'Chưa đủ đầu vào',
-      Object.entries(r.missing_by_config).map(([k, v]) => `${k}: ${v.length ? v.join(', ') : 'đủ biến'}`).join(' · ')])));
+      formatMissingByConfig(r.missing_by_config)])));
     futureBox.append(blocked); host.append(futureBox);
 
     const controls = node('div', undefined, 'forecast-controls');
