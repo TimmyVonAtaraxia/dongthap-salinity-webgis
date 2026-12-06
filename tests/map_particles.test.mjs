@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { riverMotion, windVector, mapWindVector, windAppearance, boundedDelta, createMapParticles, RIVER_PARTICLE_COUNT, RIVER_STREAK_BANDS, WIND_COLOR, windParticleCount, WIND_TRAIL_POINTS, RIVER_TRAIL_POINTS, appendTrailPoint } from '../frontend/src/features/map-particles.js';
+import { riverMotion, windVector, mapWindVector, windAppearance, windSpeedColor, boundedDelta, createMapParticles, RIVER_PARTICLE_COUNT, RIVER_STREAK_BANDS, WIND_COLOR, windParticleCount, WIND_TRAIL_POINTS, RIVER_TRAIL_POINTS, appendTrailPoint } from '../frontend/src/features/map-particles.js';
 
 test('distance-sampled tails retain length at high refresh rates while heads move on every frame', () => {
   const trail = [];
@@ -219,4 +219,13 @@ test('canal particles require explicit selection and reset on a new frame', () =
   h.engine.setFrame(h.frame); h.tick(64); h.tick(80);
   assert.equal(h.riverContext.strokeLog.filter(item => item.style === '#ffffff').length, 4 * RIVER_PARTICLE_COUNT * RIVER_STREAK_BANDS, 'new frame keeps river streaks');
   h.engine.setFrame(null); assert.equal(h.callbacks.size, 0); h.engine.destroy();
+});
+
+test('windSpeedColor maps speed bands (<3, 3-6, >6 m/s) across themes', () => {
+  assert.equal(windSpeedColor(1.5, 'light'), WIND_COLOR);
+  assert.equal(windSpeedColor(1.5, 'dark'), '#67e8f9');
+  assert.equal(windSpeedColor(3.5, 'light'), '#d97706');
+  assert.equal(windSpeedColor(4.2, 'dark'), '#fbbf24');
+  assert.equal(windSpeedColor(6.5, 'light'), '#dc2626');
+  assert.equal(windSpeedColor(7.1, 'satellite'), '#f87171');
 });

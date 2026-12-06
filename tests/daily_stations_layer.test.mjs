@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDailyStationsLayer } from '../frontend/src/features/daily-stations-layer.js';
+import { createDailyStationsLayer, formatStationLabel } from '../frontend/src/features/daily-stations-layer.js';
 import { createSimulationFrameLoader } from '../frontend/src/features/timeline-scrubber.js';
 
 const thresholds = { open_below_ec: 120, close_above_ec: 150 };
@@ -29,4 +29,28 @@ test('loading a day and returning to monthly mode use the corresponding API rout
   assert.equal((await loader.load('2026-02', thresholds)).year_month, '2026-02');
   assert.match(seen[0], /\/simulation\/daily-frame\?date=2026-02-04&/);
   assert.match(seen[1], /\/simulation\/frame\?year_month=2026-02&/);
+});
+
+test('formatStationLabel formats Vietnamese station names with salinity g/L or EC mS/m and handles withheld', () => {
+  const names = new Map([['VAM_KENH', 'Vàm Kênh']]);
+  const row = { station: 'VAM_KENH', ec_mS_m: 312.5, coordinate: [106.7, 10.2] };
+  assert.equal(formatStationLabel(row, 'salinity', names), 'Vàm Kênh · 2 g/L');
+  assert.equal(formatStationLabel(row, 'ec', names), 'Vàm Kênh · 312,5 mS/m');
+  assert.equal(formatStationLabel({ station: 'VAM_KENH', value_withheld: true }, 'salinity', names), 'Vàm Kênh');
+});
+
+test('daily stations layer updates label unit and custom station names cleanly', () => {
+  const map = { addLayer() {} };
+  const stationLayer = createDailyStationsLayer(map);
+  stationLayer.setStationNames([['VAM_KENH', 'Vàm Kênh']]);
+  stationLayer.setFrame({
+    observation_date: '2026-12-06',
+    thresholds: responseThresholds,
+    daily_station_observations: [{ station: 'VAM_KENH', ec_mS_m: 312.5, coordinate: [106.7, 10.2] }],
+  });
+  let feature = stationLayer.layer.getSource().getFeatures()[0];
+  assert.equal(feature.getStyle().getText().getText(), 'Vàm Kênh · 2 g/L');
+  stationLayer.setUnit('ec');
+  feature = stationLayer.layer.getSource().getFeatures()[0];
+  assert.equal(feature.getStyle().getText().getText(), 'Vàm Kênh · 312,5 mS/m');
 });

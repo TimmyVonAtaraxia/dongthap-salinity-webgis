@@ -131,6 +131,12 @@ def map_feature(feature: Annotated[str, Query(max_length=20)], date: Day, intern
     return map_factors.feature_day(feature, date, internal)
 
 
+@router.get('/map/meteo-day')
+def map_meteo_day(date: Day, response: Response):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return map_factors.meteo_day_overlay(date)
+
+
 @router.get('/map/compare')
 def map_compare(station_id: Annotated[str, Query(max_length=80)], internal: Internal,
                 observation_type: str = 'daily_max_2peaks', config: str = 'M1', model: str = 'RF', h: int = 1):

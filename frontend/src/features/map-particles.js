@@ -6,6 +6,11 @@ export function windAppearance(theme) {
   if (theme === 'satellite') return { color: '#b6f1ff', opacity: 0.8, thickness: 1.3 };
   return { color: WIND_COLOR, opacity: 0.55, thickness: 1.1 };
 }
+export function windSpeedColor(speed, theme = 'light') {
+  if (Number.isFinite(speed) && speed > 6) return theme === 'light' ? '#dc2626' : '#f87171';
+  if (Number.isFinite(speed) && speed >= 3) return theme === 'light' ? '#d97706' : '#fbbf24';
+  return windAppearance(theme).color;
+}
 export const MAX_PARTICLE_DT = 0.05;
 export const WIND_TRAIL_POINTS = 34;
 export const RIVER_TRAIL_POINTS = 16;
@@ -85,6 +90,7 @@ export function createMapParticles({ riverCanvas, windCanvas, project, isVisible
   let width = 0, height = 0, ratio = 1, riverPath = null, spans = [], canalPaths = [];
   let riverParticles = [], windParticles = [], intakeParticles = [];
   let raf = null, previous = null, running = false, destroyed = false, motionOverride = null;
+  let currentTheme = 'light';
   let windStyle = windAppearance('light');
   const visible = { river: true, wind: true };
   const clear = context => context?.clearRect(0, 0, width, height);
@@ -222,13 +228,14 @@ export function createMapParticles({ riverCanvas, windCanvas, project, isVisible
     const vector = mapWindVector(frame?.wind, frame?.year_month);
     if (!visible.wind || !vector || vector.speed === 0) return;
     const scale = Math.min(45, 7 + vector.speed * 4) / vector.speed;
+    const color = windSpeedColor(vector.speed, currentTheme);
     for (const particle of windParticles) {
       particle.x += vector.x * scale * dt; particle.y += vector.y * scale * dt; particle.life += dt;
       if (particle.x < 0 || particle.x > width || particle.y < 0 || particle.y > height || particle.life > 7) {
         particle.x = random() * width; particle.y = random() * height; particle.life = 0; particle.trail = [];
       }
       const trail = appendTrailPoint(particle.trail, [particle.x, particle.y], WIND_TRAIL_POINTS);
-      comet(windContext, trail, windStyle.color, windStyle.opacity, windStyle.thickness);
+      comet(windContext, trail, color, windStyle.opacity, windStyle.thickness);
     }
   }
   function permitted() { return !destroyed && running && frame && !moving && !documentRef?.hidden && motionEnabled() && isVisible() && (visible.river || visible.wind); }
@@ -255,7 +262,7 @@ export function createMapParticles({ riverCanvas, windCanvas, project, isVisible
     setIntakeGate(code) { intakeGate = code || null; rebuild(); },
     setVisible(value) { Object.assign(visible, value); drawStill(); resume(); },
     setMotionEnabled(value) { motionOverride = Boolean(value); resume(); },
-    setTheme(theme) { windStyle = windAppearance(theme); resume(); },
+    setTheme(theme) { currentTheme = theme || 'light'; windStyle = windAppearance(currentTheme); resume(); },
     setMoving(value) { moving = Boolean(value); if (!moving) rebuild(); resume(); },
     invalidate() { rebuild(); resume(); },
     resize, start, stop,

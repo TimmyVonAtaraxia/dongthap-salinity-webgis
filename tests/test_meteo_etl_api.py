@@ -9,6 +9,7 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
 from backend.main import app
 from backend.repositories import meteo_etl as repo
+from backend.services import map_factors
 
 
 class PairedMetricsMathTests(unittest.TestCase):
@@ -111,6 +112,148 @@ class MeteoEtlApiTests(unittest.TestCase):
 
         bad_days = self.client.get('/api/v1/meteo/stations/MY_THO/daily?days=999')
         self.assertEqual(bad_days.status_code, 422)
+
+
+class MapFactorsMeteoIntegrationTests(unittest.TestCase):
+    def test_snapshot_mode_skips_meteo_etl_and_keeps_historical_era5(self):
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'snapshot'}), \
+             patch.object(repo, 'daily_window_for_map', side_effect=AssertionError('must not query in snapshot mode')):
+            hist = map_factors.feature_day('wind', '2026-01-15', True)
+            self.assertEqual(hist['status'], 'AVAILABLE')
+            self.assertNotIn('meteo_source', hist)
+            future = map_factors.feature_day('wind', '2026-12-08', True)
+            self.assertEqual(future['status'], 'NO_DATA')
+
+    def test_postgres_mode_overlays_forecast_without_touching_era5_or_ham_luong(self):
+        cua_tieu_rows = {}
+        my_tho_rows = {}
+        tan_chau_rows = {}
+        for day_num in range(1, 10):
+            iso = f'2026-12-0{day_num}'
+            cua_tieu_rows[iso] = {
+                'station_code': 'CUA_TIEU_OFFSHORE',
+                'day': iso,
+                'source_code': 'OPENMETEO_FORECAST_SNAPSHOT',
+                'issue_date': '2026-12-04',
+                'msl_pressure_mean_hpa': 1010.0 + day_num * 0.1,
+                'wind_u_mean_ms': -3.0,
+                'wind_v_mean_ms': -1.0,
+            }
+            my_tho_rows[iso] = {
+                'station_code': 'MY_THO',
+                'day': iso,
+                'source_code': 'OPENMETEO_FORECAST_SNAPSHOT',
+                'issue_date': '2026-12-04',
+                'precip_sum_mm': 2.0,
+                'temp_mean_c': 27.5,
+            }
+            tan_chau_rows[iso] = {
+                'station_code': 'TAN_CHAU',
+                'day': iso,
+                'source_code': 'OPENMETEO_FORECAST_SNAPSHOT',
+                'issue_date': '2026-12-04',
+                'temp_mean_c': 28.1,
+            }
+
+        fake_window = {
+            'CUA_TIEU_OFFSHORE': cua_tieu_rows,
+            'MY_THO': my_tho_rows,
+            'TAN_CHAU': tan_chau_rows,
+        }
+        expected_hist = map_factors.feature_day('wind', '2026-01-15', True)
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'postgres'}), \
+             patch.object(repo, 'daily_window_for_map', return_value=fake_window):
+            hist = map_factors.feature_day('wind', '2026-01-15', True)
+            self.assertEqual(hist['items'], expected_hist['items'])
+            self.assertNotIn('meteo_source', hist)
+
+            wind = map_factors.feature_day('wind', '2026-12-08', False)
+            self.assertEqual(wind['status'], 'AVAILABLE')
+            self.assertIn('không phải ERA5', wind['title'])
+            self.assertNotIn('ERA5 (tái phân tích', wind['title'])
+            self.assertEqual(wind['meteo_source']['source_code'], 'OPENMETEO_FORECAST_SNAPSHOT')
+            self.assertEqual(wind['meteo_source']['issue_date'], '2026-12-04')
+            ct_on = next(i for i in wind['items'] if i['key'] == 'onshore1' and 'cửa Tiểu' in i['point'])
+            hl_on = next(i for i in wind['items'] if i['key'] == 'onshore1' and 'Hàm Luông' in i['point'])
+            self.assertIsNotNone(ct_on['value'])
+            self.assertIsNone(hl_on['value'])
+            self.assertTrue(any(i['key'] == 'speed' and i['value'] is not None for i in wind['items']))
+            self.assertTrue(any(i['key'] == 'from' and i['value'] is not None for i in wind['items']))
+
+            pressure = map_factors.feature_day('pressure', '2026-12-08', False)
+            self.assertEqual(pressure['status'], 'AVAILABLE')
+            self.assertIn('không phải ERA5', pressure['title'])
+            msl3_ct = next(i for i in pressure['items'] if i['key'] == 'msl3' and 'cửa Tiểu' in i['point'])
+            msl3_hl = next(i for i in pressure['items'] if i['key'] == 'msl3' and 'Hàm Luông' in i['point'])
+            self.assertAlmostEqual(msl3_ct['value'], 1010.7, places=4)
+            self.assertIsNone(msl3_hl['value'])
+
+            rain = map_factors.feature_day('rain', '2026-12-08', False)
+            self.assertEqual(rain['status'], 'AVAILABLE')
+            self.assertEqual(next(i for i in rain['items'] if i['key'] == 'rain1')['value'], 2.0)
+            self.assertEqual(next(i for i in rain['items'] if i['key'] == 'rain7')['value'], 14.0)
+
+            temp = map_factors.feature_day('temperature', '2026-12-08', False)
+            self.assertEqual(temp['status'], 'AVAILABLE')
+            self.assertEqual(next(i for i in temp['items'] if i['key'] == 'temp_mytho')['value'], 27.5)
+            self.assertEqual(next(i for i in temp['items'] if i['key'] == 'temp_tanchau')['value'], 28.1)
+
+    def test_postgres_mode_falls_back_cleanly_when_meteo_etl_unavailable(self):
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'postgres'}), \
+             patch.object(repo, 'daily_window_for_map', side_effect=repo.MeteoEtlUnavailableError('down')):
+            wind = map_factors.feature_day('wind', '2026-12-08', True)
+            self.assertEqual(wind['status'], 'NO_DATA')
+
+    def test_meteo_day_overlay_postgres_and_snapshot_fallback(self):
+        client = TestClient(app)
+        sample_rows = [
+            {
+                'station_code': 'CUA_TIEU_OFFSHORE',
+                'station_name': 'Biên biển Cửa Tiểu',
+                'lat': 10.2635,
+                'lon': 106.7504,
+                'axis_role': 'OFFSHORE',
+                'coordinate_quality': 'REFERENCE_GRID',
+                'source_code': 'OPENMETEO_FORECAST_SNAPSHOT',
+                'issue_date': '2026-12-04',
+                'msl_pressure_mean_hpa': 1010.2,
+                'wind_speed_max_ms': 6.0,
+                'wind_u_mean_ms': -3.0,
+                'wind_v_mean_ms': -1.0,
+            },
+            {
+                'station_code': 'MY_THO',
+                'station_name': 'Mỹ Tho (MRC)',
+                'lat': 10.3591,
+                'lon': 106.353,
+                'axis_role': 'MIDSTREAM',
+                'coordinate_quality': 'VERIFIED',
+                'source_code': 'OPENMETEO_FORECAST_SNAPSHOT',
+                'issue_date': '2026-12-04',
+                'precip_sum_mm': 3.3,
+                'temp_mean_c': 26.9,
+            },
+        ]
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'postgres'}), \
+             patch.object(repo, 'map_day_stations', return_value=sample_rows):
+            resp = client.get('/api/v1/workspace/station-research/map/meteo-day?date=2026-12-06')
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual(body['status'], 'AVAILABLE')
+            self.assertEqual(body['summary']['rain_mm'], 3.3)
+            self.assertEqual(body['summary']['temp_c'], 26.9)
+            self.assertIsNotNone(body['summary']['wind_onshore_ms'])
+            self.assertEqual(body['summary']['wind_u_ms'], -3.0)
+            self.assertEqual(body['summary']['wind_v_ms'], -1.0)
+            self.assertIn('2026-12-04', body['summary']['source_label'])
+
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'snapshot'}):
+            hist = client.get('/api/v1/workspace/station-research/map/meteo-day?date=2026-01-15')
+            self.assertEqual(hist.status_code, 200)
+            self.assertEqual(hist.json()['status'], 'AVAILABLE')
+            empty = client.get('/api/v1/workspace/station-research/map/meteo-day?date=2026-12-08')
+            self.assertEqual(empty.status_code, 200)
+            self.assertEqual(empty.json()['status'], 'NO_DATA')
 
 
 if __name__ == '__main__':

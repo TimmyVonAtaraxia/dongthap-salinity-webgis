@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createMeteoEtlPanel } from '../frontend/src/features/meteo-etl-panel.js';
+import { FEATURE_GROUPS, driverRows, panelDate } from '../frontend/src/features/feature-bar.js';
+import { MAP_METEO_CODES, dailyWindForParticles, describeWind, formatMeteoMarkerLabel, formatMeteoStripText, stationWindVisual } from '../frontend/src/features/meteo-map-layer.js';
+import { mapWindVector } from '../frontend/src/features/map-particles.js';
 
 const flush = () => new Promise(setImmediate);
 
@@ -219,4 +222,85 @@ test('Late station response from prior selection cannot overwrite newer station'
   assert.match(host.textContent, /Chi tiết trạm Mỹ Tho \(MRC\)/);
   assert.doesNotMatch(host.textContent, /Chi tiết trạm Biên biển Cửa Tiểu/);
   panel.destroy();
+});
+
+test('feature-bar exports weather group keys, panelDate and driverRows', () => {
+  const weatherGroup = FEATURE_GROUPS.find(([name]) => name === 'Khí tượng');
+  assert.ok(weatherGroup);
+  assert.deepEqual(weatherGroup[1].map(([k]) => k), ['wind', 'pressure', 'rain', 'temperature']);
+  assert.equal(panelDate({ observation_date: '2026-12-08' }), '2026-12-08');
+  assert.equal(panelDate({ year_month: '2026-01' }), '2026-01-15');
+  const rows = driverRows({
+    unit: 'mm',
+    items: [{ label: 'Mưa Mỹ Tho', point: null, value: 2.5, series: [['2026-12-08', 2.5]] }],
+  });
+  assert.equal(rows.length, 1);
+  assert.match(rows[0].text, /Mưa Mỹ Tho/);
+  assert.match(rows[0].value, /2,5 mm/);
+});
+
+test('meteo-map-layer formats concise marker labels and 1-line summary strip', () => {
+  assert.equal(MAP_METEO_CODES.has('CUA_TIEU_OFFSHORE'), true);
+  assert.equal(MAP_METEO_CODES.has('MY_THO'), true);
+  const offLabel = formatMeteoMarkerLabel({
+    station_code: 'CUA_TIEU_OFFSHORE',
+    axis_role: 'OFFSHORE',
+    onshore_ms: 2.34,
+    msl_pressure_mean_hpa: 1010.2,
+  });
+  assert.equal(offLabel, 'Cửa Tiểu · gió +2,3 m/s · 1.010 hPa');
+  const mtLabel = formatMeteoMarkerLabel({
+    station_code: 'MY_THO',
+    axis_role: 'MIDSTREAM',
+    temp_mean_c: 26.88,
+    precip_sum_mm: 3.3,
+  });
+  assert.equal(mtLabel, 'Mỹ Tho · 26,9°C · 3,3 mm');
+  const strip = formatMeteoStripText({
+    date: '2026-12-06',
+    status: 'AVAILABLE',
+    summary: {
+      wind_u_ms: -2.0,
+      wind_v_ms: 1.0,
+      wind_speed_ms: 2.2,
+      wind_dir_from_deg: 117,
+      wind_onshore_ms: 2.3,
+      msl_hpa: 1010.1,
+      temp_c: 26.9,
+      rain_mm: 3.3,
+      source_label: 'Open-Meteo Forecast (ảnh chụp ngày 2026-12-04 · meteo_etl)',
+    },
+  });
+  assert.match(strip, /^Khí tượng 2026-12-06/);
+  assert.match(strip, /Cửa Tiểu: Gió Đông Nam · 2,2 m\/s \(đẩy mạnh vào bờ \+2,3 m\/s\), 1\.010 hPa/);
+  assert.match(strip, /Mỹ Tho: 26,9°C, mưa 3,3 mm/);
+  assert.equal(formatMeteoStripText({ status: 'NO_DATA' }), '');
+
+  const desc = describeWind({ wind_u_ms: 0, wind_v_ms: 2.0, wind_speed_ms: 2.0, wind_onshore_ms: -0.5 });
+  assert.ok(desc);
+  assert.equal(Math.round(desc.towardHeadingDeg), 0);
+
+  const vNorth = stationWindVisual({ wind_u_ms: 0, wind_v_ms: 2.0, wind_speed_mean_ms: 2.0 });
+  assert.ok(vNorth);
+  assert.equal(Math.round(vNorth.towardRad * 100), 0);
+  assert.equal(vNorth.color, '#38bdf8');
+  const vWestMid = stationWindVisual({ wind_u_ms: -4.0, wind_v_ms: 0, wind_speed_mean_ms: 4.0 });
+  assert.ok(Math.abs(vWestMid.towardRad + Math.PI / 2) < 1e-6);
+  assert.equal(vWestMid.color, '#f59e0b');
+  const vStrong = stationWindVisual({ wind_u_ms: -7.0, wind_v_ms: 0, wind_speed_mean_ms: 7.0 });
+  assert.equal(vStrong.color, '#ef4444');
+  assert.equal(stationWindVisual({ temp_mean_c: 27 }), null);
+
+  const windPayload = {
+    status: 'AVAILABLE',
+    summary: { wind_u_ms: -2.4, wind_v_ms: -1.1, wind_speed_ms: 2.64, wind_dir_from_deg: 65, source_label: 'Open-Meteo' },
+  };
+  const dailyWind = dailyWindForParticles(windPayload);
+  assert.ok(dailyWind);
+  const vec = mapWindVector(dailyWind, '2026-12');
+  assert.ok(vec);
+  assert.equal(vec.x, -2.4);
+  assert.equal(vec.y, 1.1);
+  assert.ok(vec.speed > 2.5);
+  assert.equal(dailyWindForParticles({ status: 'NO_DATA' }), null);
 });

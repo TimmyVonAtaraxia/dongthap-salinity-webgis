@@ -51,6 +51,9 @@ export function createStationResearch(map, target, externalLayers = {}) {
   const panel = node('aside', undefined, 'research-panel');
   panel.id = 'researchPanel'; panel.hidden = true; panel.setAttribute('aria-label', 'Danh mục trạm và lớp dữ liệu nghiên cứu');
   host.append(panel);
+  const historyPanel = node('aside', undefined, 'station-history-panel');
+  historyPanel.id = 'stationHistoryPanel'; historyPanel.hidden = true; historyPanel.setAttribute('aria-label', 'Lịch sử số đo trạm');
+  host.append(historyPanel);
 
   const status = node('p', '', 'research-status'); status.setAttribute('role', 'status');
   const layerBox = node('fieldset'); layerBox.append(node('legend', 'Lớp bản đồ'));
@@ -92,7 +95,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
   const chainageBody = node('div'); chainageBox.append(chainageBody);
   panel.append(node('h3', 'Dữ liệu nghiên cứu'), close, status, layerBox, legend, benchmarkBox, chainageBox, scope, branch, search, count, list, detail);
 
-  const setOpen = open => { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); if (open) load(); };
+  const setOpen = open => { panel.hidden = !open; toggle.setAttribute('aria-expanded', String(open)); if (open) { historyPanel.hidden = true; load(); } };
   toggle.addEventListener('click', () => setOpen(panel.hidden));
   close.addEventListener('click', () => { setOpen(false); toggle.focus(); });
   for (const control of [scope, branch, search]) control.addEventListener('input', render);
@@ -365,6 +368,54 @@ export function createStationResearch(map, target, externalLayers = {}) {
     setFrame(value) { frame = value; render(); updateCounter(); },
     setStationsVisible(visible) { layers.stations.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
     showStation(id) { const station = catalog?.stations.find(s => s.station_id === id); if (station) show(station); },
+    async showStationHistory(id) {
+      if (!catalog) {
+        try { await load(); } catch { return; }
+      }
+      const station = catalog?.stations.find(s => s.station_id === id || s.source_codes?.includes(id));
+      if (!station) return;
+      setOpen(false);
+      const gp = host.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
+      const fp = host.querySelector('.feature-panel'); if (fp) fp.hidden = true;
+      const mc = host.querySelector('.meteo-detail-card'); if (mc) mc.hidden = true;
+      historyPanel.hidden = false;
+
+      const closeBtn = node('button', 'Đóng'); closeBtn.type = 'button';
+      closeBtn.addEventListener('click', () => { historyPanel.hidden = true; });
+      const head = node('div', undefined, 'station-history-head');
+      const titleWrap = node('div');
+      titleWrap.append(
+        node('h3', `Lịch sử trạm ${station.name}`),
+        node('p', `${station.branch || 'Sông Tiền'}${station.chainage_km != null ? ` · km ${vi(station.chainage_km)} từ cửa` : ''}`, 'research-small'),
+      );
+      head.append(titleWrap, closeBtn);
+
+      const statistic = node('select'); statistic.setAttribute('aria-label', 'Loại quan trắc');
+      const stats = [...new Set((station.series || []).map(s => s.statistic))];
+      statistic.append(...(stats.length ? stats : ['instantaneous_2hourly']).map(value => option(value, STATISTIC_TEXT[value] || value)));
+      const from = node('input'); from.type = 'date'; from.setAttribute('aria-label', 'Từ ngày');
+      const to = node('input'); to.type = 'date'; to.setAttribute('aria-label', 'Đến ngày');
+      const filterBtn = node('button', 'Lọc'); filterBtn.type = 'button';
+      const researchBtn = node('button', 'Hồ sơ nghiên cứu đầy đủ', 'secondary'); researchBtn.type = 'button';
+      researchBtn.addEventListener('click', () => { historyPanel.hidden = true; show(station); });
+
+      const controls = node('div', undefined, 'station-history-controls');
+      const statLabel = node('label', 'Loại đo'); statLabel.append(statistic);
+      const fromLabel = node('label', 'Từ ngày'); fromLabel.append(from);
+      const toLabel = node('label', 'Đến ngày'); toLabel.append(to);
+      controls.append(statLabel, fromLabel, toLabel, filterBtn);
+
+      const output = node('div', undefined, 'research-history');
+      const loadSeries = () => history(station, { statistic: statistic.value, source: '', date_from: from.value, date_to: to.value }, output);
+      filterBtn.addEventListener('click', loadSeries);
+      statistic.addEventListener('change', loadSeries);
+
+      const footer = node('div', undefined, 'station-history-footer');
+      footer.append(researchBtn);
+      historyPanel.replaceChildren(head, controls, output, footer);
+      loadSeries();
+    },
+    closeHistory() { historyPanel.hidden = true; },
     handleClick(event) {
       const feature = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: layer => Object.values(layers).includes(layer), hitTolerance: 6 });
       if (!feature) return false;

@@ -3,7 +3,7 @@ import Point from 'ol/geom/Point.js';
 import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import { fromLonLat } from 'ol/proj.js';
-import { Style, Circle, Fill, Stroke } from 'ol/style.js';
+import { Style, Circle, Fill, Stroke, Text } from 'ol/style.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { createRequestGate } from '../api.js';
 import { ecWarningLevel } from './gated-waterways.js';
@@ -43,34 +43,73 @@ export function dailyObservationLines(row, frame, unit = 'ec') {
   return lines;
 }
 
+export function formatStationLabel(row, unit = 'salinity', stationNames = null) {
+  const name = stationNames?.get(row.station) || row.name || String(row.station || '').replaceAll('_', ' ');
+  if (row.value_withheld || !Number.isFinite(row.ec_mS_m)) return name;
+  const value = unit === 'salinity'
+    ? `${(row.ec_mS_m * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} g/L`
+    : `${Number(row.ec_mS_m).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} mS/m`;
+  return `${name} · ${value}`;
+}
+
 export function createDailyStationsLayer(map, colors = { safe: '#10b981', caution: '#f59e0b', risk: '#ef4444' }) {
   const source = new VectorSource();
   const layer = new VectorLayer({ source, zIndex: 28 });
   map.addLayer(layer);
   const styles = new Map();
   const requests = createRequestGate();
-  function setFrame(frame) {
-    requests.next();
+  let currentUnit = 'salinity';
+  let currentFrame = null;
+  const stationNames = new Map();
+
+  function render() {
     source.clear();
-    if (!frame?.observation_date) return;
-    for (const row of frame.daily_station_observations) {
+    if (!currentFrame?.observation_date) return;
+    for (const row of currentFrame.daily_station_observations) {
       const ec = row.ec_mS_m;
       if (!row.coordinate?.every(Number.isFinite) || row.coordinate.length !== 2 || (!Number.isFinite(ec) && !row.value_withheld)) continue;
       // a value withheld for rights keeps its position, drawn grey
-      const color = row.value_withheld ? '#64748b' : colors[ecWarningLevel(ec, frame.thresholds)];
+      const color = row.value_withheld ? '#64748b' : colors[ecWarningLevel(ec, currentFrame.thresholds)];
       // A station that is not an anchor keeps its observed colour as a ring only.
       const excluded = row.is_anchor === false;
       // All available values carry warning colour; the outline distinguishes derived/unlinked points.
       const model = ['MODEL','INTERPOLATED_FORECAST'].includes(row.value_basis);
-      const key = `${color}:${excluded}:${model}`;
-      if (!styles.has(key)) styles.set(key, new Style({ image: new Circle({ radius: excluded ? 6 : 7,
-        fill: new Fill({ color }),
-        stroke: new Stroke({ color: excluded || model ? color : '#fff', width: excluded || model ? 3 : 2, lineDash: excluded ? [3, 2] : undefined }),
-      }) }));
+      const label = formatStationLabel(row, currentUnit, stationNames);
+      const key = `${color}:${excluded}:${model}:${label}`;
+      if (!styles.has(key)) styles.set(key, new Style({
+        image: new Circle({ radius: excluded ? 6 : 7,
+          fill: new Fill({ color }),
+          stroke: new Stroke({ color: excluded || model ? color : '#fff', width: excluded || model ? 3 : 2, lineDash: excluded ? [3, 2] : undefined }),
+        }),
+        text: new Text({
+          text: label,
+          font: '600 11px system-ui, sans-serif',
+          offsetY: -14,
+          fill: new Fill({ color: '#0f172a' }),
+          stroke: new Stroke({ color: '#ffffff', width: 3 }),
+          overflow: false,
+        }),
+      }));
       const feature = new Feature({ geometry: new Point(fromLonLat(row.coordinate)), dailyObservation: row });
       feature.setStyle(styles.get(key));
       source.addFeature(feature);
     }
+  }
+  function setFrame(frame) {
+    requests.next();
+    currentFrame = frame || null;
+    render();
+  }
+  function setUnit(unit) {
+    currentUnit = unit === 'ec' ? 'ec' : 'salinity';
+    if (currentFrame) render();
+  }
+  function setStationNames(entries) {
+    stationNames.clear();
+    for (const [id, name] of entries || []) {
+      if (id && name) stationNames.set(id, name);
+    }
+    if (currentFrame) render();
   }
   async function setDate(date) {
     setFrame(null);
@@ -83,5 +122,5 @@ export function createDailyStationsLayer(map, colors = { safe: '#10b981', cautio
       if (req.isCurrent()) throw error;
     }
   }
-  return { layer, setDate, setFrame };
+  return { layer, setDate, setFrame, setUnit, setStationNames };
 }

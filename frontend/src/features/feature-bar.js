@@ -56,7 +56,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   const drawer = node('aside', undefined, 'feature-drawer'); drawer.id = 'featureDrawer'; drawer.hidden = true;
   drawer.setAttribute('aria-label', 'Tùy chọn nâng cao');
   const requests = createRequestGate();
-  let active = 'ec', frame = null;
+  let active = 'salinity', frame = null, legendExpanded = false;
 
   const buttons = new Map();
   for (const [group, items] of FEATURE_GROUPS) {
@@ -71,35 +71,65 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   }
 
   const basis = node('select'); basis.id = 'mapBasis'; basis.setAttribute('aria-label', 'Giá trị hiển thị theo ngày');
-  basis.append(option('delivery', 'Kết quả mô hình đã huấn luyện'), option('observed', 'Số đo để đối chiếu'), option('combined', 'So sánh nghiên cứu cũ'), option('model', 'Mô hình nghiên cứu cũ'));
-  const title = node('strong', 'EC · mS/m'); title.id = 'mapReadingTitle';
+  basis.append(
+    option('delivery', 'Dự báo / Mô hình AI'),
+    option('observed', 'Số đo thực tế'),
+    option('combined', 'Nghiên cứu cũ (đối chiếu)'),
+    option('model', 'Nghiên cứu cũ (mô hình)'),
+  );
+  const title = node('strong', 'Độ mặn quy đổi · g/L'); title.id = 'mapReadingTitle';
+  const barToggle = node('button', 'Thu gọn', 'feature-bar-toggle');
+  barToggle.id = 'featureBarToggle'; barToggle.type = 'button'; barToggle.setAttribute('aria-expanded', 'true');
+  const barHead = node('div', undefined, 'feature-bar-head');
+  barHead.append(title, barToggle);
+  const barBody = node('div', undefined, 'feature-bar-body');
+
   const modeLabel = node('label', 'Loại giá trị'); modeLabel.append(basis);
   const stationSelect = node('select'); stationSelect.id = 'mapStationPicker'; stationSelect.setAttribute('aria-label', 'Tìm trạm để đọc giá trị');
   stationSelect.append(option('', 'Chọn trạm trên bản đồ hoặc tại đây'));
   stationSelect.addEventListener('change', () => window.dispatchEvent(new CustomEvent('workspace:read-station', { detail: { station_id: stationSelect.value } })));
   const stationLabel = node('label', 'Tìm trạm'); stationLabel.append(stationSelect);
-  const instruction = node('p', 'Chọn ngày cần xem, kể cả quá khứ → bấm trạm để đọc giá trị. Dự báo đến 7 ngày sau hôm nay. Bật Nội suy để xem EC dọc sông.', 'map-reading-help');
+
   const toggles = node('div', undefined, 'feature-toggles');
-  for (const [key, label] of [['stations', 'Trạm'], ['interpolation', 'Nội suy'], ['gates', 'Công trình']]) {
+  for (const [key, label] of [['stations', 'Trạm'], ['interpolation', 'Nội suy'], ['meteo', 'Khí tượng'], ['wind', 'Gió']]) {
     const input = node('input'); input.type = 'checkbox'; input.checked = true; input.dataset.toggle = key;
-    if (key === 'gates') setLayer(key, true);
-    input.addEventListener('change', () => { setLayer(key, input.checked); if (key === 'gates') onGatesVisible(input.checked); });
+    input.addEventListener('change', () => setLayer(key, input.checked));
     const wrap = node('label'); wrap.append(input, doc.createTextNode(` ${label}`)); toggles.append(wrap);
   }
+
+  const gatesToggle = node('input'); gatesToggle.type = 'checkbox'; gatesToggle.checked = false; gatesToggle.dataset.toggle = 'gates';
+  setLayer('gates', false);
+  gatesToggle.addEventListener('change', () => { setLayer('gates', gatesToggle.checked); onGatesVisible(gatesToggle.checked); });
+  const gatesWrap = node('label'); gatesWrap.append(gatesToggle, doc.createTextNode(' Hiện lớp công trình thủy lợi'));
+
   const more = node('button', 'Nâng cao'); more.type = 'button'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'featureDrawer');
   more.addEventListener('click', () => { drawer.hidden = !drawer.hidden; more.setAttribute('aria-expanded', String(!drawer.hidden)); });
   const closeDrawer = node('button', 'Đóng nâng cao', 'feature-drawer-close'); closeDrawer.type = 'button';
   closeDrawer.addEventListener('click', () => { drawer.hidden = true; more.setAttribute('aria-expanded', 'false'); more.focus(); });
   drawer.append(closeDrawer);
+
+  barToggle.addEventListener('click', () => {
+    const collapsed = !barBody.hidden;
+    barBody.hidden = collapsed;
+    bar.classList.toggle('is-collapsed', collapsed);
+    barToggle.setAttribute('aria-expanded', String(!collapsed));
+    barToggle.textContent = collapsed ? 'Mở' : 'Thu gọn';
+    if (collapsed) { drawer.hidden = true; more.setAttribute('aria-expanded', 'false'); }
+  });
+
   const contribute = node('a', 'Gửi thông tin công trình', 'feature-contribute'); contribute.href = '#gates';
   contribute.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:gate-submit', { detail: {} })));
   const legend = node('p', '', 'map-reading-legend'); legend.id = 'mapInterpolationReading'; legend.setAttribute('role', 'status');
-  const scale=node('div',undefined,'map-ec-scale');
-  scale.append(node('small','Đường sông: EC (mS/m)'),node('span','0 · 156 · 625 · 938 · ≥1250','map-ec-gradient'),node('small','● Trạm: xanh / vàng / đỏ theo ngưỡng cảnh báo · ■ Cống / công trình'));
-  const findGate=node('button','Tìm cống / công trình'); findGate.type='button';
-  findGate.addEventListener('click',()=>window.dispatchEvent(new CustomEvent('workspace:gate-panel')));
-  bar.append(title, chips, modeLabel, stationLabel, instruction, toggles, findGate, more, contribute);
-  scene.append(legend,scale);
+  legend.addEventListener('click', () => { legendExpanded = !legendExpanded; legend.classList.toggle('is-expanded', legendExpanded); syncReading(); });
+  const scale = node('div', undefined, 'map-ec-scale');
+  const scaleTitle = node('small', 'Đường sông: Độ mặn (g/L)');
+  const scaleTicks = node('span', '0 · 1 · 4 · 6 · ≥8', 'map-ec-gradient');
+  scale.append(scaleTitle, scaleTicks, node('small', '● Trạm: xanh / vàng / đỏ theo ngưỡng cảnh báo'));
+  const findGate = node('button', 'Tìm cống / công trình'); findGate.type = 'button';
+  findGate.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:gate-panel')));
+  barBody.append(chips, modeLabel, stationLabel, toggles, more);
+  bar.append(barHead, barBody);
+  scene.append(legend, scale);
 
   const section = (title, ...items) => { const box = node('section'); box.append(node('h4', title), ...items.filter(Boolean)); return box; };
   const family = node('select'); family.id = 'mapModelFamily'; family.setAttribute('aria-label', 'Họ mô hình'); family.append(option('RF', 'Random Forest'), option('MLP', 'MLP'));
@@ -126,6 +156,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   drawer.append(
     familySection, modelSection, futureSection,
     section('Đại lượng khác', extraChips),
+    section('Công trình thủy lợi', gatesWrap, findGate, contribute),
     anchorSection,
     section('Ngưỡng, đơn vị, hiệu ứng', scene.querySelector('.simulation-hud')),
     section('Kênh và danh mục nghiên cứu', scene.querySelector('.map-waterway-picker'), doc.getElementById('researchCatalogToggle')),
@@ -147,12 +178,15 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     trainingNote.textContent = frame?.training?.status === 'TRAINED_AND_EVALUATED'
       ? `${frame.model.family} đã huấn luyện mới; ${frame.training.artifact?.fit_rows || 0} mẫu đặc trưng (gồm tình huống thiếu lịch sử). Đã đánh giá riêng trên tập kiểm tra theo thời gian. Ngày tương lai dự báo trực tiếp; ngày quá khứ hiển thị kết quả mô hình, không bị số đo ghi đè.`
       : 'Đang chờ gói mô hình huấn luyện mới hoàn tất; không lấy số đo thay cho dự báo.';
-    modeLabel.hidden = stationLabel.hidden = instruction.hidden = !water;
+    modeLabel.hidden = stationLabel.hidden = !water;
     toggles.hidden = !water;
     const reading = interpolationReading(frame, unit, toggles.querySelector('[data-toggle="interpolation"]').checked);
     legend.hidden = !water;
     scale.hidden = !water;
-    legend.textContent = `${reading.label}. ${reading.detail}`;
+    legend.textContent = legendExpanded ? `${reading.label}. ${reading.detail}` : reading.label;
+    legend.title = reading.detail;
+    scaleTitle.textContent = unit === 'salinity' ? 'Đường sông: Độ mặn (g/L)' : 'Đường sông: EC (mS/m)';
+    scaleTicks.textContent = unit === 'salinity' ? '0 · 1 · 4 · 6 · ≥8' : '0 · 156 · 625 · 938 · ≥1250';
     title.textContent = water ? `${quantityLabel(unit)} · ${quantityUnit(unit)} · ${basis.options[basis.selectedIndex]?.textContent || ''}` : buttons.get(active)?.textContent;
     const mapTitle = doc.getElementById('mapQuantityHeading'); if (mapTitle) mapTitle.textContent = water ? `${quantityLabel(unit)} tại trạm và dọc sông` : title.textContent;
     const map = doc.getElementById('researchMap'); if (map) map.setAttribute('aria-label', title.textContent);
@@ -168,15 +202,26 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
       const data = await workspaceAPI(`/station-research/map/feature?${new URLSearchParams({ feature: active, date: day })}`, request);
       if (!request.isCurrent()) return;
       const message = { WITHHELD: 'Nguồn chưa cho phép công bố giá trị. Đăng nhập nội bộ để xem.', NO_DATA: 'Không có số liệu cho ngày này.' }[data.status];
-      panel.replaceChildren(node('h4', data.title), node('p', `Ngày ${day}${frame?.observation_date ? '' : ' (giữa tháng đang xem)'}`),
-        ...(message ? [node('p', message)] : driverRows(data).flatMap(row => [node('p', `${row.text}: ${row.value}`),
-          ...(row.series.length > 1 ? [spark(doc, row.series, day)] : [])])),
+      const head = node('div', undefined, 'feature-panel-head');
+      const closeBtn = node('button', 'Đóng / về Độ mặn', 'feature-panel-close');
+      closeBtn.type = 'button';
+      closeBtn.addEventListener('click', () => select('salinity'));
+      head.append(node('h4', data.title), closeBtn);
+      const sourceBadge = data.meteo_source?.label ? [node('p', `Nguồn dữ liệu: ${data.meteo_source.label}`, 'feature-source-badge')] : [];
+      panel.replaceChildren(head, node('p', `Ngày ${day}${frame?.observation_date ? '' : ' (giữa tháng đang xem)'}`),
+        ...(message ? [node('p', message)] : driverRows(data).map(row => node('p', `${row.text}: ${row.value}`))),
+        ...sourceBadge,
         node('p', data.note, 'research-small'));
     } catch (error) { if (request.isCurrent() && error.name !== 'AbortError') panel.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
   }
 
   function select(key) {
     if (key === 'network') { location.hash = 'hydro'; return; }
+    if (DRIVER_FEATURES.has(key) && active === key) { key = 'salinity'; }
+    if (DRIVER_FEATURES.has(key)) {
+      drawer.hidden = true; more.setAttribute('aria-expanded', 'false');
+      const gp = scene.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
+    }
     active = key;
     window.dispatchEvent(new CustomEvent('workspace:map-quantity', { detail: { key } }));
     for (const [name, button] of buttons) button.setAttribute('aria-pressed', String(name === key));
@@ -185,8 +230,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
       if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
     }
     if (key === 'gates') {
-      const input = toggles.querySelector('[data-toggle="gates"]');
-      input.checked = true; setLayer('gates', true); onGatesVisible(true);
+      gatesToggle.checked = true; setLayer('gates', true); onGatesVisible(true);
       window.dispatchEvent(new CustomEvent('workspace:gate-panel'));
     }
     syncReading(); renderPanel();
@@ -195,6 +239,10 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   window.addEventListener('workspace:simulation-loading', () => { adopt(); frame = null; syncReading(); });
   window.addEventListener('workspace:simulation-frame', event => { adopt(); frame = event.detail; syncReading(); renderPanel(); });
   syncReading();
-  queueMicrotask(adopt);
+  queueMicrotask(() => {
+    adopt();
+    const salRadio = doc.querySelector('input[name="simulationUnit"][value="salinity"]');
+    if (salRadio?.checked) salRadio.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   return { select, element: bar };
 }

@@ -374,3 +374,143 @@ def bias_audit(station_code: str | None = None) -> dict:
         }
 
     return _run_read(_query)
+
+
+def daily_window_for_map(
+    station_codes: tuple[str, ...] | list[str],
+    start_date: date,
+    end_date: date,
+) -> dict[str, dict[str, dict]]:
+    """Return daily meteorology rows keyed by station_code and ISO date for map overlays."""
+    codes = [str(code) for code in station_codes if code]
+    if not codes:
+        return {}
+
+    def _query(conn):
+        fc_rows = conn.execute(
+            """
+            SELECT DISTINCT ON (station_code, target_date)
+                   station_code,
+                   target_date AS day,
+                   'OPENMETEO_FORECAST_SNAPSHOT'::text AS source_code,
+                   issue_date,
+                   precip_sum_mm,
+                   temp_mean_c,
+                   temp_max_c,
+                   temp_min_c,
+                   msl_pressure_mean_hpa,
+                   wind_speed_mean_ms,
+                   wind_speed_max_ms,
+                   wind_dir_dominant_deg,
+                   wind_u_mean_ms,
+                   wind_v_mean_ms,
+                   onshore_wind_mean_ms
+            FROM meteo_etl.daily_forecast_snapshot
+            WHERE station_code = ANY(%s)
+              AND target_date BETWEEN %s AND %s
+              AND quality_flag IN ('VALID', 'PARTIAL_HOURS')
+            ORDER BY station_code, target_date, issue_date DESC, forecast_id DESC
+            """,
+            (codes, start_date, end_date),
+        ).fetchall()
+
+        obs_rows = conn.execute(
+            """
+            SELECT station_code,
+                   obs_date AS day,
+                   source_code,
+                   NULL::date AS issue_date,
+                   precip_sum_mm,
+                   temp_mean_c,
+                   temp_max_c,
+                   temp_min_c,
+                   msl_pressure_mean_hpa,
+                   wind_speed_mean_ms,
+                   wind_speed_max_ms,
+                   wind_dir_dominant_deg,
+                   wind_u_mean_ms,
+                   wind_v_mean_ms,
+                   onshore_wind_mean_ms
+            FROM meteo_etl.v_daily_observed_best
+            WHERE station_code = ANY(%s)
+              AND obs_date BETWEEN %s AND %s
+            ORDER BY station_code, obs_date
+            """,
+            (codes, start_date, end_date),
+        ).fetchall()
+
+        out: dict[str, dict[str, dict]] = {}
+        for row in (*fc_rows, *obs_rows):
+            clean = _serialize_row(row)
+            if not clean:
+                continue
+            station_map = out.setdefault(clean['station_code'], {})
+            station_map[clean['day']] = clean
+        return out
+
+    return _run_read(_query)
+
+
+def map_day_stations(target_day: date) -> list[dict]:
+    """Return one merged daily meteorology row per active station (observed > forecast snapshot)."""
+    def _query(conn):
+        rows = conn.execute(
+            """
+            SELECT s.station_code,
+                   s.station_name,
+                   s.lat,
+                   s.lon,
+                   s.axis_role,
+                   s.coordinate_quality,
+                   CASE
+                     WHEN obs.station_code IS NOT NULL THEN obs.source_code
+                     WHEN fc.station_code IS NOT NULL THEN 'OPENMETEO_FORECAST_SNAPSHOT'
+                     ELSE NULL
+                   END AS source_code,
+                   CASE
+                     WHEN obs.station_code IS NOT NULL THEN NULL::date
+                     ELSE fc.issue_date
+                   END AS issue_date,
+                   COALESCE(obs.precip_sum_mm, fc.precip_sum_mm) AS precip_sum_mm,
+                   COALESCE(obs.temp_mean_c, fc.temp_mean_c) AS temp_mean_c,
+                   COALESCE(obs.temp_max_c, fc.temp_max_c) AS temp_max_c,
+                   COALESCE(obs.temp_min_c, fc.temp_min_c) AS temp_min_c,
+                   COALESCE(obs.msl_pressure_mean_hpa, fc.msl_pressure_mean_hpa) AS msl_pressure_mean_hpa,
+                   COALESCE(obs.wind_speed_mean_ms, fc.wind_speed_mean_ms) AS wind_speed_mean_ms,
+                   COALESCE(obs.wind_speed_max_ms, fc.wind_speed_max_ms) AS wind_speed_max_ms,
+                   COALESCE(obs.wind_dir_dominant_deg, fc.wind_dir_dominant_deg) AS wind_dir_dominant_deg,
+                   COALESCE(obs.wind_u_mean_ms, fc.wind_u_mean_ms) AS wind_u_mean_ms,
+                   COALESCE(obs.wind_v_mean_ms, fc.wind_v_mean_ms) AS wind_v_mean_ms,
+                   COALESCE(obs.onshore_wind_mean_ms, fc.onshore_wind_mean_ms) AS onshore_wind_mean_ms
+            FROM meteo_etl.meteo_station s
+            LEFT JOIN meteo_etl.v_daily_observed_best obs
+              ON obs.station_code = s.station_code AND obs.obs_date = %s
+            LEFT JOIN LATERAL (
+                SELECT f.station_code,
+                       f.issue_date,
+                       f.precip_sum_mm,
+                       f.temp_mean_c,
+                       f.temp_max_c,
+                       f.temp_min_c,
+                       f.msl_pressure_mean_hpa,
+                       f.wind_speed_mean_ms,
+                       f.wind_speed_max_ms,
+                       f.wind_dir_dominant_deg,
+                       f.wind_u_mean_ms,
+                       f.wind_v_mean_ms,
+                       f.onshore_wind_mean_ms
+                FROM meteo_etl.daily_forecast_snapshot f
+                WHERE f.station_code = s.station_code
+                  AND f.target_date = %s
+                  AND f.quality_flag IN ('VALID', 'PARTIAL_HOURS')
+                ORDER BY f.issue_date DESC, f.forecast_id DESC
+                LIMIT 1
+            ) fc ON true
+            WHERE s.is_active
+            ORDER BY s.station_code
+            """,
+            (target_day, target_day),
+        ).fetchall()
+        return [_serialize_row(r) for r in rows]
+
+    return _run_read(_query)
