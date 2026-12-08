@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
-from backend.services import map_factors, research_forecast
+from backend.services import map_factors, research_forecast, station_page
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -33,6 +33,36 @@ def observations(station_id: str, internal: Internal, source: Text = None, param
                  date_from: Day | None = None, date_to: Day | None = None, depth_m: Annotated[float | None, Query(ge=0, allow_inf_nan=False)] = None,
                  quality: Text = None, offset: Annotated[int, Query(ge=0)] = 0, limit: Annotated[int, Query(ge=1, le=20000)] = 500):
     return research.history(station_id, internal, source, parameter, statistic, date_from, date_to, depth_m, quality, offset, limit)
+
+
+VarList = Annotated[str, Query(max_length=400)]
+Statistic = Literal['at_07h', 'daily_max']
+Resolution = Literal['auto', 'hour', 'day', 'week', 'month']
+
+
+@router.get('/stations/{station_id}/page')
+def station_page_info(station_id: str, internal: Internal):
+    return station_page.page(station_id, internal)
+
+
+@router.get('/stations/{station_id}/latest')
+def station_page_latest(station_id: str, internal: Internal):
+    return station_page.latest(station_id, internal)
+
+
+@router.get('/stations/{station_id}/series')
+def station_page_series(station_id: str, internal: Internal, date_from: Day, date_to: Day, vars: VarList = 'salinity',
+                        resolution: Resolution = 'auto', statistic: Statistic = 'at_07h'):
+    return station_page.series(station_id, internal, vars, date_from, date_to, resolution, statistic)
+
+
+@router.get('/stations/{station_id}/series.csv')
+def station_page_csv(station_id: str, internal: Internal, date_from: Day, date_to: Day, vars: VarList = 'salinity',
+                     resolution: Resolution = 'auto', statistic: Statistic = 'at_07h'):
+    result = station_page.series(station_id, internal, vars, date_from, date_to, resolution, statistic)
+    name = station_page.csv_filename(station_id, date_from, date_to, result['resolution'])
+    return Response(station_page.series_csv(result, internal), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
 
 
 @router.get('/series')

@@ -1,10 +1,10 @@
--- Rollback migration 51. Chay qua: python scripts/db/rollback_meteo_daily_etl.py --apply
+-- Rollback migration 52. Chay qua: python scripts/db/rollback_meteo_daily_etl.py --apply
 -- Mac dinh tu choi neu schema da co du lieu khi tuong (tranh mat du lieu thu thap).
 -- Muon xoa ca du lieu: chay script voi --force-drop-data (co chu dich).
 DO $$
 BEGIN
     IF current_database() <> 'dongthap_gis' THEN
-        RAISE EXCEPTION 'Rollback 51 chi chay tren dongthap_gis. Dang o: %', current_database();
+        RAISE EXCEPTION 'Rollback 52 chi chay tren dongthap_gis. Dang o: %', current_database();
     END IF;
     IF to_regnamespace('meteo_etl') IS NULL THEN
         RAISE EXCEPTION 'Schema meteo_etl khong ton tai; khong co gi de rollback.';

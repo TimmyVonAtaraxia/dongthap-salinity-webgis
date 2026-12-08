@@ -84,8 +84,12 @@ body[data-view="overview"] main.shell > * { grid-column: 1 / -1; min-width: 0; }
 
 /* ---- observations: map as the workspace ---- */
 body[data-view="observations"] main.shell { padding: 0; overflow: hidden; }
-body[data-view="observations"] #observations { position: relative; height: 100%; margin: 0; }
-body[data-view="observations"] #observations .map-layout { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; gap: 0; }
+body[data-view="observations"] #observations { position: relative; height: 100%; margin: 0; overflow-y: auto; }
+body[data-view="observations"] #observations .station-dock { padding: var(--s-4) var(--s-5) 48px; background: var(--color-paper); }
+body[data-view="observations"] #observations .station-dock-pick { display: inline-grid; gap: 2px; font-size: 12px; }
+body[data-view="observations"] #observations .station-dock-pick select { padding: 5px 6px; font: inherit; min-width: 260px; }
+body[data-view="observations"] #observations .station-dock .station-dock-body { max-width: 1100px; margin: 0; padding: 0; }
+body[data-view="observations"] #observations .map-layout { height: 100%; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; gap: 0; }
 body[data-view="observations"] #observations .map-layout:not(.stations-collapsed) { grid-template-columns: 280px minmax(0, 1fr); }
 body[data-view="observations"] #observations .station-panel { border-radius: 0; border: 0; border-right: 1px solid var(--line); overflow: auto; }
 body[data-view="observations"] #observations .map-panel { height: 100%; border: 0; border-radius: 0; margin: 0; min-height: 0; display: flex; flex-direction: column; }

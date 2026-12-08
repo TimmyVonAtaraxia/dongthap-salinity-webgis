@@ -1,0 +1,53 @@
+// Pure helpers of the station page: resolution choice, ranges, query and frames. No DOM here so node can test it.
+const DAY = 86_400_000;
+const utc = day => Date.parse(`${day}T00:00:00Z`);
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+
+export const spanDays = (from, to) => Math.round((utc(to) - utc(from)) / DAY) + 1;
+
+// Same rule as the server (station_page.resolve_resolution); the server's answer is what is shown.
+export function chooseResolution(span, hourlyAvailable) {
+  if (span <= 2 && hourlyAvailable) return 'hour';
+  return span <= 62 ? 'day' : 'week';
+}
+
+export function monthRange(yearMonth) {
+  const [year, month] = yearMonth.split('-').map(Number);
+  return { date_from: `${yearMonth}-01`, date_to: iso(Date.UTC(year, month, 0)) };
+}
+
+export function defaultRange(endDay, days = 30) {
+  return { date_from: iso(utc(endDay) - (days - 1) * DAY), date_to: endDay };
+}
+
+export const csvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}.csv`;
+
+export function seriesQuery({ vars, from, to, resolution = 'auto', statistic = 'at_07h' }) {
+  return new URLSearchParams({ date_from: from, date_to: to, vars: vars.join(','), resolution, statistic }).toString();
+}
+
+// One chart frame per physical unit so values of different units never share an axis.
+export function unitFrames(variables) {
+  const frames = [];
+  const withheld = [];
+  for (const variable of variables) {
+    if (variable.withheld) { withheld.push(variable); continue; }
+    const frame = frames.find(f => f.unit === variable.unit);
+    if (frame) frame.variables.push(variable); else frames.push({ unit: variable.unit, variables: [variable] });
+  }
+  return { frames, withheld };
+}
+
+// Runs of real values; a day without a value ends the run and is listed as a gap (never plotted as zero).
+export function segments(points) {
+  const runs = [];
+  const gaps = [];
+  let current = [];
+  for (const point of points) {
+    if (point.status === 'OK' && Number.isFinite(point.value)) { current.push({ t: utc(point.time.slice(0, 10)) + (point.time.length > 10 ? Date.parse(`1970-01-01T${point.time.slice(11, 16)}:00Z`) : 0), v: point.value, time: point.time }); continue; }
+    if (current.length) { runs.push(current); current = []; }
+    gaps.push({ time: point.time, status: point.status });
+  }
+  if (current.length) runs.push(current);
+  return { segments: runs, gaps };
+}

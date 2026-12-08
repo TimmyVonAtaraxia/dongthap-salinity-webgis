@@ -1,4 +1,4 @@
-"""Reverse migration 51 (schema meteo_etl). Default is a plan only.
+"""Reverse migration 52 (schema meteo_etl). Default is a plan only.
 
 Refuses to drop the schema when it already holds collected weather data,
 unless --force-drop-data is given on purpose.
@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from run_webgis import load_local_env
 
-VERSION = '51_meteo_daily_etl'
-FORWARD = ROOT / 'sql/51_meteo_daily_etl.sql'
-REVERSE = ROOT / 'sql/51_meteo_daily_etl_down.sql'
+VERSION = '52_meteo_daily_etl'
+FORWARD = ROOT / 'sql/52_meteo_daily_etl.sql'
+REVERSE = ROOT / 'sql/52_meteo_daily_etl_down.sql'
 
 
 def main():
@@ -40,7 +40,7 @@ def main():
         existing = conn.execute('SELECT sha256 FROM dss_reference.schema_migrations WHERE version=%s',
                                 (VERSION,)).fetchone()
         if existing is None or existing[0] != digest:
-            raise ValueError('Migration 51 is not recorded with this checksum; refusing rollback.')
+            raise ValueError('Migration 52 is not recorded with this checksum; refusing rollback.')
         if args.force_drop_data:
             conn.execute("SET LOCAL meteo_etl.force_drop_data = 'on'")
         conn.execute(REVERSE.read_text(encoding='utf-8'))

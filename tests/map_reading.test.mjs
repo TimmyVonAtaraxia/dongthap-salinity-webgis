@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stationReading, interpolationReading } from '../frontend/src/features/map-reading.js';
+import { stationReading, interpolationReading, stationPageUrl, popupGroups } from '../frontend/src/features/map-reading.js';
 import { dailyProfileData } from '../frontend/src/features/river-profile.js';
 
 const station = { station_id: 'A', name: 'Trạm A' };
@@ -19,6 +19,38 @@ test('missing and restricted observations have different explicit explanations',
 test('a reconstructed value and converted EC are never labelled direct measurements', () => {
   assert.match(stationReading(station,frame({ec_mS_m:20,value_basis:'MODEL'})).kind,/không phải số đo/);
   assert.match(stationReading(station,frame({ec_mS_m:20,converted_from_g_l:true})).kind,/quy đổi/);
+});
+test('card keeps one short label next to the value and moves the long wording to the tooltip', () => {
+  const future = { ...frame({ec_mS_m:20,value_basis:'MODEL'}), delivery_kind:'FUTURE_FORECAST', model:{horizon:3} };
+  const r = stationReading(station, future);
+  assert.equal(r.label,'Dự báo D+3'); assert.match(r.tooltip,/Dự báo tương lai · nghiên cứu/); assert.match(r.tooltip,/Nguồn: /);
+  assert.equal(stationReading(station, frame({ec_mS_m:5,value_basis:'OBSERVED'})).label,'Thực đo');
+  assert.equal(stationReading(station, frame({ec_mS_m:5,converted_from_g_l:true})).label,'Ước tính');
+  assert.equal(stationReading(station, frame({ec_mS_m:5,value_basis:'MODEL'})).label,'Ước tính');
+  assert.equal(stationReading(station, {...frame({ec_mS_m:5,value_basis:'MODEL'}),forecast:{status:'POSTHOC_RECONSTRUCTION'}}).label,'Tái dựng');
+  assert.equal(stationReading(station, frame()).label,'');
+});
+test('station page link carries the station and the viewed day', () => {
+  assert.equal(stationPageUrl('VAM_KENH','2026-03-05'),'station.html?id=VAM_KENH&date=2026-03-05');
+  assert.equal(stationPageUrl('A B'),'station.html?id=A+B');
+});
+test('popup lists every variable by group; missing is explicit, zero is a value, restricted is marked', () => {
+  const v = (id, group, label, unit, status, value, extra = {}) => ({ id, group, label, unit, withheld: false, status, points: [{ time: '2026-03-05', value, status }], ...extra });
+  const groups = popupGroups({ variables: [
+    v('salinity', 'SALINITY', 'Độ mặn', 'g/L', 'OK', 0), v('ec', 'SALINITY', 'EC', 'mS/m', 'NO_DATA', null),
+    v('tide_max', 'HYDRO_TIDE', 'Triều cao nhất', 'cm', 'OK', 232.44),
+    { id: 'q_kratie', group: 'HYDRO_TIDE', label: 'Q Kratie', unit: 'm³/s', withheld: true, status: 'WITHHELD', points: [] }] });
+  assert.deepEqual(groups.map(g => g.key), ['SALINITY', 'HYDRO_TIDE']);      // METEO has no value: group not listed
+  assert.deepEqual(groups[0].rows.map(r => r.text), ['0 g/L']);               // no-data EC row not listed
+  assert.equal(groups[1].rows[0].text, '232,44 cm');
+  assert.equal(groups[1].rows[1].text, 'Nội bộ (cần đăng nhập)');
+  assert.match(groups[1].rows[1].label, /Lưu lượng Kratie \(m³\/s\) · nội bộ/);
+  assert.ok(groups.every(g => g.rows.every(r => r.text !== '—')));
+  assert.doesNotMatch(popupGroups({ variables: [{ id: 'salinity', group: 'SALINITY', unit: 'g/L (derived from ec_unified: EC x 0.0064)', points: [{ status: 'OK', value: 1 }] }] })[0].rows[0].text, /derived/);
+});
+test('a forecast is never labelled as a measurement', () => {
+  const future = { ...frame({ec_mS_m:20,value_basis:'MODEL'}), delivery_kind:'FUTURE_FORECAST', model:{horizon:1} };
+  assert.doesNotMatch(stationReading(station, future).label,/Thực đo/);
 });
 const piece = (status,ec) => ({properties:{status,ec_mS_m:ec,system:'S',system_label:'Sông Tiền',chainage_km:5,left_anchor:{station:'A',value_basis:'OBSERVED'},right_anchor:{station:'B',value_basis:'OBSERVED'}}});
 test('legend identifies quantity, river and observations; withheld geometry is not claimed as EC interpolation', () => {

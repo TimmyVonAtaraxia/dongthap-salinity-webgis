@@ -1,18 +1,18 @@
--- 51: Schema meteo_etl cho ETL khi tuong hang ngay (Open-Meteo Forecast + ERA5 Archive).
--- Chay qua: python scripts/db/apply_dss_migration.py --file sql/51_meteo_daily_etl.sql --version 51_meteo_daily_etl --apply
+-- 52: Schema meteo_etl cho ETL khi tuong hang ngay (Open-Meteo Forecast + ERA5 Archive).
+-- Chay qua: python scripts/db/apply_dss_migration.py --file sql/52_meteo_daily_etl.sql --version 52_meteo_daily_etl --apply
 -- Chi TAO MOI schema meteo_etl. Khong sua bang public.*, dss_reference.*, webgis_*.
--- Rollback: python scripts/db/rollback_meteo_daily_etl.py --apply (dung sql/51_meteo_daily_etl_down.sql).
+-- Rollback: python scripts/db/rollback_meteo_daily_etl.py --apply (dung sql/52_meteo_daily_etl_down.sql).
 
 DO $$
 BEGIN
     IF current_database() <> 'dongthap_gis' THEN
-        RAISE EXCEPTION 'Migration 51 chi chay tren dongthap_gis. Dang o: %', current_database();
+        RAISE EXCEPTION 'Migration 52 chi chay tren dongthap_gis. Dang o: %', current_database();
     END IF;
     IF to_regnamespace('meteo_etl') IS NOT NULL THEN
-        RAISE EXCEPTION 'Schema meteo_etl da ton tai; khong chay lai migration 51.';
+        RAISE EXCEPTION 'Schema meteo_etl da ton tai; khong chay lai migration 52.';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'postgis') THEN
-        RAISE EXCEPTION 'Can PostGIS truoc khi chay migration 51.';
+        RAISE EXCEPTION 'Can PostGIS truoc khi chay migration 52.';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'webgis_reader') THEN
         RAISE EXCEPTION 'Thieu role webgis_reader (sql/31_database_security.sql).';

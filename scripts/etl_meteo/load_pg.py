@@ -3,28 +3,18 @@ from __future__ import annotations
 
 from datetime import date
 import json
-import os
 from typing import Sequence
 
 import pandas as pd
 import psycopg
 
-from run_webgis import load_local_env
+from scripts.db.pipeline_conn import connect_pipeline
 from scripts.etl_meteo.config import METEO_VALUE_COLUMNS, MeteoStation
 
 
 def connect_pg() -> psycopg.Connection:
-    load_local_env()
-    return psycopg.connect(
-        host=os.getenv("PGHOST", "127.0.0.1"),
-        port=os.getenv("PGPORT", "5432"),
-        dbname=os.getenv("PGDATABASE", "dongthap_gis"),
-        user=os.getenv("PGUSER", "postgres"),
-        password=os.getenv("PGPASSWORD") or None,
-        connect_timeout=10,
-        application_name="meteo_daily_etl",
-        options="-c statement_timeout=60000 -c lock_timeout=10000",
-    )
+    """Log in as the dedicated ETL role (default meteo_etl_loader), never as postgres."""
+    return connect_pipeline("METEO_ETL", "meteo_etl_loader", "meteo_daily_etl")
 
 
 def fetch_active_stations(conn: psycopg.Connection) -> list[MeteoStation]:
