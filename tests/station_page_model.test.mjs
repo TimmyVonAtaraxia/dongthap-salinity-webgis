@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { chooseResolution, spanDays, monthRange, csvName, seriesQuery, unitFrames, segments, defaultRange } from '../frontend/src/features/station-page-model.js';
+
+test('auto resolution follows the span and whether any chosen variable has hourly data', () => {
+  assert.equal(chooseResolution(2, true), 'hour');
+  assert.equal(chooseResolution(2, false), 'day');
+  assert.equal(chooseResolution(62, true), 'day');
+  assert.equal(chooseResolution(63, true), 'week');
+  assert.equal(spanDays('2026-03-01', '2026-03-31'), 31);
+});
+
+test('month shortcut covers the whole month including leap February', () => {
+  assert.deepEqual(monthRange('2026-03'), { date_from: '2026-03-01', date_to: '2026-03-31' });
+  assert.equal(monthRange('2028-02').date_to, '2028-02-29');
+});
+
+test('csv name carries station, range and the resolution the server applied', () => {
+  assert.equal(csvName('VAM_KENH', '2026-03-01', '2026-03-31', 'day'), 'VAM_KENH_2026-03-01_2026-03-31_day.csv');
+});
+
+test('query keeps exactly the active filter so the table, chart and csv agree', () => {
+  const q = seriesQuery({ vars: ['salinity', 'tide_max'], from: '2026-03-01', to: '2026-03-31', resolution: 'auto', statistic: 'at_07h' });
+  assert.equal(q, 'date_from=2026-03-01&date_to=2026-03-31&vars=salinity%2Ctide_max&resolution=auto&statistic=at_07h');
+});
+
+test('one frame per unit; a withheld variable gets no frame and is listed instead', () => {
+  const result = unitFrames([
+    { id: 'salinity', unit: 'g/L', withheld: false }, { id: 'ec', unit: 'mS/m', withheld: false },
+    { id: 'tide_max', unit: 'cm', withheld: false }, { id: 'tide_range', unit: 'cm', withheld: false },
+    { id: 'q_kratie', unit: 'm³/s', withheld: true }]);
+  assert.deepEqual(result.frames.map(f => [f.unit, f.variables.map(v => v.id)]), [['g/L', ['salinity']], ['mS/m', ['ec']], ['cm', ['tide_max', 'tide_range']]]);
+  assert.deepEqual(result.withheld.map(v => v.id), ['q_kratie']);
+});
+
+test('a missing day breaks the line and is marked; zero stays a real value', () => {
+  const out = segments([
+    { time: '2026-03-01', value: 0, status: 'OK' }, { time: '2026-03-02', value: 2, status: 'OK' },
+    { time: '2026-03-03', value: null, status: 'NO_DATA' }, { time: '2026-03-04', value: 3, status: 'OK' },
+    { time: '2026-03-05', value: null, status: 'WITHHELD' }]);
+  assert.deepEqual(out.segments.map(s => s.map(p => p.v)), [[0, 2], [3]]);
+  assert.deepEqual(out.gaps.map(g => [g.time, g.status]), [['2026-03-03', 'NO_DATA'], ['2026-03-05', 'WITHHELD']]);
+});
+
+test('default range is the 30 days ending at the requested day', () => {
+  assert.deepEqual(defaultRange('2026-03-31'), { date_from: '2026-03-02', date_to: '2026-03-31' });
+});

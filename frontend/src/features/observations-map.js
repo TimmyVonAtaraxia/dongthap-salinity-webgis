@@ -29,7 +29,9 @@ import { createStationResearch } from './station-research.js';
 import { createFeatureBar } from './feature-bar.js';
 import { createGateReviewLayer } from './gate-review-layer.js';
 import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js';
-import { stationReading, quantityLabel, frameMoment } from './map-reading.js';
+import { createStationDock } from './station-data-dock.js';
+import { workspaceAPI } from '../shared/workspace-api.js';
+import { stationReading, popupGroups, quantityLabel, frameMoment } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -218,6 +220,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   readingCard.hidden = true; readingCard.setAttribute('aria-label', 'Giá trị tại trạm đang chọn'); readingCard.setAttribute('aria-live', 'polite');
   scene?.append(readingCard);
   let readingStation = null;
+  const allCache = new Map();
+  let stationDock = { show() {} };
   function readStation(station, move = false) {
     if (!station) return;
     const gp = scene?.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
@@ -229,18 +233,42 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const r = stationReading(station, frame, displayUnit);
     const close = node('button', 'Đóng thẻ trạm'); close.type = 'button';
     close.addEventListener('click', () => { readingStation = null; readingCard.hidden = true; });
-    const history=node('button','Xem số đo lịch sử','map-history-button'); history.type='button';
-    history.addEventListener('click',()=>{ readingStation=null; readingCard.hidden=true; stationResearch.showStationHistory?.(station.station_id); });
-    readingCard.replaceChildren(close, node('h3', r.name), node('strong', frame ? r.value : 'Đang tải giá trị của ngày đã chọn…', 'map-reading-value'),
-      node('p', r.time), node('p', `Loại giá trị: ${r.kind}`), node('p', `Nguồn: ${r.source}`),
+    const history = node('button', 'Xem dữ liệu và biểu đồ ↓', 'map-history-button'); history.type = 'button';
+    history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date));
+    const valueLine = node('div', undefined, 'map-reading-line');
+    const badge = r.label && frame ? node('span', r.label, 'map-reading-badge') : null;
+    valueLine.append(node('strong', frame ? r.value : 'Đang tải giá trị của ngày đã chọn…', 'map-reading-value'), ...(badge ? [badge] : []));
+    valueLine.title = r.tooltip;      // the long "kind / source" wording lives here and on the station page
+    readingCard.replaceChildren(close, node('h3', r.name), valueLine,
+      node('p', r.time),
       ...(r.note ? [node('p',r.note)] : []),
       history,
       ...(r.row?.converted_from_g_l && displayUnit === 'ec' ? [node('small', 'EC ước tính từ độ mặn theo hệ số 0,0064 g/L trên 1 mS/m; không phải phép đo EC trực tiếp.')] : []));
+    // every quantity of the station for the viewed day, grouped; no need to leave the map
+    const day = frame?.observation_date;
+    if (day && station.station_id) {
+      const box = node('div', 'Đang đọc các đại lượng của trạm…', 'map-reading-all');
+      readingCard.insertBefore(box, history);
+      const key = `${station.station_id}|${day}|${sessionStorage.getItem('webgis.access_token') ? 'in' : 'out'}`;   // rights differ by login
+      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/series?${new URLSearchParams({ vars: 'all', date_from: day, date_to: day, resolution: 'day', statistic: 'at_07h' })}`, { timeoutMs: 60_000 });
+      allCache.set(key, loaded);
+      loaded.then(result => {
+        if (readingStation !== station) return;
+        const groups = popupGroups(result, r.row?.value_withheld ? null : r.row?.ec_mS_m);
+        if (!groups.length) { box.textContent = 'Chưa có số liệu nào của trạm cho ngày này.'; return; }
+        box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.rows.map(row => {
+          const line = node('div', undefined, 'map-reading-row'); line.append(node('span', row.label), node('strong', row.text));
+          if (row.source) line.title = row.source;
+          return line;
+        })]));
+      }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được các đại lượng: ${error.message}`; });
+    }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
     if (move && station.location) map.getView().animate({ center: fromLonLat([station.location.lon, station.location.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
     const picker = document.getElementById('mapStationPicker');
+    stationDock = createStationDock(document.getElementById('stationDock'), stationResearch.getStations());
     dailyStations.setStationNames(stationResearch.getStations().map(s => [s.station_id, s.name]));
     for (const station of stationResearch.getStations().slice().sort((a,b) => a.name.localeCompare(b.name, 'vi'))) {
       const option = node('option', `${station.name}${station.branch ? ` · ${station.branch}` : ''}`); option.value = station.station_id; picker?.append(option);

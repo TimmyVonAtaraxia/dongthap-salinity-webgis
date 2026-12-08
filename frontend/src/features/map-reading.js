@@ -25,7 +25,61 @@ export function stationReading(station, frame, unit = 'ec') {
   const friendlySource = name => name === 'tiengiang_dry_bulletins_20261129' ? 'Bản tin độ mặn Tiền Giang' : name;
   const source = row?.source_labels?.map(friendlySource).join('; ') || row?.source_ids?.map(friendlySource).join(', ') || (row?.value_basis === 'MODEL' ? 'Mô hình nghiên cứu đã lưu' : station.source_codes?.join(', ')) || 'Chưa có nguồn cho thời điểm này';
   const note=frame?.unavailable_station_reasons?.[station.station_id] || (station.location?.location_kind==='PROXY_GATE_LOCATION' ? `Đây là trạm đo${/^Cầu /i.test(station.name || '') ? ' mang tên cầu' : ''}; tọa độ đại diện đặt tại cống lân cận, chưa phải vị trí đo đã xác minh. Dùng nút Tìm cống / công trình để xem hồ sơ cống.` : '');
-  return { status, name: station.name || station.station_id, value, time, kind, source, row, note };
+  // one short badge next to the value; the long wording stays available as a tooltip and on the station page
+  let label = '';
+  if (row?.value_basis === 'MODEL') label = frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION' ? 'Tái dựng'
+    : frame?.delivery_kind === 'FUTURE_FORECAST' ? `Dự báo D+${frame?.model?.horizon ?? '?'}` : 'Ước tính';
+  else if (row?.value_basis === 'INTERPOLATED_FORECAST' || row?.converted_from_g_l) label = 'Ước tính';
+  else if (row && status === 'AVAILABLE') label = 'Thực đo';
+  const tooltip = `${kind}. Nguồn: ${source}`;
+  return { status, name: station.name || station.station_id, value, time, kind, source, row, note, label, tooltip };
+}
+const GROUP_LABEL = { SALINITY: 'Độ mặn · EC', HYDRO_TIDE: 'Thủy văn · triều', METEO: 'Khí tượng' };
+// Rows of the station popup from a one-day /series answer. A day without a number is stated, never shown as 0.
+// Fixed list and order of the popup; a quantity the answer lacks still shows its row with "—".
+const POPUP_ROWS = [
+  ['SALINITY', 'salinity', 'Độ mặn (g/L)', 'g/L'],
+  ['SALINITY', 'ec', 'EC quy đổi từ độ mặn (0,0064 g/L trên 1 mS/m) (mS/m)', 'mS/m'],
+  ['HYDRO_TIDE', 'tide_max', 'Triều thiên văn cao nhất ngày (cm)', 'cm'],
+  ['HYDRO_TIDE', 'tide_range', 'Biên độ triều thiên văn ngày (cm)', 'cm'],
+  ['HYDRO_TIDE', 'tide_hourly', 'Triều thiên văn theo giờ (cm) · nội bộ', 'cm'],
+  ['HYDRO_TIDE', 'q_kratie', 'Lưu lượng Kratie (m³/s) · nội bộ', 'm³/s'],
+  ['HYDRO_TIDE', 'wl_tanchau', 'Mực nước Tân Châu (m) · nội bộ', 'm'],
+  ['HYDRO_TIDE', 'q_tanchau', 'Lưu lượng Tân Châu (m³/s)', 'm³/s'],
+  ['HYDRO_TIDE', 'q_mythuan', 'Lưu lượng Mỹ Thuận (m³/s)', 'm³/s'],
+  ['HYDRO_TIDE', 'wl_mythuan', 'Mực nước Mỹ Thuận (ngày) (m) · nội bộ', 'm'],
+  ['HYDRO_TIDE', 'sea_level_vungtau', 'Mực nước biển Vũng Tàu (cm) · nội bộ', 'cm'],
+  ['METEO', 'onshore', 'Gió hướng vào bờ (m/s)', 'm/s'],
+  ['METEO', 'along', 'Gió dọc bờ (m/s)', 'm/s'],
+  ['METEO', 'msl', 'Khí áp mực biển (hPa)', 'hPa'],
+  ['METEO', 'rain', 'Mưa ngày (ô Mỹ Tho) (mm)', 'mm'],
+  ['METEO', 'temp_mytho', 'Nhiệt độ trung bình ngày MyTho (Open-Meteo) (°C)', '°C'],
+  ['METEO', 'rain_tanchau', 'Mưa ngày TanChau (Open-Meteo) (mm)', 'mm'],
+  ['METEO', 'temp_tanchau', 'Nhiệt độ trung bình ngày TanChau (Open-Meteo) (°C)', '°C']
+];
+// frameEc: the map's own value for the day (mS/m), used only when the series has no salinity/EC row (forecast days).
+export function popupGroups(result, frameEc = null) {
+  const byId = new Map((result?.variables || []).map(v => [v.id, v]));
+  const groups = [];
+  for (const [key, id, label, fallbackUnit] of POPUP_ROWS) {
+    let group = groups.find(g => g.key === key);
+    if (!group) { group = { key, label: GROUP_LABEL[key], rows: [] }; groups.push(group); }
+    const variable = byId.get(id), point = variable?.points?.[0];
+    const unit = fallbackUnit;      // fixed: the series' native unit string can carry provenance notes
+    const text = variable?.withheld ? 'Nội bộ (cần đăng nhập)'
+      : point?.status === 'OK' && Number.isFinite(point.value) ? `${number(point.value)} ${unit}`.trim()
+      : point?.status === 'WITHHELD' ? 'Nguồn hạn chế công bố' : '—';
+    const own = Number.isFinite(frameEc) && text === '—' && (id === 'salinity' || id === 'ec');
+    const shown = own ? 'x' : text;
+    if (shown === '—') continue;      // a quantity without a value is not listed
+    group.rows.push({ id, label, text: own ? `${number(id === 'ec' ? frameEc : frameEc * .0064)} ${fallbackUnit}` : text, source: point?.status === 'OK' ? point.source || variable.source : null });
+  }
+  return groups.filter(g => g.rows.length);
+}
+export function stationPageUrl(stationId, day) {
+  const params = new URLSearchParams({ id: stationId });
+  if (day) params.set('date', day);
+  return `station.html?${params}`;
 }
 export function interpolationReading(frame, unit = 'ec', enabled = true) {
   const q = quantityLabel(unit), u = quantityUnit(unit), pieces = frame?.strict_segments || [];

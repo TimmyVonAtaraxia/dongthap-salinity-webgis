@@ -59,7 +59,7 @@ METEO_VALUE_COLUMNS = (
     "vpd_mean_kpa",
 )
 
-# Bounds match CHECK constraints in sql/51_meteo_daily_etl.sql
+# Bounds match CHECK constraints in sql/52_meteo_daily_etl.sql
 QA_BOUNDS: dict[str, tuple[float, float, bool]] = {
     "precip_sum_mm": (0.0, 1000.0, True),
     "temp_mean_c": (-10.0, 55.0, True),

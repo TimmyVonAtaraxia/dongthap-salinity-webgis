@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 import math
+import os
 
 from fastapi import HTTPException
 import pandas as pd
@@ -13,18 +14,51 @@ ISSUE_LOG = daily_ec.ROOT / 'data/prospective/daily_issue_log.csv'
 ISSUE_SCORES = daily_ec.ROOT / 'data/prospective/scores.csv'
 
 
-def prospective_issues(station=None, start=None, end=None):
+def issue_store_mode():
+    """files (default): read the CSV source of truth. postgres: read the copy in schema prospective (migration 53).
+    No fallback between the two: a failing store answers 503."""
+    mode = os.getenv('WEBGIS_PROSPECTIVE_STORE', 'files').lower()
+    if mode not in ('files', 'postgres'):
+        raise HTTPException(503, 'WEBGIS_PROSPECTIVE_STORE phải là files hoặc postgres.')
+    return mode
+
+
+def _issue_rows_from_postgres():
+    from backend import database
+    from scripts.prospective.run_daily_cycle import row_hash
+    with database.read_connection() as conn:
+        rows = [dict(r['raw_row']) for r in conn.execute(
+            "SELECT raw_row FROM prospective.issue WHERE track = 'V2' ORDER BY line_no").fetchall()]
+        scores = [dict(r['raw_row']) for r in conn.execute(
+            "SELECT raw_row FROM prospective.v_score_latest WHERE track = 'V2' AND score_file = 'scores'").fetchall()]
+    previous = ''
+    for row in rows:  # same chain check as verify_log, on the database copy
+        if row['prev_row_sha256'] != previous or row_hash(row) != row['row_sha256']:
+            raise ValueError('Issue log hash chain broken in prospective.issue')
+        previous = row['row_sha256']
+    return rows, scores
+
+
+def _issue_rows():
+    if issue_store_mode() == 'postgres':
+        return _issue_rows_from_postgres()
     from scripts.prospective.run_daily_cycle import verify_log
     from scripts.live.collect_live import read_rows
+    return verify_log(ISSUE_LOG), read_rows(ISSUE_SCORES)
+
+
+def prospective_issues(station=None, start=None, end=None):
     if station is not None and station not in NAMES:
         raise HTTPException(404, 'Trạm không có trong protocol triển vọng.')
     if start: iso_day(start)
     if end: iso_day(end)
     if start and end and start > end: raise HTTPException(422, 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.')
     try:
-        rows = verify_log(ISSUE_LOG)
-        scores = {r['issue_id']: r for r in read_rows(ISSUE_SCORES)}
-    except (OSError, ValueError, KeyError) as exc:
+        rows, score_rows = _issue_rows()
+        scores = {r['issue_id']: r for r in score_rows}
+    except HTTPException:
+        raise
+    except Exception as exc:
         raise HTTPException(503, 'Không xác minh được sổ dự báo triển vọng.') from exc
     items = []
     for row in rows:

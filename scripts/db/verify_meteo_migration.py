@@ -1,4 +1,4 @@
-"""Verify migration 51 (schema meteo_etl): objects, seed stations, triggers, and role privileges."""
+"""Verify migration 52 (schema meteo_etl): objects, seed stations, triggers, and role privileges."""
 import hashlib
 import os
 from pathlib import Path
@@ -8,8 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from run_webgis import load_local_env
 
-VERSION = '51_meteo_daily_etl'
-FORWARD = ROOT / 'sql/51_meteo_daily_etl.sql'
+VERSION = '52_meteo_daily_etl'
+FORWARD = ROOT / 'sql/52_meteo_daily_etl.sql'
 
 EXPECTED_TABLES = {
     'meteo_station',
