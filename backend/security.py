@@ -109,4 +109,6 @@ class SecurityMiddleware(BaseHTTPMiddleware):
         response.headers['X-Frame-Options'] = 'DENY'
         if request.url.path.startswith('/api/'):
             response.headers['Cache-Control'] = 'no-store'
+        elif request.url.path == '/' or request.url.path.endswith('.html'):
+            response.headers['Cache-Control'] = 'no-cache'
         return response

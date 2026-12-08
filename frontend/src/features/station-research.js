@@ -246,8 +246,11 @@ export function createStationResearch(map, target, externalLayers = {}) {
     const go = node('button', 'Xem lịch sử'); go.type = 'button';
     const output = node('div', undefined, 'research-history');
     go.addEventListener('click', () => history(station, { statistic: statistic.value, source: source.value, date_from: from.value, date_to: to.value }, output));
+    const openReading = node('button', 'Mở thẻ độ mặn + khí tượng', 'map-history-button'); openReading.type = 'button';
+    openReading.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:read-station', { detail: { station_id: station.station_id } })));
     detail.replaceChildren(
       node('h4', station.name),
+      openReading,
       node('p', `Nhánh: ${station.branch || 'chưa rõ'}${station.chainage_km != null ? ` · km ${vi(station.chainage_km)} dọc mạng sông` : ''} · ${loc ? ({ INSIDE: 'trong Đồng Tháp', NEAR: 'giáp Đồng Tháp', OUTSIDE: 'ngoài Đồng Tháp' }[loc.province]) : 'chưa có tọa độ'}`),
       node('p', loc ? `Tọa độ ${vi(loc.lat, 5)}, ${vi(loc.lon, 5)} · ${loc.coordinate_quality} · ${loc.basis}` : 'Không tạo tọa độ giả: trạm chỉ có trong danh mục và lịch sử.'),
       ...(station.candidates.length > 1 ? [node('p', `Ứng viên khác: ${station.candidates.filter(c => !c.used).map(c => `${c.candidate_id} (${c.quality})`).join('; ') || 'không'}`, 'research-small')] : []),
@@ -363,8 +366,8 @@ export function createStationResearch(map, target, externalLayers = {}) {
   return {
     ready,
     getStations() { return catalog?.stations || []; },
-    stationAt(event) { return map.forEachFeatureAtPixel(event.pixel, f => f.get('researchStation') || null,
-      { layerFilter: layer => [layers.stations, layers.anchors].includes(layer), hitTolerance: 8 }); },
+    stationAt(event) { return map.forEachFeatureAtPixel(event.pixel, f => f.get('researchStation') || f.get('forecastStation') || null,
+      { layerFilter: layer => [layers.stations, layers.anchors, layers.forecast].includes(layer), hitTolerance: 8 }); },
     setFrame(value) { frame = value; render(); updateCounter(); },
     setStationsVisible(visible) { layers.stations.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
     showStation(id) { const station = catalog?.stations.find(s => s.station_id === id); if (station) show(station); },
@@ -415,6 +418,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
       historyPanel.replaceChildren(head, controls, output, footer);
       loadSeries();
     },
+    closePanel() { setOpen(false); },
     closeHistory() { historyPanel.hidden = true; },
     handleClick(event) {
       const feature = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: layer => Object.values(layers).includes(layer), hitTolerance: 6 });
@@ -422,11 +426,9 @@ export function createStationResearch(map, target, externalLayers = {}) {
       // a daily observation marker drawn on top keeps its own popup
       const daily = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: layer => layer.getZIndex?.() === 28, hitTolerance: 6 });
       if (daily) return false;
-      if (feature.get('forecastStation')) showForecast(feature.get('forecastStation'));
-      else if (feature.get('researchStation')) show(feature.get('researchStation'));
-      else if (!feature.get('survey') && !feature.get('sourcePoint')) return false;
-      else if (feature.get('survey')) showPoint(feature.get('survey'), 'survey');
-      else showPoint(feature.get('sourcePoint'), 'point');
+      if (feature.get('survey')) showPoint(feature.get('survey'), 'survey');
+      else if (feature.get('sourcePoint')) showPoint(feature.get('sourcePoint'), 'point');
+      else return false;
       return true;
     },
   };

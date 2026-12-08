@@ -17,7 +17,7 @@ import { createForecastMapBridge, loadMultivariateForecastContext, forecastModel
   normalizeForecastContext, FORECAST_SPATIAL_DISCLAIMER } from '../shared/forecast-map-overlay.js';
 
 export function createObservations({ onForecast } = {}) {
-  const state = { collection: { features: [] }, summary: { sources: [] }, rows: [], shown: [], rowsStatus: 'idle', filterDirty: false };
+  const state = { collection: { features: [] }, catalogStations: [], selectedKey: null, summary: { sources: [] }, rows: [], shown: [], rowsStatus: 'idle', filterDirty: false };
   const loadRequests = createRequestGate();
   const stationLoader = createObservationLoader({
     onResult(result) {
@@ -32,6 +32,18 @@ export function createObservations({ onForecast } = {}) {
   const map = createResearchMap($("researchMap"), { onSelect: selectStation, onTileError: () => {
     $("tileError").hidden = false;
   } });
+  window.addEventListener('workspace:catalog-stations-ready', event => {
+    state.catalogStations = event.detail?.stations || [];
+    renderStations();
+  });
+  window.addEventListener('workspace:active-station-changed', event => {
+    state.selectedKey = event.detail?.station_id || null;
+    if (state.selectedKey) {
+      state.site = null;
+      map.select(null);
+    }
+    renderStations();
+  });
   map.setGateVisible(false);
   map.setMappedGateVisible(true);
   const timeline = createTimelineScrubber();
@@ -319,28 +331,60 @@ export function createObservations({ onForecast } = {}) {
     $("dateTo").value = "";
   }
 
+  const fold = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   function renderStations() {
-    const search = $("stationSearch").value.toLocaleLowerCase("vi");
+    const search = fold($("stationSearch").value);
     $("stationList").replaceChildren();
-    for (const f of state.collection.features.filter((f2) => (f2.properties.site_name + f2.properties.site_code).toLocaleLowerCase("vi").includes(search))) {
-      const p = f.properties, button = node("button", undefined, "station-button" + (state.site?.site_code === p.site_code ? " selected" : ""));
-      button.setAttribute("aria-pressed", String(state.site?.site_code === p.site_code));
-      button.append(node("strong", p.site_name), node("small", `${p.provider} · ${p.observation_count} mẫu · ${dateOnly(p.last_observed_date)}`), node('span', formatWater(p.latest_ec_mS_m), 'station-water-value'));
-      button.addEventListener("click", () => selectStation(p.site_code));
-      $("stationList").append(button);
+    const catalogMatches = state.catalogStations
+      .filter(s => fold(`${s.name} ${s.station_id} ${s.branch || ''}`).includes(search))
+      .slice()
+      .sort((a, b) => (a.location ? 0 : 1) - (b.location ? 0 : 1) || a.name.localeCompare(b.name, 'vi'));
+    if (catalogMatches.length) {
+      $("stationList").append(node("p", "Trạm mặn & khí tượng (danh mục nghiên cứu)", "subtle station-list-heading"));
+      for (const s of catalogMatches) {
+        const active = state.selectedKey === s.station_id;
+        const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(active));
+        const meta = `${s.branch || 'Chưa rõ nhánh'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
+        button.append(node("strong", s.name), node("small", meta));
+        button.addEventListener("click", () => map.readStationById?.(s.station_id, true));
+        $("stationList").append(button);
+      }
+    }
+    const baseMatches = state.collection.features.filter(f2 => fold(`${f2.properties.site_name} ${f2.properties.site_code} ${f2.properties.provider || ''}`).includes(search));
+    if (baseMatches.length) {
+      $("stationList").append(node("p", "Điểm quan trắc gốc PostgreSQL (MRC / RIA2)", "subtle station-list-heading"));
+      for (const f of baseMatches) {
+        const p = f.properties, active = state.selectedKey === p.site_code;
+        const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(active));
+        button.append(node("strong", p.site_name), node("small", `${p.provider} · ${p.observation_count} mẫu · ${dateOnly(p.last_observed_date)}`), node('span', formatWater(p.latest_ec_mS_m), 'station-water-value'));
+        button.addEventListener("click", () => selectStation(p.site_code, { userAction: true }));
+        $("stationList").append(button);
+      }
     }
     if (!$("stationList").children.length) {
       $("stationList").append(node("p", "Không có điểm đo phù hợp.", "subtle"));
     }
   }
 
-  async function selectStation(code) {
-    if (map.readStationById?.(code)) return;
+  async function selectStation(code, { userAction = true } = {}) {
+    if (userAction && map.readStationById?.(code, true)) return;
     const site = state.collection.features.find((f) => f.properties.site_code === code)?.properties;
     clearForecastBanner(); map.setForecast(null); $('mapForecastStatus').hidden = true;
     if (!site) { stationLoader.cancel(); clearObservations(); return; }
+    if (userAction) {
+      map.closeReadingCard?.();
+      map.focusSite?.(code);
+      const details = $('stationDetails');
+      if (details) details.open = true;
+    }
     sessionStorage.setItem("workspace.station", code);
     state.site = site;
+    state.selectedKey = code;
     clearObservations();
     state.rowsStatus = 'loading';
     $("retryObservations").disabled = false;
@@ -501,11 +545,10 @@ export function createObservations({ onForecast } = {}) {
     map.setUnconfirmed($("showUnconfirmed").checked);
     $("mapCount").textContent = `Lớp MRC và RIA2: ${map.setStations(collection)}/${collection.features.length} điểm`;
     refreshMap();
-    const saved = sessionStorage.getItem("workspace.station");
-    const preferred = collection.features.find(f => f.properties.site_code === "MRC_VN_019805")
-      || collection.features.find(f => f.properties.provider === "MRC")
-      || collection.features[0];
-    await selectStation(collection.features.some((f) => f.properties.site_code === saved) ? saved : preferred.properties.site_code);
+    state.site = null;
+    state.selectedKey = null;
+    clearObservations();
+    renderStations();
     if (!req.isCurrent()) return;
     api("/boundaries", req).then((data) => {
       if (!req.isCurrent()) return;

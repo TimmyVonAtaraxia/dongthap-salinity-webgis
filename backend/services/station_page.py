@@ -15,7 +15,7 @@ from pathlib import Path
 
 from backend.domain import publication
 from backend.repositories import meteo_etl
-from backend.services import map_factors
+from backend.services import map_factors, openmeteo_live, research_forecast
 from backend.services import station_research as research
 from backend.services.workspace import WorkspaceError
 
@@ -29,37 +29,69 @@ FES_POINT = {'CUA_TIEU_SONG_TIEN': 'FES_CUA_TIEU', 'HAM_LUONG': 'FES_HAM_LUONG',
 SALINITY_ROWS = {'at_07h': ('fixed_time_07h',), 'daily_max': ('tidal_peak_am', 'tidal_peak_pm')}
 RESTRICTED_REASON = 'Nguồn chưa có quyền công bố; chỉ nhân viên đăng nhập xem được.'
 METEO_CODES = ('TAN_CHAU', 'MY_THUAN', 'MY_THO', 'HOA_BINH', 'VAM_GIONG', 'LONG_HAI', 'RACH_MUONG', 'VAM_KENH')
+METEO_ALIASES = {'MYTHO': 'MY_THO', 'MYTHUAN': 'MY_THUAN', 'TANCHAU': 'TAN_CHAU'}
 METEO_FALLBACK = 'MY_THO'
 HYDRO_POINTS = (('KRATIE', 'Kratie (MRC)'), ('TAN_CHAU', 'Tân Châu (MRC)'), ('MY_THUAN', 'Mỹ Thuận (MRC)'))
 HOURLY_SERIES = ('q_tanchau', 'q_mythuan', 'sea_level_vungtau')
+DIRECT_V2_MODEL_VERSION = 'DIRECT_DAILY_V2'
 
 
-def _spec(id, group, label, unit, kind, public, source, licence, loader, key=None, lagged=False, mouth=False, native='day', model_key=None):
+def _spec(id, group, label, unit, kind, public, source, licence, loader, key=None, lagged=False, mouth=False, native='day', model_key=None,
+          direct_daily_v2_input=False, scientific_group='REFERENCE'):
     return dict(id=id, group=group, label=label, unit=unit, kind=kind, public=public, source=source, licence=licence, loader=loader,
-                key=key, lagged=lagged, mouth=mouth, native=native, model_key=model_key)
+                key=key, lagged=lagged, mouth=mouth, native=native, model_key=model_key,
+                direct_daily_v2_input=direct_daily_v2_input, scientific_group=scientific_group)
 
 
 SPECS = [
-    _spec('salinity', 'SALINITY', 'Độ mặn', 'g/L', 'MEASURED', True, 'theo từng nguồn quan trắc', 'theo từng nguồn', 'salinity', model_key='y0'),
-    _spec('ec', 'SALINITY', 'EC quy đổi từ độ mặn (0,0064 g/L trên 1 mS/m)', 'mS/m', 'DERIVED', True, 'theo từng nguồn quan trắc', 'theo từng nguồn', 'salinity'),
-    _spec('tide_max', 'HYDRO_TIDE', 'Triều thiên văn cao nhất ngày', 'cm', 'MODEL', True, 'FES2022b · ô ngoài {mouth}', 'FES (chỉ giá trị dẫn xuất theo ngày)', 'driver',
-          key='tide_max', mouth=True, model_key='tide_max'),
-    _spec('tide_range', 'HYDRO_TIDE', 'Biên độ triều thiên văn ngày', 'cm', 'MODEL', True, 'FES2022b · ô ngoài {mouth}', 'FES (chỉ giá trị dẫn xuất theo ngày)', 'driver',
-          key='tide_range', mouth=True, model_key='tide_range'),
-    _spec('tide_hourly', 'HYDRO_TIDE', 'Triều thiên văn theo giờ', 'cm', 'MODEL', False, 'FES2022b · ô ngoài {mouth}', 'giấy phép atlas FES', 'fes_hourly', native='hour'),
-    _spec('q_kratie', 'HYDRO_TIDE', 'Lưu lượng Kratie', 'm³/s', 'MEASURED', False, 'MRC Kratie', 'điều khoản MRC chưa xác minh', 'driver', key='q1', lagged=True, model_key='q1'),
-    _spec('wl_tanchau', 'HYDRO_TIDE', 'Mực nước Tân Châu', 'm', 'MEASURED', False, 'MRC Tân Châu', 'điều khoản MRC chưa xác minh', 'driver', key='wl1', lagged=True, model_key='wl1'),
-    _spec('q_tanchau', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='q_tanchau', native='hour'),
-    _spec('q_mythuan', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='q_mythuan', native='hour'),
-    _spec('wl_mythuan', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='wl_mythuan'),
-    _spec('sea_level_vungtau', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='sea_level_vungtau', native='hour'),
-    _spec('onshore', 'METEO', 'Gió hướng vào bờ', 'm/s', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0', 'driver', key='onshore1', lagged=True, mouth=True, model_key='onshore1'),
-    _spec('along', 'METEO', 'Gió dọc bờ', 'm/s', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0', 'driver', key='along1', lagged=True, mouth=True, model_key='along1'),
-    _spec('msl', 'METEO', 'Khí áp mực biển', 'hPa', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0', 'driver', key='msl1', lagged=True, mouth=True, model_key='msl1'),
-    _spec('rain', 'METEO', 'Mưa ngày (ô Mỹ Tho)', 'mm', 'REANALYSIS', True, 'Open-Meteo · ô lưới Mỹ Tho', 'CC BY 4.0', 'driver', key='rain1', lagged=True, model_key='rain1'),
-    _spec('temp_mytho', 'METEO', None, None, None, True, None, None, 'series', key='temp_mytho'),
-    _spec('rain_tanchau', 'METEO', None, None, None, True, None, None, 'series', key='rain_tanchau'),
-    _spec('temp_tanchau', 'METEO', None, None, None, True, None, None, 'series', key='temp_tanchau'),
+    _spec('salinity', 'SALINITY', 'Độ mặn thực đo', 'g/L', 'MEASURED', True, 'theo từng nguồn quan trắc', 'theo từng nguồn', 'salinity',
+          model_key='y0', direct_daily_v2_input=True, scientific_group='DIRECT_DAILY_V2_INPUT'),
+    _spec('ec', 'SALINITY', 'EC quy đổi từ độ mặn (0,0064 g/L trên 1 mS/m)', 'mS/m', 'DERIVED', True, 'theo từng nguồn quan trắc', 'theo từng nguồn',
+          'salinity', scientific_group='DIRECT_DAILY_V2_INPUT'),
+    _spec('rf_salinity', 'SALINITY', 'Độ mặn dự báo RF (DIRECT_DAILY_V2)', 'g/L', 'MODEL', True, 'Mô hình Random Forest DIRECT_DAILY_V2 (h=1)',
+          'Nội bộ nghiên cứu (chỉ số hiển thị)', 'rf_direct_v2', scientific_group='MODEL_OUTPUT'),
+    _spec('tide_max', 'HYDRO_TIDE', 'Triều thiên văn cao nhất ngày', 'cm', 'MODEL', True, 'FES2022b · ô ngoài {mouth}',
+          'FES (chỉ giá trị dẫn xuất theo ngày)', 'fes_daily', key='tide_max', mouth=True, model_key='tide_max',
+          direct_daily_v2_input=True, scientific_group='DIRECT_DAILY_V2_INPUT'),
+    _spec('tide_range', 'HYDRO_TIDE', 'Biên độ triều thiên văn ngày', 'cm', 'MODEL', True, 'FES2022b · ô ngoài {mouth}',
+          'FES (chỉ giá trị dẫn xuất theo ngày)', 'fes_daily', key='tide_range', mouth=True, model_key='tide_range',
+          direct_daily_v2_input=True, scientific_group='DIRECT_DAILY_V2_INPUT'),
+    _spec('tide_hourly', 'HYDRO_TIDE', 'Triều thiên văn theo giờ', 'cm', 'MODEL', False, 'FES2022b · ô ngoài {mouth}', 'giấy phép atlas FES',
+          'fes_hourly', native='hour', scientific_group='HYDRO_REFERENCE'),
+    _spec('q_kratie', 'HYDRO_TIDE', 'Lưu lượng Kratie', 'm³/s', 'MEASURED', False, 'MRC Kratie', 'điều khoản MRC chưa xác minh', 'driver',
+          key='q1', lagged=True, model_key='q1', scientific_group='HYDRO_REFERENCE'),
+    _spec('wl_tanchau', 'HYDRO_TIDE', 'Mực nước Tân Châu', 'm', 'MEASURED', False, 'MRC Tân Châu', 'điều khoản MRC chưa xác minh', 'driver',
+          key='wl1', lagged=True, model_key='wl1', scientific_group='HYDRO_REFERENCE'),
+    _spec('q_tanchau', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='q_tanchau', native='hour', scientific_group='HYDRO_REFERENCE'),
+    _spec('q_mythuan', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='q_mythuan', native='hour', scientific_group='HYDRO_REFERENCE'),
+    _spec('wl_mythuan', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='wl_mythuan', scientific_group='HYDRO_REFERENCE'),
+    _spec('sea_level_vungtau', 'HYDRO_TIDE', None, None, None, False, None, None, 'series', key='sea_level_vungtau', native='hour',
+          scientific_group='HYDRO_REFERENCE'),
+    _spec('onshore', 'METEO', 'Gió hướng vào bờ (ERA5 cửa sông)', 'm/s', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0',
+          'driver', key='onshore1', lagged=True, mouth=True, model_key='onshore1', scientific_group='METEO_REFERENCE'),
+    _spec('along', 'METEO', 'Gió dọc bờ (ERA5 cửa sông)', 'm/s', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0',
+          'driver', key='along1', lagged=True, mouth=True, model_key='along1', scientific_group='METEO_REFERENCE'),
+    _spec('msl', 'METEO', 'Khí áp mực biển', 'hPa', 'REANALYSIS', True, 'ERA5 tái phân tích · ô ngoài {mouth}', 'CC BY 4.0',
+          'driver', key='msl1', lagged=True, mouth=True, model_key='msl1', scientific_group='METEO_REFERENCE'),
+    _spec('rain', 'METEO', 'Mưa ngày (ô Mỹ Tho)', 'mm', 'REANALYSIS', True, 'Open-Meteo · ô lưới Mỹ Tho', 'CC BY 4.0',
+          'driver', key='rain1', lagged=True, model_key='rain1', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_precip', 'METEO', 'Lượng mưa ngày (Open-Meteo theo tọa độ)', 'mm', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='precip_sum_mm', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_temp', 'METEO', 'Nhiệt độ TB ngày (Open-Meteo theo tọa độ)', '°C', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='temp_mean_c', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_rh', 'METEO', 'Độ ẩm tương đối TB ngày (Open-Meteo)', '%', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='rh_mean_pct', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_wind_speed', 'METEO', 'Tốc độ gió TB ngày (Open-Meteo)', 'm/s', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='wind_speed_mean_ms', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_wind_dir', 'METEO', 'Hướng gió chủ đạo (Open-Meteo)', '°', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='wind_dir_dominant_deg', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_onshore_wind', 'METEO', 'Gió hướng vào bờ (Open-Meteo theo tọa độ)', 'm/s', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='onshore_wind_mean_ms', scientific_group='METEO_REFERENCE'),
+    _spec('meteo_et0', 'METEO', 'Bốc hơi tham chiếu ET0 (Open-Meteo)', 'mm', 'GRID', True, 'Open-Meteo · ô lưới {cell}',
+          'CC BY 4.0 (Open-Meteo)', 'meteo_station', key='et0_sum_mm', scientific_group='METEO_REFERENCE'),
+    _spec('temp_mytho', 'METEO', None, None, None, True, None, None, 'series', key='temp_mytho', scientific_group='METEO_REFERENCE'),
+    _spec('rain_tanchau', 'METEO', None, None, None, True, None, None, 'series', key='rain_tanchau', scientific_group='METEO_REFERENCE'),
+    _spec('temp_tanchau', 'METEO', None, None, None, True, None, None, 'series', key='temp_tanchau', scientific_group='METEO_REFERENCE'),
 ]
 BY_ID = {s['id']: s for s in SPECS}
 
@@ -192,30 +224,107 @@ def _meteo_cells():
         return {}
 
 
+def resolve_meteo_cell(station_or_id) -> tuple[str, bool, float | None]:
+    """Resolve (station_code_in_meteo_etl, is_own_cell, distance_km) for any station."""
+    if isinstance(station_or_id, str):
+        station = research.snapshot()['stations'].get(station_or_id) or {'station_id': station_or_id}
+    else:
+        station = station_or_id or {}
+    station_id = station.get('station_id', '')
+    canonical = METEO_ALIASES.get(station_id, station_id)
+    cells = _meteo_cells()
+    location = station.get('location') or {}
+    lat, lon = _finite(location.get('lat')), _finite(location.get('lon'))
+    if canonical in METEO_CODES:
+        dist = None
+        if canonical in cells and lat is not None and lon is not None:
+            dist = round(research._haversine((lon, lat), (cells[canonical][1], cells[canonical][0])), 2)
+        return canonical, True, dist
+    if lat is not None and lon is not None and cells:
+        best_code, best_dist = min(
+            ((code, research._haversine((lon, lat), (clon, clat))) for code, (clat, clon) in cells.items() if code != 'CUA_TIEU_OFFSHORE'),
+            key=lambda item: item[1],
+        )
+        return best_code, False, round(best_dist, 2)
+    return METEO_FALLBACK, False, None
+
+
 def _meteo_cell(station_id):
-    return station_id if station_id in METEO_CODES else METEO_FALLBACK
+    return resolve_meteo_cell(station_id)[0]
 
 
 def mapping(station):
     key, label, proxy = _mouth(station)
-    cell = _meteo_cell(station['station_id'])
-    cells, location = _meteo_cells(), station.get('location') or {}
-    distance = None
-    if cell in cells and location.get('lat') is not None:
-        distance = round(research._haversine((location['lon'], location['lat']), (cells[cell][1], cells[cell][0])), 2)
+    cell, own_cell, distance = resolve_meteo_cell(station)
+    note = None if own_cell else (
+        f'Dùng ô lưới Open-Meteo gần nhất ({cell}, cách {distance} km); thời tiết hiện tại kéo theo tọa độ trạm.'
+        if distance is not None else f'Trạm không có ô lưới riêng nên dùng ô {cell}.'
+    )
     return dict(
         mouth=dict(key=key, label=label, proxy=proxy, fes_point=FES_POINT[key], kind='MODEL', distance_km=station.get('chainage_km'),
                    distance_basis='dọc sông tới cửa' if station.get('chainage_km') is not None else None,
                    note='Trạm chưa thuộc một cửa riêng nên dùng ô cửa Tiểu làm đại diện.' if proxy else None),
         hydro=[dict(key=k, label=v, kind='MEASURED') for k, v in HYDRO_POINTS],
-        meteo=dict(cell=cell, kind='GRID', own_cell=cell == station['station_id'], distance_km=distance,
-                   note=None if cell == station['station_id'] else 'Trạm không có ô lưới riêng nên dùng ô Mỹ Tho.'))
+        meteo=dict(cell=cell, kind='GRID', own_cell=own_cell, distance_km=distance, note=note))
+
+
+@lru_cache(maxsize=4)
+def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
+    """Compute daily tide_max and tide_range (cm) from FES2022b hourly astronomical tide (2015..2027)."""
+    days = _fes_days(point)
+    out = {}
+    for day, pts in days.items():
+        vals = [v for _, v in pts]
+        if vals:
+            hi, lo = max(vals), min(vals)
+            out[day] = {'tide_max': round(hi, 3), 'tide_range': round(hi - lo, 3)}
+    return out
+
+
+def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
+    """Return {day: (salinity_g_l, model_tag)} for h=1 RF predictions from DIRECT_DAILY_V2 and hindcast."""
+    target_kind = 'h07' if statistic == 'at_07h' else 'peak2'
+    out: dict[str, tuple[float, str]] = {}
+    # 1. Hindcast M3/M1 fallback (for historical stations/days before DIRECT_DAILY_V2)
+    by_day: dict[str, dict[str, float]] = defaultdict(dict)
+    for row in research_forecast.hindcast_rows():
+        if row.get('station_id') == station_id and row.get('target_type') == target_kind and row.get('model') == 'RF' and row.get('h') == '1':
+            val = _finite(row.get('pred'))
+            if val is not None:
+                by_day[row['target_date']][row.get('config', '')] = val
+    for day, cfgs in by_day.items():
+        if 'M3' in cfgs:
+            out[day] = (round(cfgs['M3'], 4), 'RF_M3_HINDCAST')
+        elif 'M1' in cfgs:
+            out[day] = (round(cfgs['M1'], 4), 'RF_M1_HINDCAST')
+    # 2. DIRECT_DAILY_V2 trained_daily historical + future takes priority
+    try:
+        from backend.services import trained_daily
+        data = trained_daily.bundle()
+        if data:
+            for (typ, fam, lead, day), rows in data['index'].items():
+                if typ == target_kind and fam == 'RF' and lead == 1:
+                    for row in rows:
+                        if row.get('station_id') == station_id:
+                            val = _finite(row.get('pred'))
+                            if val is not None:
+                                out[day] = (round(val, 4), 'DIRECT_DAILY_V2_RF')
+            for row in data.get('future', {}).get('records', []):
+                if row.get('station_id') == station_id and row.get('target_type') == target_kind and row.get('family') == 'RF' and int(row.get('h', 0)) == 1:
+                    val = _finite(row.get('pred'))
+                    if val is not None:
+                        out[row['valid_date']] = (round(val, 4), 'DIRECT_DAILY_V2_RF_FUTURE')
+    except Exception:
+        pass
+    return out
 
 
 def _meta(spec, station, internal):
     mouth_key, mouth_label, _ = _mouth(station)
+    cell, _, _ = resolve_meteo_cell(station)
     item = dict(id=spec['id'], group=spec['group'], label=spec['label'], unit=spec['unit'], kind=spec['kind'], source=spec['source'],
-                licence=spec['licence'], resolution=spec['native'], model_key=spec['model_key'], public=spec['public'])
+                licence=spec['licence'], resolution=spec['native'], model_key=spec['model_key'], public=spec['public'],
+                direct_daily_v2_input=spec['direct_daily_v2_input'], scientific_group=spec['scientific_group'])
     first = last = None
     if spec['loader'] == 'series':
         meta = _series_meta(spec['key'])
@@ -226,6 +335,16 @@ def _meta(spec, station, internal):
         first, last = meta['first'], meta['last']
     elif spec['loader'] == 'salinity':
         first, last = station.get('first'), station.get('last')
+    elif spec['loader'] == 'rf_direct_v2':
+        days = sorted(_rf_daily_map(station['station_id'], 'at_07h'))
+        first, last = (days[0], days[-1]) if days else (None, None)
+    elif spec['loader'] == 'fes_daily':
+        days = sorted(_fes_daily_map(FES_POINT[mouth_key]))
+        first, last = (days[0], days[-1]) if days else (None, None)
+    elif spec['loader'] == 'meteo_station':
+        arch = openmeteo_live.load_archive_daily().get(cell, {})
+        days = sorted(arch)
+        first, last = (days[0], days[-1]) if days else (None, None)
     elif spec['loader'] == 'driver':
         table = map_factors._drivers()[0]
         column = f'{mouth_key}:{spec["key"]}' if spec['mouth'] else spec['key']
@@ -237,7 +356,7 @@ def _meta(spec, station, internal):
         days = sorted(_fes_days(FES_POINT[mouth_key]))
         first, last = (days[0], days[-1]) if days else (None, None)
     if item['source']:
-        item['source'] = item['source'].replace('{mouth}', mouth_label)
+        item['source'] = item['source'].replace('{mouth}', mouth_label).replace('{cell}', cell)
     item.update(first=first, last=last, accessible=internal or item['public'], availability='SNAPSHOT', statistics=_statistics(spec))
     return item
 
@@ -261,8 +380,34 @@ def model_inputs(items, configs):
         m1, m3 = _model_flag(configs, key, COMPARE_CONFIG), _model_flag(configs, key, PRIMARY_CONFIG)
         rows.append(dict(id=item['id'], group=item['group'], label=item['label'], unit=item['unit'], model_key=key,
                          **{COMPARE_CONFIG: m1, PRIMARY_CONFIG: m3}, serving=m3 if PRIMARY_CONFIG == 'M3' else m1,
-                         role='INPUT' if (m1 or m3) else 'REFERENCE_ONLY'))
+                         direct_daily_v2_input=item.get('direct_daily_v2_input', False),
+                         scientific_group=item.get('scientific_group', 'REFERENCE'),
+                         role='INPUT' if (m1 or m3 or item.get('direct_daily_v2_input')) else 'REFERENCE_ONLY'))
     return rows
+
+
+def _direct_daily_v2_meta(station):
+    return {
+        'version': DIRECT_V2_MODEL_VERSION,
+        'family': 'RF',
+        'inputs': [
+            {'key': 'latest / lag1 / lag3 / lag7 / mean14', 'label': 'Độ mặn thực đo lịch sử tại trạm & tuổi số đo', 'group': 'SALINITY'},
+            {'key': 'sea_value / land_value', 'label': 'Độ mặn trạm lân cận phía biển và thượng lưu cùng tuyến', 'group': 'SALINITY'},
+            {'key': 'chainage', 'label': f"Khoảng cách dọc sông từ cửa ({station.get('chainage_km') if station.get('chainage_km') is not None else '—'} km)", 'group': 'SPATIAL'},
+            {'key': 'tide_max / tide_range', 'label': 'Triều thiên văn FES2022b (đỉnh triều & biên độ ngày)', 'group': 'HYDRO_TIDE'},
+            {'key': 'sin_doy / cos_doy', 'label': 'Chu kỳ mùa vụ theo ngày trong năm', 'group': 'CALENDAR'},
+        ],
+        'meteo_reference_only': [
+            {'id': 'meteo_precip', 'label': 'Lượng mưa ngày (Open-Meteo)', 'unit': 'mm'},
+            {'id': 'meteo_temp', 'label': 'Nhiệt độ TB ngày (Open-Meteo)', 'unit': '°C'},
+            {'id': 'meteo_rh', 'label': 'Độ ẩm tương đối (Open-Meteo)', 'unit': '%'},
+            {'id': 'meteo_wind_speed', 'label': 'Tốc độ gió (Open-Meteo)', 'unit': 'm/s'},
+            {'id': 'meteo_wind_dir', 'label': 'Hướng gió (Open-Meteo)', 'unit': '°'},
+            {'id': 'meteo_onshore_wind', 'label': 'Gió hướng vào bờ (Open-Meteo)', 'unit': 'm/s'},
+            {'id': 'meteo_et0', 'label': 'Bốc hơi tham chiếu ET0 (Open-Meteo)', 'unit': 'mm'},
+        ],
+        'note': 'Nhóm khí tượng Open-Meteo kéo theo tọa độ (lat, lon) chỉ dùng để đối chiếu, phân tích và nghiên cứu mở rộng; KHÔNG nằm trong tập đặc trưng đầu vào của mô hình RF DIRECT_DAILY_V2.',
+    }
 
 
 def page(station_id, internal):
@@ -280,7 +425,8 @@ def page(station_id, internal):
         mapping=mapping(station), groups=groups, internal_access=internal,
         model_inputs=dict(primary=PRIMARY_CONFIG, compare=COMPARE_CONFIG, baseline='persistence', target='h07',
                           rows=model_inputs(items, configs),
-                          note='Chỉ các dòng INPUT là biến đầu vào của cấu hình nêu; biến còn lại chỉ để đối chiếu. Tương quan không chứng minh nhân quả.'))
+                          direct_daily_v2=_direct_daily_v2_meta(station),
+                          note='Tách bạch biến đầu vào RF DIRECT_DAILY_V2 (độ mặn lịch sử, chainage, triều FES2022b) với nhóm khí tượng tham khảo (Open-Meteo). Tương quan không chứng minh nhân quả.'))
 
 
 # ------------------------------------------------------------------ values
@@ -303,15 +449,47 @@ def _salinity_days(station_id, internal, statistic, field):
     return {d: v for d, v in chosen.items()}, {d for d in held if d not in chosen}
 
 
+def _meteo_daily_merged(cell: str, date_from: str, date_to: str) -> dict[str, dict]:
+    """Return continuous daily meteorology keyed by ISO date from archive CSV + PostgreSQL meteo_etl."""
+    merged = dict(openmeteo_live.load_archive_daily().get(cell, {}))
+    if os.getenv('WEBGIS_RESEARCH_MODE', 'snapshot').lower() == 'postgres':
+        try:
+            pg_rows = meteo_etl.daily_window_for_map([cell], date.fromisoformat(date_from), date.fromisoformat(date_to)).get(cell, {})
+            for day, row in pg_rows.items():
+                merged[day] = {**merged.get(day, {}), **row, 'day': day}
+        except meteo_etl.MeteoEtlUnavailableError:
+            pass
+    return merged
+
+
 def _daily(spec, station, internal, statistic, days):
     """-> ({day: (value, source)}, withheld_days, statistic_label) for the requested days."""
     mouth_key = _mouth(station)[0]
-    source = (spec['source'] or '').replace('{mouth}', _mouth(station)[1])
+    cell, _, _ = resolve_meteo_cell(station)
+    source = (spec['source'] or '').replace('{mouth}', _mouth(station)[1]).replace('{cell}', cell)
     first, last = days[0], days[-1]
     if spec['loader'] == 'salinity':
         field = 'value_native' if spec['id'] == 'salinity' else 'value_ec_mS_m_in_ec_unified'
         found, held = _salinity_days(station['station_id'], internal, statistic, field)
         return {d: v for d, v in found.items() if first <= d <= last}, {d for d in held if first <= d <= last}, statistic
+    if spec['loader'] == 'rf_direct_v2':
+        rf = _rf_daily_map(station['station_id'], statistic)
+        return {d: (rf[d][0], rf[d][1]) for d in days if d in rf}, set(), statistic
+    if spec['loader'] == 'fes_daily':
+        tide = _fes_daily_map(FES_POINT[mouth_key])
+        key = spec['key']
+        out = {d: (round(tide[d][key], 3), source) for d in days if d in tide and key in tide[d]}
+        return out, set(), 'daily_value'
+    if spec['loader'] == 'meteo_station':
+        merged = _meteo_daily_merged(cell, first, last)
+        col = spec['key']
+        out = {}
+        for day in days:
+            row = merged.get(day)
+            val = _finite((row or {}).get(col))
+            if val is not None:
+                out[day] = (round(val, 3), row.get('source_code') or source)
+        return out, set(), 'daily_value'
     if spec['loader'] == 'driver':
         table = map_factors._drivers()[0]
         column = f'{mouth_key}:{spec["key"]}' if spec['mouth'] else spec['key']
@@ -459,10 +637,10 @@ def _latest_daily(spec, station, internal, statistic, today, lookback):
     return _item(spec['id'], meta['label'], meta['unit'], None, None, None, meta['kind'], 'WITHHELD' if held else 'NO_DATA', 'NONE')
 
 
-def _live_meteo(station_id, today):
+def _live_meteo(station, today):
     if os.getenv('WEBGIS_RESEARCH_MODE', 'snapshot').lower() != 'postgres':
         return None
-    code = _meteo_cell(station_id)
+    code = resolve_meteo_cell(station)[0]
     try:
         rows = meteo_etl.daily_window_for_map([code], today - timedelta(days=10), today).get(code, {})
     except meteo_etl.MeteoEtlUnavailableError as exc:
@@ -471,21 +649,110 @@ def _live_meteo(station_id, today):
 
 
 def _meteo_latest(station, internal, today):
-    live = _live_meteo(station['station_id'], today)
-    fields = (('rain', 'Mưa ngày', 'mm', 'precip_sum_mm'), ('temp', 'Nhiệt độ trung bình ngày', '°C', 'temp_mean_c'),
-              ('msl', 'Khí áp mực biển', 'hPa', 'msl_pressure_mean_hpa'), ('wind_speed', 'Tốc độ gió trung bình ngày', 'm/s', 'wind_speed_mean_ms'))
-    if live is not None:
-        items = []
-        for key, label, unit, column in fields:
-            day = max((d for d, r in live.items() if _finite(r.get(column)) is not None), default=None)
-            if day is None:
-                items.append(_item(key, label, unit, None, None, None, 'GRID', 'NO_DATA', 'NONE'))
+    location = station.get('location') or {}
+    lat, lon = _finite(location.get('lat')), _finite(location.get('lon'))
+    live_api = openmeteo_live.fetch_live_weather(lat, lon)
+    pg_rows = _live_meteo(station, today)
+    cell, _, _ = resolve_meteo_cell(station)
+    archive = openmeteo_live.load_archive_daily().get(cell, {})
+
+    fields = (
+        ('meteo_temp', 'Nhiệt độ', '°C', 'temp_c', 'temp_mean_c'),
+        ('meteo_rh', 'Độ ẩm tương đối', '%', 'rh_pct', 'rh_mean_pct'),
+        ('meteo_precip', 'Lượng mưa ngày', 'mm', 'precip_mm', 'precip_sum_mm'),
+        ('meteo_wind_speed', 'Tốc độ gió', 'm/s', 'wind_speed_ms', 'wind_speed_mean_ms'),
+        ('meteo_wind_dir', 'Hướng gió', '°', 'wind_dir_deg', 'wind_dir_dominant_deg'),
+        ('meteo_onshore_wind', 'Gió hướng vào bờ', 'm/s', 'onshore_wind_ms', 'onshore_wind_mean_ms'),
+        ('meteo_et0', 'Bốc hơi tham chiếu ET0', 'mm', 'et0_mm', 'et0_sum_mm'),
+        ('msl', 'Khí áp mực biển', 'hPa', 'pressure_hpa', 'msl_pressure_mean_hpa'),
+    )
+    items = []
+    for var_id, label, unit, api_key, col in fields:
+        live_val = _finite((live_api or {}).get(api_key))
+        if live_val is not None:
+            items.append(_item(
+                var_id, label, unit, round(live_val, 3),
+                live_api.get('current_time') or live_api.get('today_date') or today.isoformat(),
+                live_api['source'], 'GRID', 'AVAILABLE', 'LIVE',
+                direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+            ))
+            continue
+
+        # Fallback 1: PostgreSQL meteo_etl
+        if pg_rows:
+            day = max((d for d, r in pg_rows.items() if _finite(r.get(col)) is not None), default=None)
+            if day is not None:
+                source = map_factors._meteo_source_info(pg_rows[day])[2]
+                items.append(_item(
+                    var_id, label, unit, round(_finite(pg_rows[day][col]), 3), day, source,
+                    'GRID', 'AVAILABLE', 'SNAPSHOT',
+                    direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+                ))
                 continue
-            source = map_factors._meteo_source_info(live[day])[2]
-            items.append(_item(key, label, unit, round(_finite(live[day][column]), 3), day, source, 'GRID', 'AVAILABLE', 'LIVE'))
-        return items
-    out = [_latest_daily(BY_ID[i], station, internal, 'at_07h', today, 400) for i in ('rain', 'temp_mytho', 'msl')]
-    return [i for i in out if i]
+
+        # Fallback 2: Open-Meteo archive CSV for cell
+        arch_day = max((d for d, r in archive.items() if d <= today.isoformat() and _finite(r.get(col)) is not None), default=None)
+        if arch_day is not None:
+            items.append(_item(
+                var_id, label, unit, round(_finite(archive[arch_day][col]), 3), arch_day,
+                f'Open-Meteo Archive CSV ({cell})', 'GRID', 'AVAILABLE', 'SNAPSHOT',
+                direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+            ))
+            continue
+
+        items.append(_item(
+            var_id, label, unit, None, None, None, 'GRID', 'NO_DATA', 'NONE',
+            direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+        ))
+    return items
+
+
+@lru_cache(maxsize=64)
+def _rf_today_cached(station_id: str, today_iso: str) -> dict | None:
+    """Compute/fetch today's RF DIRECT_DAILY_V2 forecast (h=1 from yesterday's or latest reference)."""
+    try:
+        from backend.services import trained_daily
+        data = trained_daily.bundle()
+        if data:
+            fut = data.get('future', {})
+            if fut.get('issue_date') == today_iso or any(
+                r.get('station_id') == station_id and r.get('valid_date') == today_iso and r.get('family') == 'RF'
+                for r in fut.get('records', [])
+            ):
+                for kind in ('h07', 'peak2', 'morning'):
+                    rec = next(
+                        (r for r in fut.get('records', [])
+                         if r.get('station_id') == station_id and r.get('valid_date') == today_iso
+                         and r.get('target_type') == kind and r.get('family') == 'RF'),
+                        None,
+                    )
+                    if rec is not None and _finite(rec.get('pred')) is not None:
+                        return {
+                            'value': round(float(rec['pred']), 3),
+                            'time': today_iso,
+                            'source': f"Mô hình RF DIRECT_DAILY_V2 ({kind}, h={rec.get('h', 1)})",
+                            'target_type': kind,
+                            'horizon': int(rec.get('h', 1)),
+                            'status_note': rec.get('nature', 'DIRECT_FUTURE_FORECAST'),
+                        }
+            # Otherwise run reference_values from yesterday -> today (h=1)
+            today_d = date.fromisoformat(today_iso)
+            yesterday_iso = (today_d - timedelta(days=1)).isoformat()
+            for kind in ('h07', 'peak2', 'morning'):
+                vals, meta = trained_daily.reference_values(today_iso, yesterday_iso, kind, 'RF')
+                ec = _finite(vals.get(station_id))
+                if ec is not None:
+                    return {
+                        'value': round(ec * 0.0064, 3),
+                        'time': today_iso,
+                        'source': f"Mô hình RF DIRECT_DAILY_V2 ({kind}, mốc {yesterday_iso} → D+1)",
+                        'target_type': kind,
+                        'horizon': 1,
+                        'status_note': meta.get('status'),
+                    }
+    except Exception:
+        return None
+    return None
 
 
 def _tide_latest(station, internal, today):
@@ -496,9 +763,11 @@ def _tide_latest(station, internal, today):
         points, source = _hourly(hourly_spec, station, [today.isoformat()])
         items.append(_item('tide_hourly', hourly_spec['label'], 'cm', points[-1][1] if points else None, points[-1][0] + '+07:00' if points else None, source,
                            'MODEL', 'AVAILABLE' if points else 'NO_DATA', 'SNAPSHOT' if points else 'NONE',
-                           hourly=[[f'{t}+07:00', round(v, 2)] for t, v in points]))
+                           hourly=[[f'{t}+07:00', round(v, 2)] for t, v in points],
+                           direct_daily_v2_input=False, scientific_group='HYDRO_REFERENCE'))
     else:
-        items.append(_item('tide_hourly', hourly_spec['label'], 'cm', None, None, None, 'MODEL', 'WITHHELD', 'NONE', reason=RESTRICTED_REASON))
+        items.append(_item('tide_hourly', hourly_spec['label'], 'cm', None, None, None, 'MODEL', 'WITHHELD', 'NONE',
+                           reason=RESTRICTED_REASON, direct_daily_v2_input=False, scientific_group='HYDRO_REFERENCE'))
     for spec_id in ('q_kratie', 'wl_tanchau'):
         items.append(_latest_daily(BY_ID[spec_id], station, internal, 'at_07h', today, 400))
     return [i for i in items if i]
@@ -507,11 +776,329 @@ def _tide_latest(station, internal, today):
 def latest(station_id, internal):
     station = _station(station_id)
     today = _today()
-    salinity = [_latest_daily(BY_ID[i], station, internal, stat, today, 400) for i, stat in (('salinity', 'at_07h'), ('salinity', 'daily_max'), ('ec', 'at_07h'))]
-    for item, label in zip(salinity, ('Độ mặn lúc 07h', 'Độ mặn cực đại ngày', 'EC quy đổi lúc 07h')):
+    salinity = [_latest_daily(BY_ID[i], station, internal, stat, today, 1500) for i, stat in (('salinity', 'at_07h'), ('salinity', 'daily_max'), ('ec', 'at_07h'))]
+    for item, label in zip(salinity, ('Độ mặn thực đo gần nhất (07h)', 'Độ mặn cực đại ngày gần nhất', 'EC quy đổi gần nhất (07h)')):
         item['label'] = label
+        item['direct_daily_v2_input'] = True
+        item['scientific_group'] = 'DIRECT_DAILY_V2_INPUT'
+        if item.get('time'):
+            obs_day = date.fromisoformat(item['time'][:10])
+            item['age_days'] = (today - obs_day).days
+
+    rf_today = _rf_today_cached(station_id, today.isoformat())
+    if rf_today is not None:
+        rf_item = _item(
+            'rf_today', 'Dự báo RF DIRECT_DAILY_V2 hôm nay', 'g/L',
+            rf_today['value'], rf_today['time'], rf_today['source'],
+            'MODEL', 'AVAILABLE', 'SNAPSHOT',
+            direct_daily_v2_input=False, scientific_group='MODEL_OUTPUT',
+            target_type=rf_today['target_type'], horizon=rf_today['horizon'],
+        )
+    else:
+        rf_item = _item(
+            'rf_today', 'Dự báo RF DIRECT_DAILY_V2 hôm nay', 'g/L',
+            None, None, None, 'MODEL', 'NO_DATA', 'NONE',
+            direct_daily_v2_input=False, scientific_group='MODEL_OUTPUT',
+            reason='Trạm chưa nằm trong tập huấn luyện DIRECT_DAILY_V2.',
+        )
+    salinity.insert(0, rf_item)
+
+    tide_items = _tide_latest(station, internal, today)
+    for item in tide_items:
+        if item['variable'] in ('tide_max', 'tide_range'):
+            item['direct_daily_v2_input'] = True
+            item['scientific_group'] = 'DIRECT_DAILY_V2_INPUT'
+        else:
+            item['direct_daily_v2_input'] = False
+            item['scientific_group'] = 'HYDRO_REFERENCE'
+
+    meteo_items = _meteo_latest(station, internal, today)
     groups = [dict(key='SALINITY', label=GROUPS[0][1], items=salinity),
-              dict(key='HYDRO_TIDE', label=GROUPS[1][1], items=_tide_latest(station, internal, today)),
-              dict(key='METEO', label=GROUPS[2][1], items=_meteo_latest(station, internal, today))]
-    return dict(station_id=station_id, name=station['name'], today=today.isoformat(), groups=groups, mapping=mapping(station),
-                note='Mỗi giá trị ghi thời điểm của chính nó; nguồn chưa có số liệu thì hiện NO_DATA, không điền thay.')
+              dict(key='HYDRO_TIDE', label=GROUPS[1][1], items=tide_items),
+              dict(key='METEO', label=GROUPS[2][1], items=meteo_items)]
+
+    obs_07 = salinity[1]
+    location = station.get('location') or {}
+    weather_live = any(m.get('availability') == 'LIVE' for m in meteo_items)
+    return dict(
+        station_id=station_id, name=station['name'], today=today.isoformat(),
+        groups=groups, mapping=mapping(station),
+        near_realtime_summary=dict(
+            today=today.isoformat(),
+            chainage_km=station.get('chainage_km'),
+            lat=location.get('lat'),
+            lon=location.get('lon'),
+            latest_observed_salinity_date=obs_07.get('time')[:10] if obs_07.get('time') else None,
+            latest_observed_salinity_g_l=obs_07.get('value'),
+            latest_observed_age_days=obs_07.get('age_days'),
+            rf_today_g_l=rf_today['value'] if rf_today else None,
+            rf_model_version=DIRECT_V2_MODEL_VERSION,
+            weather_availability='LIVE' if weather_live else 'ARCHIVE_FALLBACK',
+            honesty_note=(
+                'Không giả lập cảm biến độ mặn thời gian thực; độ mặn thực đo giữ đúng mốc ngày bản tin gần nhất, '
+                'kết hợp thời tiết Open-Meteo theo tọa độ (lat, lon), triều thiên văn FES2022b trong ngày và dự báo RF DIRECT_DAILY_V2.'
+            ),
+        ),
+        note='Mỗi giá trị ghi thời điểm của chính nó; nguồn chưa có số liệu thì hiện NO_DATA, không điền thay.',
+    )
+
+
+# ------------------------------------------------------------------ continuous wide dataset (Open-Meteo + FES2022b spine LEFT JOIN salinity & RF)
+def _round_opt(val, digits=3):
+    v = _finite(val)
+    return round(v, digits) if v is not None else None
+
+
+def _bucket_stats(values: list[float]) -> tuple[float | None, float | None, int]:
+    if not values:
+        return None, None, 0
+    return round(sum(values) / len(values), 3), round(max(values), 3), len(values)
+
+
+def _continuous_archive_buckets(cell: str, d_from: date, d_to: date, resolution: str) -> list[dict]:
+    archive = openmeteo_live.load_archive_daily().get(cell, {})
+    buckets: dict[str, dict] = {}
+    order: list[str] = []
+    cur = d_from
+    while cur <= d_to:
+        day_iso = cur.isoformat()
+        bkey = _period(day_iso, resolution)
+        if bkey not in buckets:
+            buckets[bkey] = dict(
+                bucket_date=bkey, total_days=0, meteo_days=0, sources=set(),
+                precip=[], temp_mean=[], temp_max=[], rh=[], et0=[], wspd_mean=[], wspd_max=[], wdir=[], onshore=[], msl=[],
+            )
+            order.append(bkey)
+        slot = buckets[bkey]
+        slot['total_days'] += 1
+        row = archive.get(day_iso)
+        if row:
+            slot['meteo_days'] += 1
+            if row.get('source_code'):
+                slot['sources'].add(row['source_code'])
+            for field, target in (
+                ('precip_sum_mm', 'precip'), ('temp_mean_c', 'temp_mean'), ('temp_max_c', 'temp_max'),
+                ('rh_mean_pct', 'rh'), ('et0_sum_mm', 'et0'), ('wind_speed_mean_ms', 'wspd_mean'),
+                ('wind_speed_max_ms', 'wspd_max'), ('wind_dir_dominant_deg', 'wdir'),
+                ('onshore_wind_mean_ms', 'onshore'), ('msl_pressure_mean_hpa', 'msl'),
+            ):
+                val = _finite(row.get(field))
+                if val is not None:
+                    slot[target].append(val)
+        cur += timedelta(days=1)
+
+    out = []
+    for bkey in order:
+        s = buckets[bkey]
+        out.append({
+            'bucket_date': bkey,
+            'total_days': s['total_days'],
+            'meteo_days': s['meteo_days'],
+            'meteo_source_flag': '+'.join(sorted(s['sources'])) if s['sources'] else None,
+            'precip_avg_mm': round(sum(s['precip']) / len(s['precip']), 3) if s['precip'] else None,
+            'precip_max_mm': round(max(s['precip']), 3) if s['precip'] else None,
+            'precip_total_mm': round(sum(s['precip']), 3) if s['precip'] else None,
+            'temp_avg_c': round(sum(s['temp_mean']) / len(s['temp_mean']), 3) if s['temp_mean'] else None,
+            'temp_max_c': round(max(s['temp_max'] or s['temp_mean']), 3) if (s['temp_max'] or s['temp_mean']) else None,
+            'rh_avg_pct': round(sum(s['rh']) / len(s['rh']), 2) if s['rh'] else None,
+            'rh_max_pct': round(max(s['rh']), 2) if s['rh'] else None,
+            'et0_avg_mm': round(sum(s['et0']) / len(s['et0']), 3) if s['et0'] else None,
+            'et0_max_mm': round(max(s['et0']), 3) if s['et0'] else None,
+            'et0_total_mm': round(sum(s['et0']), 3) if s['et0'] else None,
+            'wind_speed_avg_ms': round(sum(s['wspd_mean']) / len(s['wspd_mean']), 3) if s['wspd_mean'] else None,
+            'wind_speed_max_ms': round(max(s['wspd_max'] or s['wspd_mean']), 3) if (s['wspd_max'] or s['wspd_mean']) else None,
+            'wind_dir_deg': round(sum(s['wdir']) / len(s['wdir']), 1) if s['wdir'] else None,
+            'onshore_wind_avg_ms': round(sum(s['onshore']) / len(s['onshore']), 3) if s['onshore'] else None,
+            'onshore_wind_max_ms': round(max(s['onshore']), 3) if s['onshore'] else None,
+            'msl_avg_hpa': round(sum(s['msl']) / len(s['msl']), 2) if s['msl'] else None,
+            'msl_max_hpa': round(max(s['msl']), 2) if s['msl'] else None,
+        })
+    return out
+
+
+def default_continuous_window(station_id: str, span_days: int = 365) -> tuple[str, str]:
+    cell = resolve_meteo_cell(station_id)[0]
+    arch = openmeteo_live.load_archive_daily().get(cell, {})
+    today = _today()
+    end_d = min(today, date.fromisoformat(max(arch))) if arch else today
+    start_d = end_d - timedelta(days=span_days - 1)
+    return start_d.isoformat(), end_d.isoformat()
+
+
+def continuous_dataset(station_id, internal, date_from=None, date_to=None, resolution='day', statistic='at_07h'):
+    """Continuous Open-Meteo + FES2022b dataset LEFT JOINed with observed salinity (NULL if missing) and RF forecast."""
+    station = _station(station_id)
+    if statistic not in STATISTICS or resolution not in ('day', 'week', 'month'):
+        raise WorkspaceError(422, 'statistic hoặc resolution không được hỗ trợ.')
+    if not date_from or not date_to:
+        def_from, def_to = default_continuous_window(station_id)
+        date_from = date_from or def_from
+        date_to = date_to or def_to
+    try:
+        d_from, d_to = date.fromisoformat(date_from), date.fromisoformat(date_to)
+    except ValueError as exc:
+        raise WorkspaceError(422, 'Ngày phải theo dạng YYYY-MM-DD.') from exc
+    if d_to < d_from:
+        raise WorkspaceError(422, 'date_to phải sau hoặc bằng date_from.')
+    if (d_to - d_from).days + 1 > SPAN_MAX_DAYS:
+        raise WorkspaceError(422, f'Khoảng ngày tối đa {SPAN_MAX_DAYS} ngày.')
+
+    mouth_key, mouth_label, _ = _mouth(station)
+    cell, own_cell, distance = resolve_meteo_cell(station)
+    location = station.get('location') or {}
+
+    engine = 'ARCHIVE_FALLBACK'
+    meteo_buckets: list[dict]
+    if os.getenv('WEBGIS_RESEARCH_MODE', 'snapshot').lower() == 'postgres':
+        try:
+            pg_buckets = meteo_etl.station_continuous_aggregated(cell, d_from, d_to, resolution)
+            engine = 'POSTGRES_DATE_TRUNC'
+            # Supplement pre-2024 or empty PG buckets cleanly with Open-Meteo archive CSV (no fabricated numbers)
+            if any(b['meteo_days'] == 0 for b in pg_buckets):
+                arch_map = {b['bucket_date']: b for b in _continuous_archive_buckets(cell, d_from, d_to, resolution)}
+                meteo_buckets = [
+                    arch_map[b['bucket_date']] if b['meteo_days'] == 0 and arch_map.get(b['bucket_date'], {}).get('meteo_days', 0) > 0 else b
+                    for b in pg_buckets
+                ]
+            else:
+                meteo_buckets = pg_buckets
+        except meteo_etl.MeteoEtlUnavailableError:
+            meteo_buckets = _continuous_archive_buckets(cell, d_from, d_to, resolution)
+    else:
+        meteo_buckets = _continuous_archive_buckets(cell, d_from, d_to, resolution)
+
+    # Left-join continuous FES2022b tide, observed salinity, and RF predictions onto the continuous spine
+    tide_map = _fes_daily_map(FES_POINT[mouth_key])
+    obs_map, held_days = _salinity_days(station_id, internal, statistic, 'value_native')
+    rf_map = _rf_daily_map(station_id, statistic)
+
+    tide_max_vals: dict[str, list[float]] = defaultdict(list)
+    tide_rng_vals: dict[str, list[float]] = defaultdict(list)
+    obs_vals: dict[str, list[float]] = defaultdict(list)
+    obs_held_buckets: set[str] = set()
+    rf_vals: dict[str, list[float]] = defaultdict(list)
+    rf_tags: dict[str, set[str]] = defaultdict(set)
+
+    cur = d_from
+    while cur <= d_to:
+        day_iso = cur.isoformat()
+        bkey = _period(day_iso, resolution)
+        t = tide_map.get(day_iso)
+        if t:
+            tide_max_vals[bkey].append(t['tide_max'])
+            tide_rng_vals[bkey].append(t['tide_range'])
+        if day_iso in obs_map:
+            obs_vals[bkey].append(obs_map[day_iso][0])
+        elif day_iso in held_days:
+            obs_held_buckets.add(bkey)
+        if day_iso in rf_map:
+            rf_vals[bkey].append(rf_map[day_iso][0])
+            rf_tags[bkey].add(rf_map[day_iso][1])
+        cur += timedelta(days=1)
+
+    rows = []
+    for mb in meteo_buckets:
+        bkey = mb['bucket_date']
+        tmax_avg, tmax_peak, _ = _bucket_stats(tide_max_vals.get(bkey, []))
+        trng_avg, trng_peak, _ = _bucket_stats(tide_rng_vals.get(bkey, []))
+        obs_avg, obs_max, obs_days = _bucket_stats(obs_vals.get(bkey, []))
+        rf_avg, rf_max, rf_days = _bucket_stats(rf_vals.get(bkey, []))
+        if obs_days > 0 and rf_days > 0:
+            sal_flag = 'OBSERVED_AND_RF'
+        elif obs_days > 0:
+            sal_flag = 'OBSERVED_ONLY'
+        elif bkey in obs_held_buckets:
+            sal_flag = 'WITHHELD'
+        elif rf_days > 0:
+            sal_flag = 'RF_FORECAST_ONLY'
+        else:
+            sal_flag = 'NO_SALINITY_DATA'
+
+        rows.append({
+            'bucket_date': bkey,
+            'total_days': mb['total_days'],
+            'salinity_obs_avg_g_l': obs_avg,
+            'salinity_obs_max_g_l': obs_max,
+            'salinity_obs_days': obs_days,
+            'salinity_rf_avg_g_l': rf_avg,
+            'salinity_rf_max_g_l': rf_max,
+            'salinity_rf_days': rf_days,
+            'salinity_source_flag': sal_flag,
+            'rf_model_flag': '+'.join(sorted(rf_tags.get(bkey, set()))) or None,
+            'tide_max_avg_cm': tmax_avg,
+            'tide_max_peak_cm': tmax_peak,
+            'tide_range_avg_cm': trng_avg,
+            'tide_range_peak_cm': trng_peak,
+            'precip_total_mm': _round_opt(mb.get('precip_total_mm'), 2),
+            'precip_max_mm': _round_opt(mb.get('precip_max_mm'), 2),
+            'temp_avg_c': _round_opt(mb.get('temp_avg_c'), 2),
+            'temp_max_c': _round_opt(mb.get('temp_max_c'), 2),
+            'rh_avg_pct': _round_opt(mb.get('rh_avg_pct'), 1),
+            'rh_max_pct': _round_opt(mb.get('rh_max_pct'), 1),
+            'wind_speed_avg_ms': _round_opt(mb.get('wind_speed_avg_ms'), 2),
+            'wind_speed_max_ms': _round_opt(mb.get('wind_speed_max_ms'), 2),
+            'wind_dir_deg': _round_opt(mb.get('wind_dir_deg'), 1),
+            'onshore_wind_avg_ms': _round_opt(mb.get('onshore_wind_avg_ms'), 2),
+            'onshore_wind_max_ms': _round_opt(mb.get('onshore_wind_max_ms'), 2),
+            'et0_total_mm': _round_opt(mb.get('et0_total_mm'), 2),
+            'et0_max_mm': _round_opt(mb.get('et0_max_mm'), 2),
+            'msl_avg_hpa': _round_opt(mb.get('msl_avg_hpa'), 2),
+            'meteo_days': mb.get('meteo_days', 0),
+            'meteo_source_flag': mb.get('meteo_source_flag'),
+        })
+
+    return {
+        'station_id': station_id,
+        'name': station['name'],
+        'chainage_km': station.get('chainage_km'),
+        'lat': location.get('lat'),
+        'lon': location.get('lon'),
+        'mouth_label': mouth_label,
+        'meteo_cell': cell,
+        'meteo_own_cell': own_cell,
+        'meteo_distance_km': distance,
+        'date_from': date_from,
+        'date_to': date_to,
+        'resolution': resolution,
+        'statistic': statistic,
+        'aggregation_engine': engine,
+        'summary': {
+            'buckets': len(rows),
+            'total_days': sum(r['total_days'] for r in rows),
+            'observed_salinity_days': sum(r['salinity_obs_days'] for r in rows),
+            'rf_forecast_days': sum(r['salinity_rf_days'] for r in rows),
+            'meteo_days': sum(r['meteo_days'] for r in rows),
+            'tide_buckets': sum(1 for r in rows if r['tide_max_avg_cm'] is not None),
+        },
+        'note': 'Chuỗi ngày liên tục từ Open-Meteo & FES2022b, LEFT JOIN với độ mặn thực đo (giữ NULL/ô trống nếu thiếu bản tin) và cột dự báo RF tách riêng.',
+        'rows': rows,
+    }
+
+
+CONTINUOUS_CSV_COLUMNS = (
+    'bucket_date', 'station_id', 'station_name', 'chainage_km', 'resolution',
+    'salinity_obs_avg_g_l', 'salinity_obs_max_g_l', 'salinity_obs_days',
+    'salinity_rf_avg_g_l', 'salinity_rf_max_g_l', 'salinity_source_flag', 'rf_model_flag',
+    'tide_max_avg_cm', 'tide_max_peak_cm', 'tide_range_avg_cm', 'tide_range_peak_cm',
+    'precip_total_mm', 'precip_max_mm', 'temp_avg_c', 'temp_max_c', 'rh_avg_pct', 'rh_max_pct',
+    'wind_speed_avg_ms', 'wind_speed_max_ms', 'wind_dir_deg',
+    'onshore_wind_avg_ms', 'onshore_wind_max_ms', 'et0_total_mm', 'et0_max_mm', 'msl_avg_hpa',
+    'meteo_source_flag',
+)
+
+
+def continuous_dataset_csv_bytes(dataset: dict) -> bytes:
+    """Serialize continuous wide station dataset as UTF-8 with BOM (utf-8-sig) for Excel compatibility."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator='\n')
+    writer.writerow(CONTINUOUS_CSV_COLUMNS)
+    sid = dataset['station_id']
+    sname = dataset['name']
+    km = '' if dataset.get('chainage_km') is None else dataset['chainage_km']
+    res = dataset['resolution']
+    for row in dataset['rows']:
+        writer.writerow([
+            row['bucket_date'], sid, sname, km, res,
+            *('' if row.get(col) is None else row[col] for col in CONTINUOUS_CSV_COLUMNS[5:]),
+        ])
+    return out.getvalue().encode('utf-8-sig')

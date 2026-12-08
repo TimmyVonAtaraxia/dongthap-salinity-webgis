@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chooseResolution, spanDays, monthRange, csvName, seriesQuery, unitFrames, segments, defaultRange } from '../frontend/src/features/station-page-model.js';
+import {
+  chooseResolution, spanDays, monthRange, csvName, continuousCsvName, continuousQuery,
+  formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange,
+} from '../frontend/src/features/station-page-model.js';
 
 test('auto resolution follows the span and whether any chosen variable has hourly data', () => {
   assert.equal(chooseResolution(2, true), 'hour');
@@ -44,4 +47,12 @@ test('a missing day breaks the line and is marked; zero stays a real value', () 
 
 test('default range is the 30 days ending at the requested day', () => {
   assert.deepEqual(defaultRange('2026-03-31'), { date_from: '2026-03-02', date_to: '2026-03-31' });
+});
+
+test('continuous dataset csv name, query, wind direction and bucket labels', () => {
+  assert.equal(continuousCsvName('VAM_KENH', '2025-12-07', '2026-12-06', 'month'), 'VAM_KENH_2025-12-07_2026-12-06_month_continuous.csv');
+  assert.equal(continuousQuery({ from: '2026-01-01', to: '2026-03-31', resolution: 'week', statistic: 'daily_max' }), 'resolution=week&statistic=daily_max&date_from=2026-01-01&date_to=2026-03-31');
+  assert.equal(formatWindDir(115), '115° (ĐN)');
+  assert.equal(formatWindDir(null), '—');
+  assert.equal(bucketValueLabel('month'), 'Đỉnh (Max) & TB tháng');
 });

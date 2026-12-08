@@ -398,6 +398,8 @@ def daily_window_for_map(
                    temp_mean_c,
                    temp_max_c,
                    temp_min_c,
+                   rh_mean_pct,
+                   et0_sum_mm,
                    msl_pressure_mean_hpa,
                    wind_speed_mean_ms,
                    wind_speed_max_ms,
@@ -424,6 +426,8 @@ def daily_window_for_map(
                    temp_mean_c,
                    temp_max_c,
                    temp_min_c,
+                   rh_mean_pct,
+                   et0_sum_mm,
                    msl_pressure_mean_hpa,
                    wind_speed_mean_ms,
                    wind_speed_max_ms,
@@ -510,6 +514,112 @@ def map_day_stations(target_day: date) -> list[dict]:
             ORDER BY s.station_code
             """,
             (target_day, target_day),
+        ).fetchall()
+        return [_serialize_row(r) for r in rows]
+
+    return _run_read(_query)
+
+
+def station_continuous_aggregated(
+    station_code: str,
+    start_date: date,
+    end_date: date,
+    resolution: str = 'day',
+) -> list[dict]:
+    """Generate a continuous date spine and aggregate daily meteorology via PostgreSQL DATE_TRUNC.
+
+    Returns both Avg and Max metrics per day/week/month bucket without fabricating missing days.
+    """
+    if resolution not in ('day', 'week', 'month'):
+        raise ValueError(f'Unsupported resolution: {resolution!r}')
+
+    def _query(conn):
+        rows = conn.execute(
+            """
+            WITH spine AS (
+                SELECT gs::date AS d
+                FROM generate_series(%s::date, %s::date, interval '1 day') AS gs
+            ),
+            fc AS (
+                SELECT DISTINCT ON (target_date)
+                       target_date AS d,
+                       'OPENMETEO_FORECAST_SNAPSHOT'::text AS source_code,
+                       precip_sum_mm,
+                       temp_mean_c,
+                       temp_max_c,
+                       rh_mean_pct,
+                       et0_sum_mm,
+                       msl_pressure_mean_hpa,
+                       wind_speed_mean_ms,
+                       wind_speed_max_ms,
+                       wind_dir_dominant_deg,
+                       onshore_wind_mean_ms
+                FROM meteo_etl.daily_forecast_snapshot
+                WHERE station_code = %s
+                  AND target_date BETWEEN %s AND %s
+                  AND quality_flag IN ('VALID', 'PARTIAL_HOURS')
+                ORDER BY target_date, issue_date DESC, forecast_id DESC
+            ),
+            daily AS (
+                SELECT s.d,
+                       COALESCE(o.source_code, fc.source_code) AS source_code,
+                       COALESCE(o.precip_sum_mm, fc.precip_sum_mm) AS precip_sum_mm,
+                       COALESCE(o.temp_mean_c, fc.temp_mean_c) AS temp_mean_c,
+                       COALESCE(o.temp_max_c, fc.temp_max_c, o.temp_mean_c, fc.temp_mean_c) AS temp_max_c,
+                       COALESCE(o.rh_mean_pct, fc.rh_mean_pct) AS rh_mean_pct,
+                       COALESCE(o.et0_sum_mm, fc.et0_sum_mm) AS et0_sum_mm,
+                       COALESCE(o.msl_pressure_mean_hpa, fc.msl_pressure_mean_hpa) AS msl_pressure_mean_hpa,
+                       COALESCE(o.wind_speed_mean_ms, fc.wind_speed_mean_ms) AS wind_speed_mean_ms,
+                       COALESCE(o.wind_speed_max_ms, fc.wind_speed_max_ms, o.wind_speed_mean_ms, fc.wind_speed_mean_ms) AS wind_speed_max_ms,
+                       COALESCE(o.wind_dir_dominant_deg, fc.wind_dir_dominant_deg) AS wind_dir_dominant_deg,
+                       COALESCE(o.onshore_wind_mean_ms, fc.onshore_wind_mean_ms) AS onshore_wind_mean_ms
+                FROM spine s
+                LEFT JOIN meteo_etl.v_daily_observed_best o
+                  ON o.station_code = %s AND o.obs_date = s.d
+                LEFT JOIN fc
+                  ON fc.d = s.d
+            ),
+            bucketed AS (
+                SELECT DATE_TRUNC(%s, d)::date AS bucket_date,
+                       source_code,
+                       precip_sum_mm,
+                       temp_mean_c,
+                       temp_max_c,
+                       rh_mean_pct,
+                       et0_sum_mm,
+                       msl_pressure_mean_hpa,
+                       wind_speed_mean_ms,
+                       wind_speed_max_ms,
+                       wind_dir_dominant_deg,
+                       onshore_wind_mean_ms
+                FROM daily
+            )
+            SELECT bucket_date,
+                   count(*)::int AS total_days,
+                   count(source_code)::int AS meteo_days,
+                   string_agg(DISTINCT source_code, '+') AS meteo_source_flag,
+                   avg(precip_sum_mm) AS precip_avg_mm,
+                   max(precip_sum_mm) AS precip_max_mm,
+                   sum(precip_sum_mm) AS precip_total_mm,
+                   avg(temp_mean_c) AS temp_avg_c,
+                   max(temp_max_c) AS temp_max_c,
+                   avg(rh_mean_pct) AS rh_avg_pct,
+                   max(rh_mean_pct) AS rh_max_pct,
+                   avg(et0_sum_mm) AS et0_avg_mm,
+                   max(et0_sum_mm) AS et0_max_mm,
+                   sum(et0_sum_mm) AS et0_total_mm,
+                   avg(wind_speed_mean_ms) AS wind_speed_avg_ms,
+                   max(wind_speed_max_ms) AS wind_speed_max_ms,
+                   avg(wind_dir_dominant_deg) AS wind_dir_deg,
+                   avg(onshore_wind_mean_ms) AS onshore_wind_avg_ms,
+                   max(onshore_wind_mean_ms) AS onshore_wind_max_ms,
+                   avg(msl_pressure_mean_hpa) AS msl_avg_hpa,
+                   max(msl_pressure_mean_hpa) AS msl_max_hpa
+            FROM bucketed
+            GROUP BY bucket_date
+            ORDER BY bucket_date ASC
+            """,
+            (start_date, end_date, station_code, start_date, end_date, station_code, resolution),
         ).fetchall()
         return [_serialize_row(r) for r in rows]
 

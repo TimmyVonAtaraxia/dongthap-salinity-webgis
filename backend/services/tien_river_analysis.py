@@ -1,0 +1,243 @@
+"""Independent Sông Tiền salinity analysis: monthly T1-T12 dynamics and longitudinal chainage profiles.
+
+Read-only analytics over verified station observations, RF predictions, and optional Tier 2 river-axis reference.
+Never invents missing months or extrapolates outside observed anchors.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+
+from backend.services import spatial_simulation, station_page
+from backend.services import station_research as research
+from backend.services.workspace import WorkspaceError
+
+TIEN_SYSTEM = 'CUA_TIEU_SONG_TIEN'
+THRESHOLDS_G_L = (1.0, 4.0)
+DEFAULT_TREND_STATIONS = (
+    'VAM_KENH', 'LONG_HAI', 'VAM_GIONG', 'HOADINH',
+    'TAN_MY_CHANH', 'MYTHO', 'CAU_TRUONG_CHINH_TRI', 'CHOLACH',
+)
+AVAILABLE_YEARS = ('all', '2026', '2025', '2024', '2023', '2022', '2021')
+
+
+def _tien_stations() -> list[dict]:
+    stations = [
+        s for s in research.snapshot()['stations'].values()
+        if s.get('river_system') == TIEN_SYSTEM and s.get('chainage_km') is not None
+    ]
+    return sorted(stations, key=lambda s: float(s['chainage_km']))
+
+
+def _filter_year(day_map: dict[str, tuple[float, str]], year: str) -> dict[str, tuple[float, str]]:
+    if year == 'all':
+        return day_map
+    prefix = f'{year}-'
+    return {d: v for d, v in day_map.items() if d.startswith(prefix)}
+
+
+def _agg_values(vals: list[float]) -> tuple[float | None, float | None, int]:
+    if not vals:
+        return None, None, 0
+    return round(max(vals), 3), round(sum(vals) / len(vals), 3), len(vals)
+
+
+def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h') -> dict:
+    """Monthly salinity dynamics (T1..T12) across Sông Tiền stations with 1 g/L and 4 g/L thresholds."""
+    if year not in AVAILABLE_YEARS:
+        raise WorkspaceError(422, f'year phải thuộc {AVAILABLE_YEARS}.')
+    if statistic not in station_page.STATISTICS:
+        raise WorkspaceError(422, 'statistic phải là at_07h hoặc daily_max.')
+
+    stations_out = []
+    for st in _tien_stations():
+        sid = st['station_id']
+        obs_all, held_all = station_page._salinity_days(sid, internal, statistic, 'value_native')
+        obs = _filter_year(obs_all, year)
+        rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
+        held = {d for d in held_all if year == 'all' or d.startswith(f'{year}-')}
+
+        obs_by_m: dict[int, list[float]] = defaultdict(list)
+        rf_by_m: dict[int, list[float]] = defaultdict(list)
+        held_by_m: set[int] = set()
+        for day, (val, _) in obs.items():
+            obs_by_m[int(day[5:7])].append(val)
+        for day, (val, _) in rf.items():
+            rf_by_m[int(day[5:7])].append(val)
+        for day in held:
+            held_by_m.add(int(day[5:7]))
+
+        months = []
+        for m in range(1, 13):
+            obs_max, obs_avg, obs_days = _agg_values(obs_by_m.get(m, []))
+            rf_max, rf_avg, rf_days = _agg_values(rf_by_m.get(m, []))
+            if obs_days > 0 and rf_days > 0:
+                flag = 'OBSERVED_AND_RF'
+            elif obs_days > 0:
+                flag = 'OBSERVED_ONLY'
+            elif m in held_by_m:
+                flag = 'WITHHELD'
+            elif rf_days > 0:
+                flag = 'RF_FORECAST_ONLY'
+            else:
+                flag = 'NO_DATA'
+            months.append({
+                'month': m,
+                'label': f'T{m}',
+                'obs_max_g_l': obs_max,
+                'obs_avg_g_l': obs_avg,
+                'obs_days': obs_days,
+                'rf_max_g_l': rf_max,
+                'rf_avg_g_l': rf_avg,
+                'rf_days': rf_days,
+                'source_flag': flag,
+            })
+
+        stations_out.append({
+            'station_id': sid,
+            'name': st['name'],
+            'chainage_km': round(float(st['chainage_km']), 2),
+            'has_observed': any(m['obs_days'] > 0 for m in months),
+            'has_rf': any(m['rf_days'] > 0 for m in months),
+            'months': months,
+        })
+
+    return {
+        'river_system': TIEN_SYSTEM,
+        'year': year,
+        'available_years': list(AVAILABLE_YEARS),
+        'statistic': statistic,
+        'thresholds_g_l': list(THRESHOLDS_G_L),
+        'default_station_ids': [sid for sid in DEFAULT_TREND_STATIONS if any(s['station_id'] == sid for s in stations_out)],
+        'stations': stations_out,
+        'note': 'Tổng hợp theo từng tháng (T1–T12) từ số đo bản tin thực tế và dự báo RF (nếu có); tháng không có số đo giữ NULL, không nội suy bịa số liệu.',
+    }
+
+
+def _crossing_km(points: list[tuple[float, float]], threshold: float) -> float | None:
+    """Linearly interpolate mouth-to-inland chainage_km where salinity crosses below threshold."""
+    if len(points) < 2:
+        return None
+    downward = []
+    any_cross = []
+    for (km0, v0), (km1, v1) in zip(points, points[1:]):
+        if v0 == v1:
+            continue
+        if v0 >= threshold >= v1:
+            ratio = (threshold - v0) / (v1 - v0)
+            if 0.0 <= ratio <= 1.0:
+                downward.append(round(km0 + ratio * (km1 - km0), 2))
+        elif v0 <= threshold <= v1:
+            ratio = (threshold - v0) / (v1 - v0)
+            if 0.0 <= ratio <= 1.0:
+                any_cross.append(round(km0 + ratio * (km1 - km0), 2))
+    if downward:
+        return max(downward)
+    return max(any_cross) if any_cross else None
+
+
+def _simulation_reference_curve(year: str, month: int) -> list[dict]:
+    if year == 'all':
+        return []
+    ym = f'{year}-{month:02d}'
+    try:
+        frame = spatial_simulation.simulation_frame(ym)
+    except Exception:
+        return []
+    samples: dict[float, float] = {}
+    for feat in frame.get('river_segments') or []:
+        p = feat.get('properties') or {}
+        for km_axis, ec in (
+            (p.get('chainage_start_km'), p.get('start_ec_mS_m')),
+            (p.get('chainage_km'), p.get('ec_mS_m')),
+            (p.get('chainage_end_km'), p.get('end_ec_mS_m')),
+        ):
+            if km_axis is not None and ec is not None and 0.0 <= float(km_axis) <= 175.0:
+                mouth_km = round(175.0 - float(km_axis), 2)
+                samples[mouth_km] = round(float(ec) * 0.0064, 3)
+        for stop in p.get('ec_stops') or []:
+            ks = p.get('chainage_start_km')
+            ke = p.get('chainage_end_km')
+            frac = stop.get('fraction')
+            ec_s = stop.get('ec_mS_m')
+            if ks is not None and ke is not None and frac is not None and ec_s is not None:
+                axis_km = float(ks) + (float(ke) - float(ks)) * float(frac)
+                mouth_km = round(175.0 - axis_km, 2)
+                samples[mouth_km] = round(float(ec_s) * 0.0064, 3)
+    return [{'chainage_km': km, 'salinity_g_l': val} for km, val in sorted(samples.items()) if km <= 90.0]
+
+
+def longitudinal_profile(
+    internal: bool,
+    year: str = '2025',
+    month: int = 3,
+    metric: str = 'max',
+    statistic: str = 'at_07h',
+) -> dict:
+    """Longitudinal Sông Tiền salinity profile along mouth-based chainage_km for a given year and month."""
+    if year not in AVAILABLE_YEARS:
+        raise WorkspaceError(422, f'year phải thuộc {AVAILABLE_YEARS}.')
+    if not 1 <= month <= 12:
+        raise WorkspaceError(422, 'month phải từ 1 đến 12.')
+    if metric not in ('max', 'avg'):
+        raise WorkspaceError(422, 'metric phải là max hoặc avg.')
+    if statistic not in station_page.STATISTICS:
+        raise WorkspaceError(422, 'statistic phải là at_07h hoặc daily_max.')
+
+    stations_out = []
+    obs_points: list[tuple[float, float]] = []
+    for st in _tien_stations():
+        sid = st['station_id']
+        km = round(float(st['chainage_km']), 2)
+        obs = _filter_year(station_page._salinity_days(sid, internal, statistic, 'value_native')[0], year)
+        rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
+
+        obs_vals = [val for day, (val, _) in obs.items() if int(day[5:7]) == month]
+        rf_vals = [val for day, (val, _) in rf.items() if int(day[5:7]) == month]
+
+        obs_max, obs_avg, obs_days = _agg_values(obs_vals)
+        rf_max, rf_avg, rf_days = _agg_values(rf_vals)
+        chosen_obs = obs_max if metric == 'max' else obs_avg
+        if chosen_obs is not None:
+            obs_points.append((km, chosen_obs))
+
+        stations_out.append({
+            'station_id': sid,
+            'name': st['name'],
+            'chainage_km': km,
+            'obs_max_g_l': obs_max,
+            'obs_avg_g_l': obs_avg,
+            'obs_days': obs_days,
+            'rf_max_g_l': rf_max,
+            'rf_avg_g_l': rf_avg,
+            'rf_days': rf_days,
+        })
+
+    km_4 = _crossing_km(obs_points, 4.0)
+    km_1 = _crossing_km(obs_points, 1.0)
+    peak_row = max((s for s in stations_out if (s['obs_max_g_l'] if metric == 'max' else s['obs_avg_g_l']) is not None),
+                   key=lambda s: s['obs_max_g_l'] if metric == 'max' else s['obs_avg_g_l'],
+                   default=None)
+
+    return {
+        'river_system': TIEN_SYSTEM,
+        'year': year,
+        'month': month,
+        'month_label': f'Tháng {month}',
+        'metric': metric,
+        'statistic': statistic,
+        'thresholds_g_l': list(THRESHOLDS_G_L),
+        'stations': stations_out,
+        'intrusion_km': {
+            'threshold_4gl_km': km_4,
+            'threshold_1gl_km': km_1,
+        },
+        'simulation_reference_curve': _simulation_reference_curve(year, month),
+        'summary': {
+            'observed_stations': len(obs_points),
+            'total_stations': len(stations_out),
+            'peak_station_id': peak_row['station_id'] if peak_row else None,
+            'peak_station_name': peak_row['name'] if peak_row else None,
+            'peak_salinity_g_l': (peak_row['obs_max_g_l'] if metric == 'max' else peak_row['obs_avg_g_l']) if peak_row else None,
+        },
+        'note': 'Mặt cắt dọc Sông Tiền tính từ cửa Tiểu (0 km) ngược lên thượng lưu (km). Ranh xâm nhập 1 g/L và 4 g/L nội suy tuyến tính giữa hai trạm thực đo kề nhau, không ngoại suy.',
+    }

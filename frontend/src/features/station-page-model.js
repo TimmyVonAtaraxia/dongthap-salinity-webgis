@@ -22,8 +22,30 @@ export function defaultRange(endDay, days = 30) {
 
 export const csvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}.csv`;
 
+export const continuousCsvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}_continuous.csv`;
+
 export function seriesQuery({ vars, from, to, resolution = 'auto', statistic = 'at_07h' }) {
   return new URLSearchParams({ date_from: from, date_to: to, vars: vars.join(','), resolution, statistic }).toString();
+}
+
+export function continuousQuery({ from, to, resolution = 'day', statistic = 'at_07h' }) {
+  const params = new URLSearchParams({ resolution, statistic });
+  if (from) params.set('date_from', from);
+  if (to) params.set('date_to', to);
+  return params.toString();
+}
+
+export function formatWindDir(deg) {
+  if (!Number.isFinite(deg)) return '—';
+  const dirs = ['B', 'ĐB', 'Đ', 'ĐN', 'N', 'TN', 'T', 'TB'];
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return `${Math.round(deg)}° (${dirs[idx]})`;
+}
+
+export function bucketValueLabel(resolution) {
+  if (resolution === 'month') return 'Đỉnh (Max) & TB tháng';
+  if (resolution === 'week') return 'Đỉnh (Max) & TB tuần';
+  return 'Giá trị ngày';
 }
 
 // One chart frame per physical unit so values of different units never share an axis.

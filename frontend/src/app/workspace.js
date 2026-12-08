@@ -3,6 +3,8 @@ import "../styles/simulation.css";
 import "../styles/hydro.css";
 import "./refresh.css";
 import "./shell.css";
+import "../styles/tien-analysis.css";
+import "../styles/data-explorer.css";
 import { $ } from "../shared/ui.js";
 import { workspaceAPI as api } from "../shared/workspace-api.js";
 import { createRequestGate } from "../api.js";
@@ -24,6 +26,8 @@ import { applyRoleVisibility } from '../auth/role-visibility.js';
 import { setStorageMode } from "../shared/capabilities.js";
 import { initGateSteps, initObservationsShell, initSidebar, initSubtabs } from "./shell.js";
 import { renderResearchForecast, renderResearchOverview, renderSourceCatalog, resetResearchPublic } from "../features/research-public.js";
+import { createTienAnalysis } from "../features/tien-analysis.js";
+import { createDataExplorer } from "../features/data-explorer.js";
 
 createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
@@ -58,6 +62,8 @@ let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE
   reloadApproved: () => approvedFieldMeasurements.reload(),
 });
 let meteoEtl = createMeteoEtlPanel($("meteoEtlHost"), { role: getCurrentRole });
+let tienAnalysis = createTienAnalysis($("tienAnalysisHost"));
+let dataExplorer = createDataExplorer($("dataExplorerHost"));
 let observations = null;
 let observationsPromise = null;
 let stationPayload = null;
@@ -88,6 +94,11 @@ window.addEventListener("workspace:select-station", event => {
   if (event.detail?.site_code) ensureObservations()
     .then(feature => feature.selectStation(event.detail.site_code))
     .catch(error => { $('loadError').textContent = error.message; $('loadError').hidden = false; });
+});
+window.addEventListener("workspace:open-data-explorer", event => {
+  location.hash = '#data-explorer';
+  if (event.detail?.station_id) dataExplorer.focusStation(event.detail.station_id);
+  else dataExplorer.load();
 });
 window.addEventListener("workspace:multivariate-catalog", event => {
   $("statExperiments").textContent = event.detail.stations.length;
@@ -121,6 +132,8 @@ window.addEventListener('workspace:viewchange', event => {
   if (['observations', 'gates'].includes(event.detail?.view)) ensureObservations().catch(error => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
+  if (event.detail?.view === 'tien-analysis') tienAnalysis.load();
+  if (event.detail?.view === 'data-explorer') dataExplorer.load();
   if (event.detail?.view === 'hydro') ensureHydro();
   if (event.detail?.view === 'overview' && getCurrentRole() !== ROLE_PUBLIC) renderResearchOverview($('researchOverview'));
   if (event.detail?.view === 'forecasts') renderResearchForecast($('researchForecastHost'));
@@ -173,6 +186,8 @@ window.addEventListener('workspace:auth-changed', () => {
   intakeLoaded = false;
   meteoLoaded = false;
   resetResearchPublic();
+  tienAnalysis.reload();
+  dataExplorer.reload();
   for (const id of ['researchOverview', 'researchForecastHost', 'sourceCatalogHost']) $(id).dataset.ready = '';
   if (role !== ROLE_PUBLIC && multivariate) multivariate.load();
   loadWorkspace();

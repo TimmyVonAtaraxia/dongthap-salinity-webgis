@@ -31,7 +31,7 @@ import { createGateReviewLayer } from './gate-review-layer.js';
 import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js';
 import { createStationDock } from './station-data-dock.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { stationReading, popupGroups, quantityLabel, frameMoment } from './map-reading.js';
+import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -221,35 +221,68 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   scene?.append(readingCard);
   let readingStation = null;
   const allCache = new Map();
-  let stationDock = { show() {} };
+  let pendingDock = null;
+  let stationDock = {
+    show(id, viewedDay, options) { pendingDock = { id, viewedDay, options }; },
+  };
+  function formatLatestPopupValue(item) {
+    if (item.status !== 'AVAILABLE' || !Number.isFinite(item.value)) {
+      return item.status === 'WITHHELD' ? 'Nội bộ (cần đăng nhập)' : 'Chưa có số liệu';
+    }
+    const v = Number(item.value).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    return `${v} ${item.unit || ''}`.trim();
+  }
   function readStation(station, move = false) {
     if (!station) return;
     const gp = scene?.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
     const fp = scene?.querySelector('.feature-panel'); if (fp) fp.hidden = true;
     meteoMap?.closeDetail();
     stationResearch.closeHistory?.();
+    stationResearch.closePanel?.();
+    const sd = document.getElementById('stationDetails'); if (sd) sd.open = false;
     readingStation = station;
     readingCard.hidden = false;
+    window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: station.station_id } }));
     const r = stationReading(station, frame, displayUnit);
     const close = node('button', 'Đóng thẻ trạm'); close.type = 'button';
-    close.addEventListener('click', () => { readingStation = null; readingCard.hidden = true; });
-    const history = node('button', 'Xem dữ liệu và biểu đồ ↓', 'map-history-button'); history.type = 'button';
-    history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date));
+    close.addEventListener('click', () => {
+      readingStation = null;
+      readingCard.hidden = true;
+      window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: null } }));
+    });
+    const history = node('button', 'Xem chi tiết & chuỗi liên tục ↓', 'map-history-button'); history.type = 'button';
+    history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date, { scroll: true }));
+    const openPage = node('a', 'Mở trang trạm riêng ↗', 'map-station-link');
+    openPage.href = stationPageUrl(station.station_id, frame?.observation_date);
+    openPage.target = '_blank'; openPage.rel = 'noopener';
+    const openExplorer = node('button', 'Mở trong Kho dữ liệu', 'map-station-link'); openExplorer.type = 'button';
+    openExplorer.addEventListener('click', () => {
+      window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: station.station_id } }));
+    });
+    const actionsRow = node('div', undefined, 'map-reading-actions');
+    actionsRow.append(openPage, openExplorer);
     const valueLine = node('div', undefined, 'map-reading-line');
-    const badge = r.label && frame ? node('span', r.label, 'map-reading-badge') : null;
-    valueLine.append(node('strong', frame ? r.value : 'Đang tải giá trị của ngày đã chọn…', 'map-reading-value'), ...(badge ? [badge] : []));
-    valueLine.title = r.tooltip;      // the long "kind / source" wording lives here and on the station page
-    readingCard.replaceChildren(close, node('h3', r.name), valueLine,
-      node('p', r.time),
-      ...(r.note ? [node('p',r.note)] : []),
-      history,
+    const badge = r.label && frame?.observation_date ? node('span', r.label, 'map-reading-badge') : null;
+    const valueStrong = node('strong', frame?.observation_date ? r.value : 'Đang tải số liệu Near Real-time…', 'map-reading-value');
+    const timeLine = node('p', frame?.observation_date ? r.time : `Chế độ bối cảnh tháng ${frame?.year_month || ''} · hiển thị số đo gần nhất & thời tiết hiện tại`);
+    valueLine.append(valueStrong, ...(badge ? [badge] : []));
+    valueLine.title = r.tooltip;
+    const metaParts = [];
+    if (station.chainage_km != null) metaParts.push(`Vị trí tuyến: ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} km từ cửa sông`);
+    if (station.branch) metaParts.push(station.branch);
+    const metaLine = metaParts.length ? node('p', metaParts.join(' · '), 'subtle') : null;
+    const box = node('div', 'Đang đọc độ mặn, RF, triều & khí tượng…', 'map-reading-all');
+    readingCard.replaceChildren(close, node('h3', r.name), valueLine, timeLine,
+      ...(metaLine ? [metaLine] : []),
+      ...(r.note ? [node('p', r.note)] : []),
+      box,
+      history, actionsRow,
       ...(r.row?.converted_from_g_l && displayUnit === 'ec' ? [node('small', 'EC ước tính từ độ mặn theo hệ số 0,0064 g/L trên 1 mS/m; không phải phép đo EC trực tiếp.')] : []));
-    // every quantity of the station for the viewed day, grouped; no need to leave the map
+    stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
     const day = frame?.observation_date;
+    const authTag = sessionStorage.getItem('webgis.access_token') ? 'in' : 'out';
     if (day && station.station_id) {
-      const box = node('div', 'Đang đọc các đại lượng của trạm…', 'map-reading-all');
-      readingCard.insertBefore(box, history);
-      const key = `${station.station_id}|${day}|${sessionStorage.getItem('webgis.access_token') ? 'in' : 'out'}`;   // rights differ by login
+      const key = `${station.station_id}|${day}|${authTag}`;
       const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/series?${new URLSearchParams({ vars: 'all', date_from: day, date_to: day, resolution: 'day', statistic: 'at_07h' })}`, { timeoutMs: 60_000 });
       allCache.set(key, loaded);
       loaded.then(result => {
@@ -262,18 +295,46 @@ export function createResearchMap(target, { onSelect, onTileError }) {
           return line;
         })]));
       }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được các đại lượng: ${error.message}`; });
+    } else if (station.station_id) {
+      const key = `${station.station_id}|latest|${authTag}`;
+      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/latest`, { timeoutMs: 60_000 });
+      allCache.set(key, loaded);
+      loaded.then(latest => {
+        if (readingStation !== station) return;
+        const nrt = latest.near_realtime_summary || {};
+        if (nrt.latest_observed_salinity_g_l != null) {
+          valueStrong.textContent = `${Number(nrt.latest_observed_salinity_g_l).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} g/L`;
+          timeLine.textContent = `Đo thực tế gần nhất: ${nrt.latest_observed_salinity_date}${nrt.latest_observed_age_days != null ? ` (cách ${nrt.latest_observed_age_days} ngày)` : ''}`;
+        } else {
+          valueStrong.textContent = nrt.rf_today_g_l != null ? `RF hôm nay: ${Number(nrt.rf_today_g_l).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} g/L` : 'Chưa có độ mặn công khai';
+        }
+        const groups = latest.groups || [];
+        if (!groups.length) { box.textContent = 'Chưa có số liệu tổng hợp.'; return; }
+        box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.items.map(item => {
+          const line = node('div', undefined, 'map-reading-row');
+          line.append(node('span', item.label), node('strong', formatLatestPopupValue(item)));
+          if (item.source || item.time) line.title = `${item.time || ''} · ${item.source || ''}`.trim();
+          return line;
+        })]));
+      }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được số liệu tổng hợp: ${error.message}`; });
     }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
     if (move && station.location) map.getView().animate({ center: fromLonLat([station.location.lon, station.location.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
     const picker = document.getElementById('mapStationPicker');
-    stationDock = createStationDock(document.getElementById('stationDock'), stationResearch.getStations());
-    dailyStations.setStationNames(stationResearch.getStations().map(s => [s.station_id, s.name]));
-    for (const station of stationResearch.getStations().slice().sort((a,b) => a.name.localeCompare(b.name, 'vi'))) {
+    const catalogStations = stationResearch.getStations();
+    stationDock = createStationDock(document.getElementById('stationDock'), catalogStations);
+    if (pendingDock) {
+      stationDock.show(pendingDock.id, pendingDock.viewedDay, pendingDock.options);
+      pendingDock = null;
+    }
+    dailyStations.setStationNames(catalogStations.map(s => [s.station_id, s.name]));
+    for (const station of catalogStations.slice().sort((a,b) => a.name.localeCompare(b.name, 'vi'))) {
       const option = node('option', `${station.name}${station.branch ? ` · ${station.branch}` : ''}`); option.value = station.station_id; picker?.append(option);
     }
     const counter = document.getElementById('mapCatalogCount'); if (counter) { counter.classList.remove('map-counter'); document.getElementById('featureDrawer')?.append(counter); }
+    window.dispatchEvent(new CustomEvent('workspace:catalog-stations-ready', { detail: { stations: catalogStations } }));
   });
   window.addEventListener('workspace:read-station', event => readStation(stationResearch.getStations().find(s => s.station_id === event.detail.station_id), true));
   window.addEventListener('workspace:map-quantity', event => {
@@ -290,17 +351,40 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   map.on('singleclick', event => {
     dailyOverlay.setPosition(undefined);
     if (gateReview?.handleClick(event)) return;
-    if (meteoMap?.handleClick(event)) { readingStation = null; readingCard.hidden = true; return; }
-    if (frame?.observation_date) {
-      const daily = map.forEachFeatureAtPixel(event.pixel, f => f.get('dailyObservation'), { layerFilter: l => l === dailyStations.layer, hitTolerance: 8 });
-      const research = stationResearch.stationAt?.(event);
-      const base = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations, hitTolerance: 8 });
-      const id = daily?.station || research?.station_id || base?.get('site_code');
-      if (id) { readStation(stationResearch.getStations().find(s => s.station_id === id || s.source_codes?.includes(id)) || research || { station_id: id, name: base?.get('site_name') || daily?.name || id }); return; }
+    // Unified station check across ALL layers (daily, catalog, base MRC, non-offshore meteo) in BOTH Daily & Monthly modes
+    const daily = map.forEachFeatureAtPixel(event.pixel, f => f.get('dailyObservation'), { layerFilter: l => l === dailyStations.layer, hitTolerance: 8 });
+    const research = stationResearch.stationAt?.(event);
+    const base = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations, hitTolerance: 8 });
+    const meteoHit = meteoMap?.stationAt?.(event);
+    const meteoStationCode = meteoHit && meteoHit.station_code !== 'CUA_TIEU_OFFSHORE' ? meteoHit.station_code : null;
+    const rawId = daily?.station || research?.station_id || base?.get('site_code') || meteoStationCode;
+    if (rawId) {
+      const catalogList = stationResearch.getStations();
+      const resolved = resolveCatalogStation(rawId, catalogList);
+      if (resolved) {
+        selectSimulationGate(null, false);
+        readStation(resolved);
+        return;
+      }
+      if (!String(rawId).startsWith('RIA2_') && !catalogList.length) {
+        selectSimulationGate(null, false);
+        readStation({
+          station_id: STATION_ALIASES[rawId] || rawId,
+          name: base?.get('site_name') || daily?.name || meteoHit?.station_name || rawId,
+          branch: null,
+        });
+        return;
+      }
+      if (base?.get('site_code')) {
+        selectSimulationGate(null, false);
+        readingStation = null;
+        readingCard.hidden = true;
+        onSelect(base.get('site_code'));
+        return;
+      }
     }
+    if (meteoMap?.handleClick(event)) { readingStation = null; readingCard.hidden = true; return; }
     if (stationResearch.handleClick(event)) return;
-    const dayMarker = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: layer => layer === dailyStations.layer, hitTolerance: 8 });
-    if (dayMarker?.get('dailyObservation')) stationResearch.showStation?.(dayMarker.get('dailyObservation').station);
     const point = map.forEachFeatureAtPixel(event.pixel, feature => feature,
       { layerFilter: layer => [dailyStations.layer, rasterLayer].includes(layer), hitTolerance: 8 });
     if (point) {
@@ -616,12 +700,20 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const update = () => { source.clear(); cache.clear(); source.addFeatures(formatter.readFeatures(mapFeatures(collection, showUnconfirmed), options)); updateForecast(); if (inspectedCoordinate) renderPointCard(); return source.getFeatures().length; };
   return {
     setSimulationCorridor,
-    readStationById(id) {
-      if (!frame?.observation_date) return false;
-      const station = stationResearch.getStations().find(s => s.station_id === id || s.source_codes?.includes(id));
-      const base = collection.features?.find(f => f.properties.site_code === id);
-      readStation(station || { station_id:id, name:base?.properties.site_name || id });
+    readStationById(id, move = false) {
+      if (!id) return false;
+      const resolved = resolveCatalogStation(id, stationResearch.getStations());
+      if (!resolved) return false;
+      readStation(resolved, move);
       return true;
+    },
+    closeReadingCard() { readingStation = null; readingCard.hidden = true; },
+    focusSite(code) {
+      const feature = collection.features?.find(f => f.properties.site_code === code);
+      const coords = feature?.geometry?.coordinates;
+      if (Array.isArray(coords) && validCoordinate(coords) && ensureMapMounted()) {
+        map.getView().animate({ center: fromLonLat(coords), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
+      }
     },
     setSimulationFrame,
     setDisplayUnit,

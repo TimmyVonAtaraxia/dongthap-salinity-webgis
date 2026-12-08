@@ -299,12 +299,16 @@ export function createMeteoMapLayer(map, scene, { api = workspaceAPI, onData } =
     strip.hidden = !(visible || windVisible) || !stripText;
   }
 
-  function handleClick(event) {
-    if (!visible) return false;
-    const hit = map.forEachFeatureAtPixel(event.pixel, f => f.get('meteoStation'), {
+  function stationAt(event) {
+    if (!visible) return null;
+    return map.forEachFeatureAtPixel(event.pixel, f => f.get('meteoStation'), {
       layerFilter: l => l === layer,
       hitTolerance: 8,
-    });
+    }) || null;
+  }
+
+  function handleClick(event) {
+    const hit = stationAt(event);
     if (!hit) return false;
     openDetail(hit);
     return true;
@@ -318,5 +322,5 @@ export function createMeteoMapLayer(map, scene, { api = workspaceAPI, onData } =
     detailCard.remove();
   }
 
-  return { layer, setDay, setVisible, setWindVisible, handleClick, closeDetail, destroy };
+  return { layer, setDay, setVisible, setWindVisible, stationAt, handleClick, closeDetail, destroy };
 }

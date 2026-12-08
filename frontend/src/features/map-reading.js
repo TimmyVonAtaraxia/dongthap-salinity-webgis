@@ -38,7 +38,8 @@ const GROUP_LABEL = { SALINITY: 'Độ mặn · EC', HYDRO_TIDE: 'Thủy văn ·
 // Rows of the station popup from a one-day /series answer. A day without a number is stated, never shown as 0.
 // Fixed list and order of the popup; a quantity the answer lacks still shows its row with "—".
 const POPUP_ROWS = [
-  ['SALINITY', 'salinity', 'Độ mặn (g/L)', 'g/L'],
+  ['SALINITY', 'salinity', 'Độ mặn thực đo (g/L)', 'g/L'],
+  ['SALINITY', 'rf_salinity', 'Dự báo RF DIRECT_DAILY_V2 (g/L)', 'g/L'],
   ['SALINITY', 'ec', 'EC quy đổi từ độ mặn (0,0064 g/L trên 1 mS/m) (mS/m)', 'mS/m'],
   ['HYDRO_TIDE', 'tide_max', 'Triều thiên văn cao nhất ngày (cm)', 'cm'],
   ['HYDRO_TIDE', 'tide_range', 'Biên độ triều thiên văn ngày (cm)', 'cm'],
@@ -49,7 +50,14 @@ const POPUP_ROWS = [
   ['HYDRO_TIDE', 'q_mythuan', 'Lưu lượng Mỹ Thuận (m³/s)', 'm³/s'],
   ['HYDRO_TIDE', 'wl_mythuan', 'Mực nước Mỹ Thuận (ngày) (m) · nội bộ', 'm'],
   ['HYDRO_TIDE', 'sea_level_vungtau', 'Mực nước biển Vũng Tàu (cm) · nội bộ', 'cm'],
-  ['METEO', 'onshore', 'Gió hướng vào bờ (m/s)', 'm/s'],
+  ['METEO', 'meteo_temp', 'Nhiệt độ TB ngày (Open-Meteo theo tọa độ) (°C)', '°C'],
+  ['METEO', 'meteo_rh', 'Độ ẩm TB ngày (Open-Meteo theo tọa độ) (%)', '%'],
+  ['METEO', 'meteo_precip', 'Lượng mưa ngày (Open-Meteo theo tọa độ) (mm)', 'mm'],
+  ['METEO', 'meteo_wind_speed', 'Tốc độ gió TB (Open-Meteo theo tọa độ) (m/s)', 'm/s'],
+  ['METEO', 'meteo_wind_dir', 'Hướng gió (Open-Meteo theo tọa độ) (°)', '°'],
+  ['METEO', 'meteo_onshore_wind', 'Gió hướng vào bờ (Open-Meteo theo tọa độ) (m/s)', 'm/s'],
+  ['METEO', 'meteo_et0', 'Bốc hơi tham chiếu ET0 (Open-Meteo) (mm)', 'mm'],
+  ['METEO', 'onshore', 'Gió hướng vào bờ (ERA5 cửa sông) (m/s)', 'm/s'],
   ['METEO', 'along', 'Gió dọc bờ (m/s)', 'm/s'],
   ['METEO', 'msl', 'Khí áp mực biển (hPa)', 'hPa'],
   ['METEO', 'rain', 'Mưa ngày (ô Mỹ Tho) (mm)', 'mm'],
@@ -75,6 +83,19 @@ export function popupGroups(result, frameEc = null) {
     group.rows.push({ id, label, text: own ? `${number(id === 'ec' ? frameEc : frameEc * .0064)} ${fallbackUnit}` : text, source: point?.status === 'OK' ? point.source || variable.source : null });
   }
   return groups.filter(g => g.rows.length);
+}
+export const STATION_ALIASES = {
+  MRC_VN_019803: 'TANCHAU', TAN_CHAU: 'TANCHAU',
+  MRC_VN_019804: 'MYTHUAN', MY_THUAN: 'MYTHUAN',
+  MRC_VN_019805: 'MYTHO', MY_THO: 'MYTHO',
+};
+export function resolveCatalogStation(rawId, catalogStations = []) {
+  if (!rawId || String(rawId).startsWith('RIA2_')) return null;
+  const canonical = STATION_ALIASES[rawId] || rawId;
+  const found = (catalogStations || []).find(
+    s => s.station_id === canonical || s.station_id === rawId || s.source_codes?.includes(rawId) || s.source_codes?.includes(canonical),
+  );
+  return found || null;
 }
 export function stationPageUrl(stationId, day) {
   const params = new URLSearchParams({ id: stationId });

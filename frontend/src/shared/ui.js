@@ -9,8 +9,10 @@ export const node = (tag, text, cls) => {
   return n;
 };
 export function save(name, value, type = "application/json") {
-  const content = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  const blob = value instanceof Blob
+    ? value
+    : new Blob([typeof value === "string" ? value : JSON.stringify(value, null, 2)], { type });
+  const url = URL.createObjectURL(blob);
   const a = node("a");
   a.href = url;
   a.download = name;

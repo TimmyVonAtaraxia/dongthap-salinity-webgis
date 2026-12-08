@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
-from backend.services import map_factors, research_forecast, station_page
+from backend.services import data_explorer, map_factors, research_forecast, station_page, tien_river_analysis
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -63,6 +63,39 @@ def station_page_csv(station_id: str, internal: Internal, date_from: Day, date_t
     name = station_page.csv_filename(station_id, date_from, date_to, result['resolution'])
     return Response(station_page.series_csv(result, internal), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
+
+
+ContinuousResolution = Literal['day', 'week', 'month']
+
+
+@router.get('/stations/{station_id}/continuous-dataset')
+def station_continuous_dataset(
+    station_id: str,
+    internal: Internal,
+    date_from: Day | None = None,
+    date_to: Day | None = None,
+    resolution: ContinuousResolution = 'day',
+    statistic: Statistic = 'at_07h',
+):
+    return station_page.continuous_dataset(station_id, internal, date_from, date_to, resolution, statistic)
+
+
+@router.get('/stations/{station_id}/continuous-dataset.csv')
+def station_continuous_csv(
+    station_id: str,
+    internal: Internal,
+    date_from: Day | None = None,
+    date_to: Day | None = None,
+    resolution: ContinuousResolution = 'day',
+    statistic: Statistic = 'at_07h',
+):
+    result = station_page.continuous_dataset(station_id, internal, date_from, date_to, resolution, statistic)
+    name = f"{station_id}_{result['date_from']}_{result['date_to']}_{result['resolution']}_continuous.csv"
+    return Response(
+        station_page.continuous_dataset_csv_bytes(result),
+        media_type='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'},
+    )
 
 
 @router.get('/series')
@@ -171,3 +204,85 @@ def map_meteo_day(date: Day, response: Response):
 def map_compare(station_id: Annotated[str, Query(max_length=80)], internal: Internal,
                 observation_type: str = 'daily_max_2peaks', config: str = 'M1', model: str = 'RF', h: int = 1):
     return research.compare(station_id, observation_type, config, model, h, internal)
+
+
+@router.get('/tien-analysis/monthly-trends')
+def tien_monthly_trends(
+    internal: Internal,
+    year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = 'all',
+    statistic: Statistic = 'at_07h',
+):
+    return tien_river_analysis.monthly_trends(internal, year, statistic)
+
+
+@router.get('/tien-analysis/longitudinal-profile')
+def tien_longitudinal_profile(
+    internal: Internal,
+    year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = '2025',
+    month: Annotated[int, Query(ge=1, le=12)] = 3,
+    metric: Literal['max', 'avg'] = 'max',
+    statistic: Statistic = 'at_07h',
+):
+    return tien_river_analysis.longitudinal_profile(internal, year, month, metric, statistic)
+
+
+RowFilter = Literal['all', 'observed_only', 'ge_1gl', 'ge_4gl']
+StationList = Annotated[str | None, Query(max_length=800)]
+
+
+@router.get('/data-explorer/catalog')
+def data_explorer_catalog(internal: Internal):
+    return data_explorer.catalog(internal)
+
+
+@router.get('/data-explorer/query')
+def data_explorer_query(
+    internal: Internal,
+    stations: StationList = None,
+    date_from: Day | None = None,
+    date_to: Day | None = None,
+    resolution: ContinuousResolution = 'day',
+    statistic: Statistic = 'at_07h',
+    row_filter: RowFilter = 'all',
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    return data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, limit, offset)
+
+
+@router.get('/data-explorer/export.csv')
+def data_explorer_export_csv(
+    internal: Internal,
+    stations: StationList = None,
+    date_from: Day | None = None,
+    date_to: Day | None = None,
+    resolution: ContinuousResolution = 'day',
+    statistic: Statistic = 'at_07h',
+    row_filter: RowFilter = 'all',
+):
+    payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
+    name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.csv"
+    return Response(
+        data_explorer.export_csv_bytes(payload),
+        media_type='text/csv; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'},
+    )
+
+
+@router.get('/data-explorer/export.xlsx')
+def data_explorer_export_xlsx(
+    internal: Internal,
+    stations: StationList = None,
+    date_from: Day | None = None,
+    date_to: Day | None = None,
+    resolution: ContinuousResolution = 'day',
+    statistic: Statistic = 'at_07h',
+    row_filter: RowFilter = 'all',
+):
+    payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
+    name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.xlsx"
+    return Response(
+        data_explorer.export_xlsx_bytes(payload),
+        media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'},
+    )

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stationReading, interpolationReading, stationPageUrl, popupGroups } from '../frontend/src/features/map-reading.js';
+import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation } from '../frontend/src/features/map-reading.js';
 import { dailyProfileData } from '../frontend/src/features/river-profile.js';
 
 const station = { station_id: 'A', name: 'Trạm A' };
@@ -66,4 +66,15 @@ test('profile excludes unused stations and uses exactly the map pieces and unit'
     {station:'C',name:'Ngoài đoạn',chainage_km:20,ec_mS_m:999}]}]};
   const p=dailyProfileData(f,'salinity'); assert.deepEqual(p.systems[0].anchors.map(a=>a.name),['Trạm A','Trạm B']);
   assert.equal(p.systems[0].pieces[0].value,.64); assert.equal(p.unit,'g/L');
+});
+test('resolveCatalogStation maps MRC/meteo aliases to catalog stations and keeps RIA2 PostgreSQL-only', () => {
+  const catalog = [
+    { station_id: 'MYTHO', name: 'Mỹ Tho', source_codes: ['MRC_VN_019805'] },
+    { station_id: 'VAMKENH', name: 'Vàm Kênh' },
+  ];
+  assert.equal(resolveCatalogStation('MRC_VN_019805', catalog)?.station_id, 'MYTHO');
+  assert.equal(resolveCatalogStation('MY_THO', catalog)?.station_id, 'MYTHO');
+  assert.equal(resolveCatalogStation('VAMKENH', catalog)?.station_id, 'VAMKENH');
+  assert.equal(resolveCatalogStation('RIA2_DT_01', catalog), null);
+  assert.equal(resolveCatalogStation('UNKNOWN_SITE', catalog), null);
 });

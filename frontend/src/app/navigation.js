@@ -4,7 +4,7 @@ import { readAccessToken } from '../auth/auth-session-storage.js';
 
 export function bindNavigation(canViewSection = () => true) {
   const aliases = { forecast: "forecasts", "future-forecast": "forecasts", intake: "data-quality", main: "overview" };
-  const views = new Set(["overview", "observations", "forecasts", "hydro", "data-quality", "gates"]);
+  const views = new Set(["overview", "observations", "tien-analysis", "data-explorer", "forecasts", "hydro", "data-quality", "gates"]);
   function navigate() {
     const hash = location.hash.slice(1), requested = aliases[hash] || (views.has(hash) ? hash : "overview");
     // a signed-in user opening a staff screen directly: wait for the session to be restored instead of bouncing to Quan trắc

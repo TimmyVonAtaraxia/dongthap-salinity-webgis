@@ -2,42 +2,73 @@
 .station-top { display:flex; gap:16px; align-items:center; padding:10px 20px; border-bottom:1px solid var(--color-rule); background:var(--color-light); }
 .station-top a { color:var(--color-accent); }
 .station-access { margin-left:auto; font-size:13px; color:var(--color-muted); }
-.station-main { max-width:1100px; margin:0 auto; padding:16px 20px 48px; }
+.station-main { max-width:1160px; margin:0 auto; padding:16px 20px 48px; }
 .station-main h1 { margin:0 0 4px; font-size:26px; }
-.station-main h2 { margin:24px 0 8px; font-size:19px; }
+.station-main h2 { margin:20px 0 8px; font-size:19px; }
 .station-main h3 { margin:12px 0 6px; font-size:15px; }
+.station-title-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .station-small { margin:4px 0; font-size:13px; color:var(--color-muted); }
 .station-mapping { margin:8px 0; padding-left:20px; font-size:14px; }
-.station-mode { display:flex; gap:8px; margin:16px 0 4px; }
-.station-mode button { padding:6px 14px; border:1px solid var(--color-rule); border-radius:6px; background:var(--color-light); cursor:pointer; }
-.station-mode button[aria-pressed="true"] { background:var(--color-accent); color:var(--color-accent-ink); border-color:var(--color-accent); }
-.station-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px; }
+.station-mode { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 10px; border-bottom:1px solid var(--color-rule); padding-bottom:10px; }
+.station-mode button { padding:8px 16px; border:1px solid var(--color-rule); border-radius:8px; background:var(--color-light); cursor:pointer; font-weight:600; color:var(--color-ink); }
+.station-mode button[aria-selected="true"] { background:var(--color-accent); color:var(--color-accent-ink); border-color:var(--color-accent); }
+.station-honesty-banner { margin:8px 0 14px; padding:10px 14px; border:1px solid var(--color-rule); border-left:4px solid #0f766e; border-radius:8px; background:var(--color-light); }
+.station-nrt-pills { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.station-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; }
 .station-card { padding:12px 14px; border:1px solid var(--color-rule); border-radius:8px; background:var(--color-light); }
-.station-item { display:grid; gap:2px; padding:8px 0; border-top:1px solid var(--color-rule-2); }
+.station-item { display:grid; gap:3px; padding:8px 0; border-top:1px solid var(--color-rule-2); }
 .station-item:first-of-type { border-top:0; }
-.station-item-label { font-size:13px; color:var(--color-ink-2); }
+.station-item-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.station-item-label { font-size:13px; color:var(--color-ink-2); font-weight:600; }
 .station-item strong { font-size:18px; }
 .station-item small { color:var(--color-muted); }
 .station-item.status-no_data strong, .station-item.status-withheld strong { font-size:14px; color:var(--color-muted); font-weight:500; }
 .station-spark { width:100%; height:40px; }
-.station-controls { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; }
+.station-controls { display:flex; flex-wrap:wrap; gap:10px 14px; align-items:end; margin:8px 0; }
 .station-field { display:grid; gap:2px; font-size:12px; color:var(--color-ink-2); }
-.station-field input, .station-field select { padding:5px 6px; font:inherit; }
+.station-field input, .station-field select { padding:5px 8px; font:inherit; border:1px solid var(--color-rule); border-radius:6px; background:#fff; }
 .station-picks { margin:12px 0; padding:8px 12px; border:1px solid var(--color-rule); border-radius:8px; display:flex; flex-wrap:wrap; gap:8px 28px; }
 .station-pick-group { display:grid; gap:2px; font-size:14px; }
 .station-actions { margin:8px 0; }
-.station-actions button { padding:6px 14px; border:1px solid var(--color-accent); border-radius:6px; background:var(--color-accent); color:var(--color-accent-ink); cursor:pointer; }
+.station-actions button, .st-export-btn { padding:7px 14px; border:1px solid var(--color-accent); border-radius:6px; background:var(--color-accent); color:var(--color-accent-ink); cursor:pointer; font-weight:600; }
 .station-frame { margin:8px 0 14px; padding:8px; border:1px solid var(--color-rule); border-radius:8px; background:var(--color-light); }
 .station-chart { width:100%; height:130px; display:block; background:var(--color-paper-2); }
 .station-chip { display:inline-block; margin:0 6px 2px 0; padding:0 8px; border-left:4px solid; font-size:12px; }
 .station-withheld { color:#7c3aed; }
-.station-table-wrap { max-height:420px; overflow:auto; border:1px solid var(--color-rule); border-radius:8px; }
+.station-table-wrap { max-height:420px; overflow:auto; border:1px solid var(--color-rule); border-radius:8px; margin-top:10px; }
 .station-table { border-collapse:collapse; width:100%; font-size:13px; }
 .station-table caption { text-align:left; padding:6px 8px; font-size:12px; color:var(--color-muted); }
-.station-table th, .station-table td { padding:4px 8px; border-bottom:1px solid var(--color-rule-2); text-align:left; }
-.station-table th { position:sticky; top:0; background:var(--color-paper-3); }
-.station-nodata td { color:var(--color-muted); }
+.station-table th, .station-table td { padding:5px 8px; border-bottom:1px solid var(--color-rule-2); text-align:left; white-space:nowrap; }
+.station-table th { position:sticky; top:0; background:var(--color-paper-3); z-index:1; }
+.st-null-cell { color:#94a3b8; font-style:italic; }
 .skip { position:absolute; left:-999px; }
 .skip:focus { left:8px; top:8px; background:#fff; padding:4px 8px; }
 .station-source-info { margin:4px 0 8px; font-size:13px; }
 .station-source-info summary { cursor:pointer; color:var(--color-muted); width:max-content; }
+
+/* Badges, resolution buttons, charts, and scientific separation */
+.st-badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11.5px; font-weight:600; line-height:1.5; white-space:nowrap; }
+.st-badge-input { background:#ccfbf1; color:#115e59; }
+.st-badge-model { background:#ede9fe; color:#5b21b6; }
+.st-badge-ref { background:#fef3c7; color:#92400e; }
+.st-badge-info { background:#dbeafe; color:#1e40af; }
+.st-badge-ok { background:#dcfce7; color:#166534; }
+.st-badge-warn { background:#ffedd5; color:#9a3412; }
+.st-badge-bad { background:#fee2e2; color:#991b1b; }
+.st-badge-muted { background:#e2e8f0; color:#334155; }
+.st-res-bar { display:inline-flex; gap:4px; }
+.st-res-bar button { padding:5px 12px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; cursor:pointer; font-size:13px; }
+.st-res-bar button[aria-pressed="true"] { background:#0f766e; color:#fff; border-color:#0f766e; font-weight:600; }
+.st-presets { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.st-preset-btn { padding:4px 10px; border:1px solid var(--color-rule); border-radius:999px; background:var(--color-light); cursor:pointer; font-size:12px; }
+.st-summary-bar { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; align-items:center; }
+.st-chart-wrap { position:relative; border:1px solid var(--color-rule); border-radius:8px; background:#fff; padding:8px; margin:8px 0; }
+.st-svg { width:100%; height:auto; display:block; }
+.st-chart-legend { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:6px; }
+.st-tip { position:absolute; top:10px; display:grid; gap:2px; padding:6px 10px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; box-shadow:0 4px 14px rgba(0,0,0,.12); font-size:12px; pointer-events:none; z-index:3; }
+.st-split-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:12px; margin:8px 0 12px; }
+.st-explorer-details { margin-top:14px; border:1px solid var(--color-rule); border-radius:8px; padding:8px 12px; background:var(--color-light); }
+.st-explorer-details summary { cursor:pointer; font-weight:600; color:var(--color-ink-2); }
+.map-reading-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:6px; }
+.map-station-link { display:inline-block; padding:0; border:0; background:none; cursor:pointer; font:inherit; font-size:12.5px; color:#0f766e; font-weight:600; text-decoration:none; }
+.map-station-link:hover { text-decoration:underline; }

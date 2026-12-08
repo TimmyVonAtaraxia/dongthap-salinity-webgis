@@ -1,0 +1,13 @@
+.tien-analysis { display:grid; gap:16px; }
+.tien-card { padding:14px 16px; display:grid; gap:10px; }
+.tien-card h3 { margin:0; font-size:17px; }
+.tien-check { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; padding:4px 0; }
+.tien-station-pills { display:flex; flex-wrap:wrap; gap:6px; }
+.tien-pill { padding:4px 10px; border:2px solid var(--color-rule); border-radius:999px; background:var(--color-light); cursor:pointer; font-size:12px; color:var(--color-ink-2); }
+.tien-pill[aria-pressed="true"] { background:#fff; font-weight:600; color:var(--color-ink); }
+.tien-month-bar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.tien-month-btn, .tien-step-btn { padding:5px 10px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; cursor:pointer; font-size:12.5px; }
+.tien-month-btn[aria-pressed="true"] { background:#0f766e; color:#fff; border-color:#0f766e; font-weight:700; }
+.tien-kpis { display:flex; flex-wrap:wrap; gap:6px; }
+.tien-chart-wrap { position:relative; border:1px solid var(--color-rule); border-radius:8px; background:#fff; padding:8px; }
+.tien-svg { width:100%; height:auto; display:block; }

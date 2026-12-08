@@ -14,13 +14,21 @@ export function createStationDock(host, stations) {
   body.append(node('p', 'Chọn một trạm để xem số liệu gần nhất, biểu đồ lịch sử và tải CSV.', 'station-small'));
   host.replaceChildren(node('h2', 'Dữ liệu trạm'), label, body);
   let day = null;
-  const load = () => { if (picker.value) { body.replaceChildren(node('p', 'Đang đọc dữ liệu trạm…')); mountStationData(body, picker.value, day); } };
-  picker.addEventListener('change', () => { day = null; load(); });
+  let activeKey = null;
+  const load = () => {
+    if (!picker.value) return;
+    const key = `${picker.value}|${day || ''}`;
+    if (key === activeKey) return;
+    activeKey = key;
+    body.replaceChildren(node('p', 'Đang đọc dữ liệu trạm…'));
+    mountStationData(body, picker.value, day);
+  };
+  picker.addEventListener('change', () => { day = null; activeKey = null; load(); });
   return {
-    show(id, viewedDay) {
+    show(id, viewedDay, { scroll = true } = {}) {
       if (!stations.some(s => s.station_id === id)) return;
       picker.value = id; day = viewedDay || null; load();
-      host.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (scroll) host.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 }
