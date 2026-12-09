@@ -23,6 +23,7 @@ SUPPLEMENT = ROOT / "data/derived/staging_supplement_20261210/observations.csv"
 SUPPLEMENT_STATIONS = ROOT / "data/derived/staging_supplement_20261210/stations.json"
 PUBLIC_CSV = ROOT / "data/staging/public_supplement_20261208_user_csv/do_man_thuc_do_4_ban_tin_2023_2025.csv"
 PUBLIC_HTTP = ROOT / "data/staging/public_supplement_20261208_http/salinity_river_bulletins.csv"
+ALIASES = ROOT / "data/metadata/stations/station_aliases_20261210.csv"
 NEW_OLDER = {"bulletins_2016_2020_20261129", "nchmf_ocr_20261129"}
 FIELDS = ("unit", "day", "observation_date", "observation_time_local", "period_start", "period_end",
           "observation_class", "statistic", "parameter_family", "parameter", "value_native", "unit_native",
@@ -32,7 +33,8 @@ FIELDS = ("unit", "day", "observation_date", "observation_time_local", "period_s
           "record_kind", "region_scope", "mapping_status", "linked_station", "duplicate_class",
           "comparable_value", "comparable_statistics", "linked_station_has_day", "value_note",
           "ec_mS_m", "salinity_g_L", "ec_kind",
-          "record_origin", "source_references", "sample_count", "coverage_hours")
+          "record_origin", "source_references", "sample_count", "coverage_hours",
+          "source_unit", "canonical_station", "station_mapping")
 
 
 def sha(path):
@@ -89,6 +91,43 @@ def slug(name):
     plain = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
     plain = "".join(c for c in plain if not unicodedata.combining(c))
     return re.sub(r"[^A-Z0-9]+", "_", plain.upper()).strip("_")
+
+
+def resolve_stations(rows, catalog):
+    """One code per measuring point, only with evidence; the source code stays in source_unit.
+
+    New rows: catalogue source_codes, then the reviewed alias table (REMAP_NEW_ROWS), then a
+    Vietnamese name that matches exactly one catalogue or supplement station. Research-snapshot
+    rows keep their frozen code; catalogue duplicates only get canonical_station. Candidate
+    aliases without enough evidence are never applied."""
+    stations = [*catalog["stations"], *json.loads(SUPPLEMENT_STATIONS.read_text(encoding="utf-8"))]
+    ids = {s["station_id"] for s in stations}
+    source_codes = {c: s["station_id"] for s in catalog["stations"] for c in (s.get("source_codes") or [])
+                    if c != s["station_id"] and c not in ids}
+    table = list(read(ALIASES))
+    remap = {a["alias_code"]: a["canonical_station"] for a in table if a["scope"] == "REMAP_NEW_ROWS"}
+    duplicate = {a["alias_code"]: a["canonical_station"] for a in table if a["scope"] == "CATALOG_DUPLICATE"}
+    by_name = defaultdict(set)
+    for s in stations:
+        by_name[slug(s.get("name") or "")].add(s["station_id"])
+    counts = Counter()
+    for r in rows:
+        r["source_unit"] = r["unit"]
+        how = "AS_SOURCE"
+        if r["record_origin"] != "base_snapshot" and r["unit"] not in ids:
+            named = by_name.get(slug(r["station_name_vi"] or ""), set())
+            if r["unit"] in source_codes:
+                r["unit"], how = source_codes[r["unit"]], "CATALOG_SOURCE_CODE"
+            elif r["unit"] in remap:
+                r["unit"], how = remap[r["unit"]], "ALIAS_TABLE"
+            elif len(named) == 1:
+                r["unit"], how = next(iter(named)), "UNIQUE_NAME"
+        r["canonical_station"] = duplicate.get(r["unit"], r["unit"])
+        if r["canonical_station"] != r["unit"]:
+            how += "+CATALOG_DUPLICATE"
+        r["station_mapping"] = how
+        counts[how] += 1
+    return counts
 
 
 def build(out=OUT):
@@ -196,6 +235,7 @@ def build(out=OUT):
                                    time_precision='local time from bulletin; UTC+7'), 'public_http')
             if item:
                 candidates.append(item)
+    mapping_counts = resolve_stations(candidates, catalog)
     kept = {}
     duplicates, conflicts = [], []
     for row in candidates:
@@ -258,8 +298,9 @@ def build(out=OUT):
     write("inventory.csv", inventory, ("origin", "source", "station", "year", "rows", "days"))
     manifest = dict(version="ec_unified_20261210", timezone="Asia/Ho_Chi_Minh", rows=len(rows),
                     input_rows=len(candidates), duplicate_rows=len(duplicates), conflicting_rows=len(conflicts),
+                    station_mapping=dict(sorted(mapping_counts.items())),
                     source_sha256={str(p.relative_to(ROOT)): sha(p) for p in
-                                   (BASE, OLDER, SUPPLEMENT, SUPPLEMENT_STATIONS, PUBLIC_CSV, PUBLIC_HTTP,
+                                   (BASE, OLDER, SUPPLEMENT, SUPPLEMENT_STATIONS, PUBLIC_CSV, PUBLIC_HTTP, ALIASES,
                                     *sorted((PUBLIC_HTTP.parent / 'raw').glob('*.html')))},
                     files={name: sha(out / name) for name in ("ec_unified.csv", "duplicates.csv", "conflicts.csv", "stations.json", "inventory.csv")})
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

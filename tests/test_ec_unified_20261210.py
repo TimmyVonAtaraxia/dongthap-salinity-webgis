@@ -34,6 +34,20 @@ class NativeWarehouseTests(unittest.TestCase):
                 self.assertEqual(row['ec_mS_m'], '')
         self.assertTrue(any(len(json.loads(r['source_references'])) > 1 for r in rows))
 
+    def test_station_codes_are_normalised_only_with_evidence(self):
+        with (OUT / 'ec_unified.csv').open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        moved = {(r['source_unit'], r['unit'], r['station_mapping']) for r in rows if r['source_unit'] != r['unit']}
+        self.assertIn(('SON_DOC', 'SONDOC', 'CATALOG_SOURCE_CODE'), moved)
+        self.assertIn(('CONG_XUAN_HOA_XA_XUAN_DONG_HUYEN_CHO_GAO', 'XUAN_HOA', 'ALIAS_TABLE'), moved)
+        self.assertIn(('GIAO_HOA', 'XMAN_GIAO_HOA', 'UNIQUE_NAME'), moved)
+        units = {r['unit'] for r in rows}
+        # different places keep their own code; candidates without evidence are not merged
+        self.assertTrue({'HUNG_MY', 'HUONGMY', 'SONG_DOC', 'SONDOC', 'AN_DINH_CONG_XUAN_HOA', 'NGA_BA_NUOC_TRONG'} <= units)
+        self.assertFalse([r for r in rows if r['record_origin'] == 'base_snapshot' and r['source_unit'] != r['unit']])
+        tan_an = {r['canonical_station'] for r in rows if r['unit'] == 'CAU_TAN_AN_THANH_PHO_TAN_AN'}
+        self.assertEqual(tan_an, {'TAN_AN_CAU_TAN_AN_TP_TAN_AN_75KM'})
+
     def test_internal_history_and_rights(self):
         rows = station_research.history('APP_MYTHO', True, statistic='app_daily_max', limit=2)
         self.assertGreater(rows['total'], 0)
