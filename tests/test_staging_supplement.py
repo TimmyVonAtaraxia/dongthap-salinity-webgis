@@ -36,10 +36,11 @@ class StagingSupplementTests(unittest.TestCase):
         self.assertFalse([r for r in self.rows if r['source_dataset'] == 'nammangthit_w03_2026'])
         self.assertEqual(sum(r['source_dataset'] == 'vilo_xman_20261203' for r in self.rows), 1)
 
-    def test_app_mytho_and_mekong_xuan_hoa_stay_separate(self):
+    def test_app_mytho_and_mekong_xuan_hoa_keep_their_own_ids(self):
         self.assertFalse([r for r in self.rows if r['unit'] == 'MYTHO'])
         stations = {s['station_id']: s for s in json.loads((SUP / 'stations.json').read_text(encoding='utf-8'))}
-        self.assertEqual(stations['APP_MYTHO']['linked_station'], 'MYTHO')
+        self.assertIsNone(stations['APP_MYTHO']['linked_station'])   # own station 'Mỹ Tho' in the common pipeline
+        self.assertEqual(stations['APP_MYTHO']['name'], 'Mỹ Tho')
         self.assertEqual(stations['MEKONG_CONG_XUAN_HOA_CG_TG']['linked_station'], 'XUAN_HOA')
         self.assertIsNone(stations['MEKONG_TAN_NHUAN_DONG_CT_DT']['location'])
         merged = self.R.snapshot()['by_unit']

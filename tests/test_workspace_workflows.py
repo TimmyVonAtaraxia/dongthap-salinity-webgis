@@ -116,6 +116,9 @@ class WorkspaceWorkflowTests(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_postgres_failure_does_not_switch_to_file_snapshot(self):
+        # Earlier tests may have cached a healthy 30-second Postgres stamp; start from a cold cache.
+        workspace_repository._postgres_stamp_for_bucket.cache_clear()
+        workspace_repository._postgres_cached_bundle.cache_clear()
         with patch.dict(os.environ, WEBGIS_RESEARCH_MODE='postgres'):
             with patch.object(workspace_repository, 'read_connection',
                               side_effect=psycopg.OperationalError()) as database_reader:

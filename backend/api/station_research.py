@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
-from backend.services import data_explorer, map_factors, research_forecast, station_page, tien_river_analysis
+from backend.services import data_explorer, map_factors, research_forecast, source_compare, station_page, tien_river_analysis
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -64,6 +64,25 @@ def station_page_csv(station_id: str, internal: Internal, date_from: Day, date_t
     result = station_page.series(station_id, internal, vars, date_from, date_to, resolution, statistic)
     name = station_page.csv_filename(station_id, date_from, date_to, result['resolution'])
     return Response(station_page.series_csv(result, internal), media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
+
+
+CompareResolution = Literal['day', 'month']
+SeriesList = Annotated[str | None, Query(max_length=2000, pattern=r'^[A-Za-z0-9_|,.-]+$')]
+
+
+@router.get('/stations/{station_id}/compare-sources')
+def station_compare_sources(station_id: str, internal: Internal, date_from: Day, date_to: Day, resolution: CompareResolution = 'day',
+                            series: SeriesList = None):
+    return source_compare.compare(station_id, internal, date_from, date_to, resolution, series.split(',') if series else None)
+
+
+@router.get('/stations/{station_id}/compare-sources.csv')
+def station_compare_sources_csv(station_id: str, internal: Internal, date_from: Day, date_to: Day, resolution: CompareResolution = 'day',
+                                series: SeriesList = None):
+    result = source_compare.compare(station_id, internal, date_from, date_to, resolution, series.split(',') if series else None)
+    name = f'so_sanh_nguon_{station_id}_{date_from}_{date_to}_{resolution}.csv'
+    return Response(source_compare.compare_csv(result), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
 
 

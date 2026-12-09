@@ -31,6 +31,10 @@ CORE = ['h','sin_doy','cos_doy','latest','age','mean14','count14','own_missing',
         'lag1','missing1','lag3','missing3','lag7','missing7',
         'sea_value','sea_age','sea_missing','land_value','land_age','land_missing',
         'chainage','location_missing','tide_max','tide_range','tide_missing']
+# Chronological split per label kind: train = target < train_end; validation = origin >= train_end and target < validation_end;
+# test = origin >= validation_end. app_dmax starts in 12/2024 and the app's Mỹ Tho only in 12/2025, so its cut is later.
+SPLITS = dict(h07=('2025-04-01','2025-10-01'), peak2=('2025-04-01','2025-10-01'), morning=('2024-04-01','2024-10-01'),
+              app_dmax=('2026-03-01','2026-04-01'))
 
 
 def sha(path):
@@ -98,7 +102,7 @@ def features(unit, origin, horizon, index, stations, ids, tides, hide_history=Fa
 
 
 def split_masks(frame, kind):
-    train_end, validation_end = (pd.Timestamp('2024-04-01'),pd.Timestamp('2024-10-01')) if kind=='morning' else (pd.Timestamp('2025-04-01'),pd.Timestamp('2025-10-01'))
+    train_end, validation_end = (pd.Timestamp(d) for d in SPLITS[kind])
     historical = frame.station_id=='SONDOC'
     train = (frame.target_date < train_end) & (~historical | (frame.target_date <= '2009-12-31'))
     validation = ~historical & (frame.origin >= train_end) & (frame.target_date < validation_end)
@@ -124,14 +128,20 @@ def build(table, kind, stations, ids, tides):
     return pd.DataFrame(rows),index
 
 
-def fit(family, train, columns):
+def _anchor(frame):
+    # residual target: change from the latest own value when it is usable, otherwise the value itself
+    return np.where(frame.own_missing.to_numpy()==0, frame.latest.to_numpy(float), 0.)
+
+
+def fit(family, train, columns, residual=False):
     a=train[columns].to_numpy(float); y=train.y.to_numpy(float)
+    if residual: y=y-_anchor(train)
     sizes=train.groupby(['station_id','h','scenario']).y.transform('size').to_numpy()
     weights=1/sizes; weights/=weights.mean()
     if family=='RF':
         model=RandomForestRegressor(n_estimators=500,max_depth=10,min_samples_leaf=5,max_features=1/3,random_state=42,n_jobs=1)
         model.fit(a,y,sample_weight=weights)
-        return dict(models=[model],scaler=None,y_scaler=None)
+        return dict(models=[model],scaler=None,y_scaler=None,residual=residual)
     scaler=StandardScaler().fit(a); a=scaler.transform(a)
     ys=StandardScaler().fit(y.reshape(-1,1)); y=ys.transform(y.reshape(-1,1)).ravel()
     nets=[]
@@ -142,7 +152,7 @@ def fit(family, train, columns):
             warnings.simplefilter('always'); net.fit(a[ix],y[ix])
         print(json.dumps(dict(stage='MLP_SEED',seed=seed,iterations=net.n_iter_,warnings=len(caught))),flush=True)
         nets.append(net)
-    return dict(models=nets,scaler=scaler,y_scaler=ys)
+    return dict(models=nets,scaler=scaler,y_scaler=ys,residual=residual)
 
 
 def predict(artifact, frame, columns):
@@ -151,6 +161,7 @@ def predict(artifact, frame, columns):
     if artifact['scaler'] is not None: a=artifact['scaler'].transform(a)
     y=np.mean([m.predict(a) for m in artifact['models']],axis=0)
     if artifact['y_scaler'] is not None: y=artifact['y_scaler'].inverse_transform(y.reshape(-1,1)).ravel()
+    if artifact.get('residual'): y=y+_anchor(frame)
     return np.maximum(0.,y)
 
 
@@ -167,19 +178,46 @@ def metrics(frame, pred):
     return rows
 
 
+def historical_estimates(own, kind, family, evaluation, columns, index, stations, ids, tides, run_id, today):
+    """'RF ước tính lịch sử': D+1 estimate for every station-day from its first to its last label whose own history is
+    usable at the origin (age <= 7 days); flags whether that target day lies in the training period."""
+    train_end=pd.Timestamp(SPLITS[kind][0]); observed={(r.station_id,r.date):r.value for r in own.itertuples()}
+    rows=[]; missing=0
+    for unit,g in own.groupby('station_id'):
+        if unit=='SONDOC': continue
+        for target in pd.date_range(g.date.min(),min(g.date.max(),today)):
+            target=target.as_unit('ns'); origin=target-pd.Timedelta(days=1)
+            f=features(unit,origin,1,index,stations,ids,tides,kind=kind)
+            if f['own_missing']: missing+=1; continue
+            rows.append(dict(station_id=unit,target_date=target,origin=origin,**f,observed=observed.get((unit,target))))
+    if not rows: return pd.DataFrame(),missing
+    frame=pd.DataFrame(rows); frame['pred']=predict(evaluation,frame,columns)
+    out=frame[['station_id','target_date','origin','pred','observed']].copy()
+    out['h']=1; out['target_type']=kind; out['family']=family; out['run_id']=run_id; out['model_phase']='evaluation'
+    out['in_training_period']=frame.target_date<train_end
+    out['nature']='RF_HISTORICAL_ESTIMATE'
+    return out,missing
+
+
 def main():
-    parser=argparse.ArgumentParser(); parser.add_argument('--kinds',nargs='+',default=['h07','peak2','morning']); args=parser.parse_args()
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--kinds',nargs='+',default=['h07','peak2','morning'],choices=sorted(SPLITS))
+    parser.add_argument('--families',nargs='+',default=['RF','MLP'],choices=['RF','MLP'])
+    parser.add_argument('--residual',action='store_true',help='learn the change from the latest own value (y - latest) when it is usable')
+    parser.add_argument('--no-publish',action='store_true',help='write the run but leave latest_trained_daily.json (served map bundle) unchanged')
+    args=parser.parse_args()
     captured=datetime.now(timezone.utc); today=pd.Timestamp(captured.astimezone(live.VN).date()).as_unit('ns')
     run_id=captured.strftime('%Y%m%dT%H%M%S%fZ'); out=DEST/'trained_daily'/run_id; out.mkdir(parents=True,exist_ok=False)
     settings=dict(version='DIRECT_DAILY_V2',created_at=captured.isoformat(),horizons=list(range(1,8)),
         inputs='Own observed history with age and missing flags; same-river neighbours <= issue; station ID; season; astronomical tide. No future weather substitution.',
         evaluation='Chronological train/validation/test with horizon purge. Masked-own-history is evaluated separately. Son Doc after 2009 excluded.',
-        train_end=dict(h07='2025-04-01',peak2='2025-04-01',morning='2024-04-01'),
-        validation_end=dict(h07='2025-10-01',peak2='2025-10-01',morning='2024-10-01'),
+        kinds=args.kinds,labels={k:audit.LABELS[k] for k in args.kinds},
+        train_end={k:SPLITS[k][0] for k in args.kinds},validation_end={k:SPLITS[k][1] for k in args.kinds},
+        target_form='residual (y - latest own value when age <= 7 d)' if args.residual else 'level (y)',
         RF=dict(trees=500,max_depth=10,min_leaf=5,max_features=1/3,seed=42),
         MLP=dict(hidden=[16,8],alpha=.01,max_iter=250,seeds=SEEDS),operational_use=False)
     (out/'settings.json').write_text(json.dumps(settings,indent=2),encoding='utf-8')
-    snapshot=research.snapshot(); stations=snapshot['stations']; ids=sorted(stations); columns=CORE+[f'station_{i}' for i in range(len(ids))]
+    snapshot=research.snapshot(); stations=snapshot['stations']   # research catalogue + staging supplement stations
     table=pd.concat([audit.targets(),live.live_targets(captured)],ignore_index=True)
     table=table[table.date<=today].drop_duplicates(['station_id','target_type','date'],keep='last')
     table=table[~((table.station_id=='SONDOC')&(table.date>'2009-12-31'))]
@@ -187,21 +225,30 @@ def main():
     tides=load_tides(); reports=[]; map_rows=[]; future=[]; artifacts=[]
     for kind in args.kinds:
         own=table[table.target_type==kind].copy()
-        print(json.dumps(dict(stage='BUILD',kind=kind,labels=len(own))),flush=True)
+        # station one-hot columns come from this kind's own label table and are stored with the artifact,
+        # so adding catalogue or supplement stations later never shifts the feature schema
+        ids=sorted(own.station_id.unique()); columns=CORE+[f'station_{i}' for i in range(len(ids))]
+        print(json.dumps(dict(stage='BUILD',kind=kind,labels=len(own),stations=len(ids))),flush=True)
         f,index=build(own,kind,stations,ids,tides)
         tr,va,te=split_masks(f,kind)
         train,validation,test=f[tr],f[va],f[te]
         f.to_csv(out/f'features_{kind}.csv.gz',index=False,compression='gzip')
         print(json.dumps(dict(stage='COUNTS',kind=kind,train=len(train),validation=len(validation),test=len(test))),flush=True)
         if min(len(train),len(validation),len(test))<30: raise ValueError(f'Insufficient chronological evaluation for {kind}')
-        for family in ('RF','MLP'):
+        for family in args.families:
             print(json.dumps(dict(stage='FIT_EVALUATION',kind=kind,family=family)),flush=True)
-            evaluation=fit(family,train,columns)
+            evaluation=fit(family,train,columns,args.residual)
             val_pred=predict(evaluation,validation,columns); test_pred=predict(evaluation,test,columns)
             reports.extend(dict(kind=kind,family=family,split=split,**m) for split,part,p in [('validation',validation,val_pred),('test',test,test_pred)] for m in metrics(part,p))
             test_out=test[['station_id','origin','target_date','h','scenario','y','persistence']].copy(); test_out['pred']=test_pred
             test_out.to_csv(out/f'evaluation_{kind}_{family}.csv.gz',index=False,compression='gzip')
-            joblib.dump(dict(**evaluation,columns=columns),out/f'evaluation_{kind}_{family}.joblib')
+            joblib.dump(dict(**evaluation,columns=columns,station_ids=ids),out/f'evaluation_{kind}_{family}.joblib')
+            estimates,no_input=historical_estimates(own,kind,family,evaluation,columns,index,stations,ids,tides,run_id,today)
+            if len(estimates):
+                estimates.to_csv(out/f'historical_estimates_{kind}_{family}.csv.gz',index=False,compression='gzip')
+            print(json.dumps(dict(stage='HISTORICAL_ESTIMATES',kind=kind,family=family,rows=len(estimates),days_missing_input=no_input,
+                first=str(estimates.target_date.min().date()) if len(estimates) else None,
+                last=str(estimates.target_date.max().date()) if len(estimates) else None)),flush=True)
             # Estimates for missing target days in the chronological test window, never in training.
             observed_keys={(r.station_id,r.date) for r in own.itertuples()}
             gap=[]
@@ -222,8 +269,8 @@ def main():
             map_rows.extend(dict(station_id=r.station_id,target_type=kind,target_date=str(r.target_date.date()),origin=str(r.origin.date()),h=int(r.h),
                 family=family,pred=float(r.pred),nature='HELD_OUT_PREDICTION') for r in natural.itertuples())
             print(json.dumps(dict(stage='FIT_DEPLOYMENT',kind=kind,family=family)),flush=True)
-            deployment=fit(family,f,columns)
-            artifact=out/f'deployment_{kind}_{family}.joblib'; joblib.dump(dict(**deployment,columns=columns),artifact)
+            deployment=fit(family,f,columns,args.residual)
+            artifact=out/f'deployment_{kind}_{family}.joblib'; joblib.dump(dict(**deployment,columns=columns,station_ids=ids),artifact)
             artifacts.append(dict(kind=kind,family=family,file=artifact.name,sha256=sha(artifact),fit_rows=len(f)))
             serving=[]
             for unit in sorted(own.station_id.unique()):
@@ -243,8 +290,9 @@ def main():
         input_sha256=sha(out/'input_targets.csv.gz'),files={p.name:sha(p) for p in out.iterdir() if p.is_file()},
         counts=dict(future_predictions=len(future),historical_predictions=len(map_rows)),publication_status='INTERNAL')
     (out/'manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
-    pointer=DEST/'latest_trained_daily.json'; pending=pointer.with_suffix('.tmp')
-    pending.write_text(json.dumps(dict(run_id=run_id,sha256=sha(out/'manifest.json'))),encoding='utf-8'); pending.replace(pointer)
+    if not args.no_publish:
+        pointer=DEST/'latest_trained_daily.json'; pending=pointer.with_suffix('.tmp')
+        pending.write_text(json.dumps(dict(run_id=run_id,sha256=sha(out/'manifest.json'))),encoding='utf-8'); pending.replace(pointer)
     print(json.dumps(dict(stage='COMPLETE',folder=str(out),**manifest['counts'])),flush=True)
 
 

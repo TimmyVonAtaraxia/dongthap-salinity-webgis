@@ -27,8 +27,10 @@ Rules
 - Station mapping only by exact name (A) or by name + river + distance agreeing with the catalogue (B). No coordinates are
   invented: new stations take coordinates only from the Zenodo 23497554 station table or the Nam Măng Thít station table;
   MEKONG points and the app's Mỹ Tho have none and are kept as their own stations.
-- App 'Mỹ Tho' and MEKONG 'Cống Xuân Hòa' are separate stations until their position is verified against the MRC / catalogue
-  station of the same name; overlap with that station is counted (linked_station_overlap_days) but never merged.
+- App 'Mỹ Tho' is its own station APP_MYTHO (display name 'Mỹ Tho', app daily max), handled by the common pipeline like any
+  other station; no coordinates or chainage until its position is documented (owner decision 10/12/2026).
+- MEKONG 'Cống Xuân Hòa' stays separate from catalogue Xuân Hòa until its position is verified; overlap is counted
+  (linked_station_overlap_days) but never merged.
 - Duplicates are judged per record on (station, parameter, statistic, measuring window, source):
     DUPLICATE_RECORD                 same station, statistic, window and source as a warehouse row          -> excluded
     SAME_STATISTIC_OTHER_SOURCE      same station, statistic and window, other source                       -> kept, own series
@@ -78,7 +80,7 @@ APP_STATIONS = {  # app name -> (station id, mapping status)
     'Vàm Giồng': ('VAM_GIONG', 'NAME_MATCH'),
     'Xuân Hòa': ('XUAN_HOA', 'NAME_MATCH'),
     'Vàm Kênh': ('VAM_KENH', 'NAME_MATCH'),
-    'Mỹ Tho': ('APP_MYTHO', 'SEPARATE_UNTIL_MRC_VERIFIED'),
+    'Mỹ Tho': ('APP_MYTHO', 'APP_STATION_NO_COORDINATES'),
 }
 APP_UNMAPPED_REASON = {
     'Kim Sơn': 'Tên trùng nhiều điểm (Cầu Kim Sơn, Rạch Gầm – Kim Sơn); app không có tọa độ',
@@ -87,7 +89,7 @@ APP_UNMAPPED_REASON = {
     'Bến Tre': 'Không có trạm cùng tên trong danh mục; app không có tọa độ',
 }
 # separate stations and the catalogue station they may coincide with (overlap is reported, never merged)
-LINKED = {'APP_MYTHO': 'MYTHO', 'MEKONG_CONG_XUAN_HOA_CG_TG': 'XUAN_HOA'}
+LINKED = {'MEKONG_CONG_XUAN_HOA_CG_TG': 'XUAN_HOA'}
 MEKONG_NAMES = {  # raw name -> (station id, display name, branch)
     'Bình Thạnh Cao Lãnh - Đồng Tháp': ('MEKONG_BINH_THANH_CAO_LANH', 'Bình Thạnh (Cao Lãnh)', 'Đồng Tháp cũ (nội đồng)'),
     'Cầu Cả Dứa - Bình Điền': ('MEKONG_CAU_CA_DUA_BINH_DIEN', 'Cầu Cả Dứa – Bình Điền', 'Đồng Tháp cũ (nội đồng)'),
@@ -482,10 +484,10 @@ def main():
     if clash:
         raise SystemExit(f'separate station id collides with catalogue: {clash}')
 
-    stations = [station_entry('APP_MYTHO', 'Mỹ Tho (app ĐBSCL V2, chưa đối chiếu MRC)', 'Sông Tiền', None,
+    stations = [station_entry('APP_MYTHO', 'Mỹ Tho', 'Sông Tiền', None,
                               [r for r in rows if r['unit'] == 'APP_MYTHO'],
-                              'Điểm "Mỹ Tho" trong app ĐBSCL V2 (SIWRR). App không ghi tọa độ; chưa xác minh trùng vị trí với trạm MRC Mỹ Tho, '
-                              'nên giữ riêng, không gộp vào chuỗi MYTHO.', region='CORE', province_doc='Tiền Giang (nay Đồng Tháp)', linked='MYTHO')]
+                              'Điểm "Mỹ Tho" theo app ĐBSCL V2 (SIWRR), cực đại ngày. App không ghi tọa độ nên chưa đặt lên bản đồ; '
+                              'mã APP_MYTHO giữ để nhận diện nguồn.', region='CORE', province_doc='Tiền Giang (nay Đồng Tháp)')]
     for sid, meta in sorted(m_new.items()):
         stations.append(station_entry(sid, meta['name'], meta['branch'], None, [r for r in rows if r['unit'] == sid],
                                       'Điểm phao app MEKONG (Rynan), danh sách tỉnh Đồng Tháp. App không ghi tọa độ; không suy tọa độ từ tên. '

@@ -233,6 +233,8 @@ def history(station_id, internal, source=None, parameter=None, statistic=None, d
     provenance = ('source_app', 'source_file', 'source_ref', 'evidence_ref', 'captured_at_local', 'extraction_method', 'time_precision',
                   'region_scope', 'mapping_status', 'duplicate_class', 'comparable_statistics', 'comparable_value', 'value_note')
     for item, r in zip(items, allowed[offset:offset + limit]):
+        # EC column: measured EC or EC converted from salinity g/L (÷ 0.0064); never shown as the same thing
+        item['ec_kind'] = 'MEASURED_EC' if r['parameter'] == 'EC' else 'CONVERTED_FROM_SALINITY' if r['parameter'] == 'salinity' else None
         if r.get('supplement'):   # staging supplement keeps its app/bulletin provenance on every row
             item.update({k: r.get(k) or None for k in provenance}, supplement=True)
     facets = {name: sorted({r[column] for r in (rows if internal else [x for x in rows if publication.observation_is_public(x)])})

@@ -122,8 +122,11 @@ def _context(run, input_hash):
     from backend.services import station_research
     raw=_verified(run,'input_targets.csv.gz',input_hash)
     table=pd.read_csv(io.BytesIO(raw),compression='gzip',parse_dates=['date'])
-    stations=station_research.base_snapshot()['stations']
-    return training,table,stations,sorted(stations),training.load_tides()
+    stations=station_research.snapshot()['stations']
+    # runs before 10/12/2026 stored no station_ids: their one-hot order is the research catalogue of that time,
+    # i.e. every station except the staging-supplement ones
+    legacy=sorted(sid for sid,s in stations.items() if not s.get('supplement'))
+    return training,table,stations,legacy,training.load_tides()
 
 
 @lru_cache(maxsize=12)
@@ -138,11 +141,12 @@ def _artifact(run, name, checksum):
 def _infer(run, manifest_json, origin, kind, family, phase):
     import pandas as pd
     manifest=json.loads(manifest_json)
-    training,table,stations,ids,tides=_context(run,manifest['files']['input_targets.csv.gz'])
+    training,table,stations,legacy,tides=_context(run,manifest['files']['input_targets.csv.gz'])
     own=table[table.target_type==kind]
     index=training.series_index(own)
     name=f'{phase}_{kind}_{family}.joblib'
     artifact=_artifact(run,name,manifest['files'][name])
+    ids=artifact.get('station_ids') or legacy
     columns=training.CORE+[f'station_{i}' for i in range(len(ids))]
     if artifact['columns']!=columns: raise ValueError('Station feature schema mismatch')
     rows=[]

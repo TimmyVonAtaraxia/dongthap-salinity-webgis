@@ -2,6 +2,7 @@ import { workspaceAPI } from '../shared/workspace-api.js';
 import { node, save } from '../shared/ui.js';
 import { getAuthorizationHeader, getCurrentUser, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { compareChart } from './compare-chart.js';
+import { sourceCompareSection } from './source-compare.js';
 import {
   PERIOD_PRESETS,
   bucketValueLabel,
@@ -807,7 +808,8 @@ function buildStationPanel(info, latest, catalogStations) {
   const stationOptions = (catalogStations && catalogStations.length ? catalogStations : [info.station])
     .slice()
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
-    .map(s => [s.station_id, `${s.name}${s.branch ? ` · ${s.branch}` : ''}`]);
+    // same display name at two stations (e.g. 'Mỹ Tho' MRC and app): add the station_id so both stay findable
+    .map((s, _, all) => [s.station_id, `${s.name}${s.branch ? ` · ${s.branch}` : ''}${all.filter(o => o.name === s.name && o.branch === s.branch).length > 1 ? ` (${s.station_id})` : ''}`]);
   const stationPicker = select(stationOptions, stationId, 'Đổi nhanh sang trạm khác');
   if (!standalone) stationPicker.id = 'stationDockPicker';
   stationPicker.addEventListener('change', () => {
@@ -1013,6 +1015,7 @@ function buildStationPanel(info, latest, catalogStations) {
     contextBar,
     stage,
     info.station.supplement ? supplementProfile(info) : mappingAndModelDetails(info),
+    sourceCompareSection(info.station.station_id, info),
     explorerSection(info),
   );
   syncControls();

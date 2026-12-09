@@ -1,7 +1,8 @@
 """Station audit for the multi-station daily forecasting study (no model, no correlation, no value statistics).
 
 Targets are never pooled: peak2 (max of both tidal peaks), h07 (07h), morning (max up to the morning, notices),
-dmean/dmax (all 12 two-hourly samples, Son Doc only). Writes outputs/monthly_research/global_multistation_20261204/.
+dmean/dmax (all 12 two-hourly samples, Son Doc only), app_dmax (whole-day maximum read from the ĐBSCL V2 app).
+Each label kind names its source statistic in LABELS; a training run chooses kinds explicitly. Writes outputs/monthly_research/global_multistation_20261204/.
 """
 import sys
 from pathlib import Path
@@ -15,6 +16,17 @@ from backend.services import station_research as research  # noqa: E402
 
 OUT = ROOT / 'outputs/monthly_research/global_multistation_20261204'
 HORIZONS = (1, 3, 7)
+
+
+# label kind -> statistics it is built from (explicit; no kind borrows another kind's rows)
+LABELS = {
+    'h07': 'fixed_time_07h; instantaneous_2hourly at 07:xx; app_instant read at exactly 07:00',
+    'peak2': 'max(tidal_peak_am, tidal_peak_pm), only days with both bulletin peaks',
+    'morning': 'max_to_morning (notices)',
+    'dmean': 'mean of 12 instantaneous_2hourly samples (Son Doc)',
+    'dmax': 'max of 12 instantaneous_2hourly samples (Son Doc)',
+    'app_dmax': 'app_daily_max (whole-day maximum from the ĐBSCL V2 app; highest value if a day has several readings)',
+}
 
 
 def season(days):
@@ -45,6 +57,10 @@ def targets():
             add('peak2', both.max(axis=1))
         add('h07', of('fixed_time_07h'))
         add('morning', of('max_to_morning'))
+        app = d[d.statistic == 'app_daily_max'].groupby('date').g.max()
+        add('app_dmax', app)
+        exact7 = d[(d.statistic == 'app_instant') & (d.parameter == 'salinity') & (d.observation_time_local.str[:5] == '07:00')]
+        add('h07', exact7.groupby('date').g.mean())                         # app reading at exactly 07:00 is a 07h value
         two = d[d.statistic == 'instantaneous_2hourly']
         if len(two):
             g = two.groupby('date').g
