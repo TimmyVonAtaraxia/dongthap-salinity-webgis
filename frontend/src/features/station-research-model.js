@@ -5,17 +5,19 @@ export const CAPABILITY_TEXT = {
 };
 export const STATISTIC_TEXT = {
   fixed_time_07h: 'Lúc 07h', tidal_peak_am: 'Đỉnh triều sáng', tidal_peak_pm: 'Đỉnh triều chiều', max_to_morning: 'Cao nhất tính tới sáng',
-  period_max: 'Cực đại theo kỳ', monthly_sample: 'Mẫu tháng', instantaneous_2hourly: 'Đo 2 giờ', daily_max_derived_from_2hourly: 'Cực đại ngày (dẫn xuất)',
+  period_max: 'Cực đại theo kỳ', monthly_sample: 'Mẫu tháng', instantaneous_2hourly: 'Đo 2 giờ', daily_max_derived_from_2hourly: 'Cực đại ngày (dẫn xuất)', app_daily_max: 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', campaign_sample: 'Mẫu đợt khảo sát', app_instant: 'Số đọc tức thời (app MEKONG)',
 };
 // largest step, in hours, still drawn as a continuous line for each kind of series
-const MAX_STEP_HOURS = { instantaneous_2hourly: 2.5, monthly_sample: 45 * 24, period_max: 0 };
+const MAX_STEP_HOURS = { instantaneous_2hourly: 2.5, monthly_sample: 45 * 24, period_max: 0, app_daily_max: 26, campaign_sample: 0, app_instant: 26 };
 
 const plain = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
 export function stationMatches(station, { scope = 'all', branch = '', text = '' } = {}) {
   if (scope === 'dongthap' && station.location && station.location.province === 'OUTSIDE') return false;
   // without a coordinate the province is unknown: keep the station on the river systems of the new Dong Thap only
-  if (scope === 'dongthap' && !station.location && !['Sông Tiền', 'Cửa Tiểu', 'Cửa Đại', ''].includes(station.branch)) return false;
+  // points without coordinates whose source lists them under Đồng Tháp / Tiền Giang (both in the new Đồng Tháp) stay in scope
+  const listedInProvince = /Đồng Tháp|Tiền Giang/.test(station.province_doc || '');
+  if (scope === 'dongthap' && !station.location && !listedInProvince && !['Sông Tiền', 'Cửa Tiểu', 'Cửa Đại', ''].includes(station.branch)) return false;
   if (branch && station.branch !== branch) return false;
   return !text || plain(`${station.name} ${station.station_id}`).includes(plain(text));
 }

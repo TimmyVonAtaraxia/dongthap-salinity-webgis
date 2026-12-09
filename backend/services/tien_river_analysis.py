@@ -6,11 +6,15 @@ Never invents missing months or extrapolates outside observed anchors.
 from __future__ import annotations
 
 from collections import defaultdict
+import csv
+from functools import lru_cache
+from pathlib import Path
 
 from backend.services import spatial_simulation, station_page
 from backend.services import station_research as research
 from backend.services.workspace import WorkspaceError
 
+ROOT = Path(__file__).resolve().parents[2]
 TIEN_SYSTEM = 'CUA_TIEU_SONG_TIEN'
 THRESHOLDS_G_L = (1.0, 4.0)
 DEFAULT_TREND_STATIONS = (
@@ -18,6 +22,80 @@ DEFAULT_TREND_STATIONS = (
     'TAN_MY_CHANH', 'MYTHO', 'CAU_TRUONG_CHINH_TRI', 'CHOLACH',
 )
 AVAILABLE_YEARS = ('all', '2026', '2025', '2024', '2023', '2022', '2021')
+TREND_STATISTICS = ('at_07h', 'daily_max', 'bulletin_max', 'app_daily_max')
+STATISTIC_LABELS = {
+    'at_07h': 'Độ mặn 07h',
+    'daily_max': 'Cực đại ngày (đỉnh triều sáng/chiều)',
+    'bulletin_max': 'Cực đại theo bản tin',
+    'app_daily_max': 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)',
+}
+MONTH_AGG_LABEL = {
+    'bulletin_max': 'Cực đại lớn nhất ghi nhận trong tháng',
+    'app_daily_max': 'Cực đại lớn nhất ghi nhận trong tháng (app)',
+}
+RF_STATUS = {
+    'at_07h': ('AVAILABLE', 'RF dự báo đúng đại lượng độ mặn 07h (h07).'),
+    'daily_max': ('AVAILABLE', 'RF dự báo đúng đại lượng cực đại ngày theo đỉnh triều (peak2).'),
+    'bulletin_max': ('NOT_TRAINED', 'Chưa có mô hình RF cho cực đại theo bản tin; chỉ hiển thị số đo.'),
+    'app_daily_max': ('NOT_TRAINED', 'Chưa có mô hình RF cho cực đại ngày theo app (cảm biến liên tục); chỉ hiển thị số đọc từ app.'),
+}
+NOTICES_DATASET = 'tiengiang_dry_notices_20261129'
+NOTICE_WINDOWS_FILE = ROOT / 'data/derived/tiengiang_notice_windows_20261210/notice_windows.csv'
+SOURCE_LABELS = {
+    NOTICES_DATASET: 'Thông báo mặn – Cty KTCTTL Tiền Giang',
+    'tiengiang_dry_bulletins_20261129': 'Bản tin mặn – Cty KTCTTL Tiền Giang',
+    'tiengiang_live_2026_27': 'Bản tin mặn – Cty KTCTTL Tiền Giang (thu thập 2026–27)',
+    'app_dbscl_v2_hist_20261208': 'App Thủy Lợi ĐBSCL V2 (SIWRR) – đọc tooltip biểu đồ',
+    'app_dbscl_v2_batch2_20261208': 'App Thủy Lợi ĐBSCL V2 (SIWRR) – đọc lại tooltip (đợt 2)',
+}
+
+
+def _fmt_day(iso: str) -> str:
+    return f'{iso[8:10]}/{iso[5:7]}/{iso[:4]}' if iso else ''
+
+
+@lru_cache(maxsize=2)
+def _notice_windows(path_str: str, mtime_ns: int) -> dict[str, dict]:
+    with open(path_str, encoding='utf-8', newline='') as stream:
+        return {row['reporting_date']: row for row in csv.DictReader(stream)}
+
+
+def notice_window_label(day: str) -> tuple[str, str]:
+    """(status, label) of the measuring window behind a notice value reported for `day`."""
+    try:
+        windows = _notice_windows(str(NOTICE_WINDOWS_FILE), NOTICE_WINDOWS_FILE.stat().st_mtime_ns)
+    except OSError:
+        windows = {}
+    row = windows.get(day)
+    if row and row['window_kind'] == 'WINDOW_STATED':
+        return 'VERIFIED', (f"{row['window_start_clock']} {_fmt_day(row['window_start_date'])} – "
+                            f"{row['window_end_clock']} {_fmt_day(row['window_end_date'])}")
+    if row and row['window_kind'] == 'END_ONLY':
+        return 'UNVERIFIED', f"Khoảng đo chưa xác minh (bản tin chỉ ghi “đến sáng ngày {_fmt_day(row['window_end_date'])}”)"
+    return 'UNVERIFIED', 'Khoảng đo chưa xác minh'
+
+
+def _supplement_row(station_id: str, day: str, dataset: str) -> dict | None:
+    for row in research.snapshot()['by_unit'].get(station_id, []):
+        if row.get('supplement') and row['day'] == day and row['source_dataset'] == dataset:
+            return row
+    return None
+
+
+def _provenance(station_id: str, day: str | None, dataset: str | None) -> dict:
+    empty = {'obs_max_day': None, 'obs_max_source': None, 'obs_max_window': None, 'obs_max_window_status': None,
+             'obs_max_evidence': None, 'obs_max_quality': None}
+    if not day:
+        return empty
+    out = dict(empty, obs_max_day=day, obs_max_source=SOURCE_LABELS.get(dataset, dataset))
+    if dataset == NOTICES_DATASET:
+        status, label = notice_window_label(day)
+        out.update(obs_max_window=label, obs_max_window_status=status)
+    elif dataset and dataset.startswith('app_dbscl_v2_'):
+        row = _supplement_row(station_id, day, dataset) or {}
+        out.update(obs_max_window=f'Cả ngày {_fmt_day(day)} (app chỉ ghi ngày, không ghi giờ đỉnh)', obs_max_window_status='DAY_ONLY',
+                   obs_max_evidence=row.get('evidence_ref'), obs_max_quality=row.get('quality_flag'))
+    return out
 
 
 def _tien_stations() -> list[dict]:
@@ -45,8 +123,8 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
     """Monthly salinity dynamics (T1..T12) across Sông Tiền stations with 1 g/L and 4 g/L thresholds."""
     if year not in AVAILABLE_YEARS:
         raise WorkspaceError(422, f'year phải thuộc {AVAILABLE_YEARS}.')
-    if statistic not in station_page.STATISTICS:
-        raise WorkspaceError(422, 'statistic phải là at_07h hoặc daily_max.')
+    if statistic not in TREND_STATISTICS:
+        raise WorkspaceError(422, f'statistic phải thuộc {TREND_STATISTICS}.')
 
     stations_out = []
     for st in _tien_stations():
@@ -57,10 +135,14 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
         held = {d for d in held_all if year == 'all' or d.startswith(f'{year}-')}
 
         obs_by_m: dict[int, list[float]] = defaultdict(list)
+        peak_by_m: dict[int, tuple[float, str, str]] = {}
         rf_by_m: dict[int, list[float]] = defaultdict(list)
         held_by_m: set[int] = set()
-        for day, (val, _) in obs.items():
-            obs_by_m[int(day[5:7])].append(val)
+        for day, (val, dataset) in sorted(obs.items()):
+            m = int(day[5:7])
+            obs_by_m[m].append(val)
+            if m not in peak_by_m or val > peak_by_m[m][0]:
+                peak_by_m[m] = (val, day, dataset)
         for day, (val, _) in rf.items():
             rf_by_m[int(day[5:7])].append(val)
         for day in held:
@@ -90,6 +172,7 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
                 'rf_avg_g_l': rf_avg,
                 'rf_days': rf_days,
                 'source_flag': flag,
+                **_provenance(sid, *(peak_by_m[m][1:] if m in peak_by_m else (None, None))),
             })
 
         stations_out.append({
@@ -106,6 +189,11 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
         'year': year,
         'available_years': list(AVAILABLE_YEARS),
         'statistic': statistic,
+        'statistic_label': STATISTIC_LABELS[statistic],
+        'month_aggregate_label': MONTH_AGG_LABEL.get(statistic, 'Cực đại tháng'),
+        'available_statistics': [{'id': s, 'label': STATISTIC_LABELS[s]} for s in TREND_STATISTICS],
+        'rf_status': {'status': RF_STATUS[statistic][0], 'note': RF_STATUS[statistic][1],
+                      'target': station_page.RF_TARGET_BY_STATISTIC.get(statistic)},
         'thresholds_g_l': list(THRESHOLDS_G_L),
         'default_station_ids': [sid for sid in DEFAULT_TREND_STATIONS if any(s['station_id'] == sid for s in stations_out)],
         'stations': stations_out,
@@ -180,8 +268,8 @@ def longitudinal_profile(
         raise WorkspaceError(422, 'month phải từ 1 đến 12.')
     if metric not in ('max', 'avg'):
         raise WorkspaceError(422, 'metric phải là max hoặc avg.')
-    if statistic not in station_page.STATISTICS:
-        raise WorkspaceError(422, 'statistic phải là at_07h hoặc daily_max.')
+    if statistic not in TREND_STATISTICS:
+        raise WorkspaceError(422, f'statistic phải thuộc {TREND_STATISTICS}.')
 
     stations_out = []
     obs_points: list[tuple[float, float]] = []
@@ -225,6 +313,9 @@ def longitudinal_profile(
         'month_label': f'Tháng {month}',
         'metric': metric,
         'statistic': statistic,
+        'statistic_label': STATISTIC_LABELS[statistic],
+        'rf_status': {'status': RF_STATUS[statistic][0], 'note': RF_STATUS[statistic][1],
+                      'target': station_page.RF_TARGET_BY_STATISTIC.get(statistic)},
         'thresholds_g_l': list(THRESHOLDS_G_L),
         'stations': stations_out,
         'intrusion_km': {

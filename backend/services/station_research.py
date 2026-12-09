@@ -24,6 +24,23 @@ from backend.services.workspace import WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
+DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/staging_supplement_20261210'
+
+# Short display labels with diacritics for stations whose catalogue name is a long unaccented code; station_id stays the key.
+# Full names and source spellings are kept in `source_name`. Check list: owner-supplied table of 10/12/2026.
+DISPLAY_NAMES = {
+    'BEN_PHA_TAN_PHU_XA_HOA_NGHIA_HUYEN_CHO_LACH_BEN_TRE': 'Bến phà Tân Phú',
+    'HOA_NGHIA_BEN_PHA_TAN_PHU_72KM_CACH_SONG_TIEN_2KM': 'Hòa Nghĩa – Bến phà Tân Phú',
+    'UBND_XA_XUAN_DONG_XA_XUAN_DONG_HUYEN_CHO_GAO': 'UBND xã Xuân Đông',
+    'CONG_SO_1_XA_BINH_PHUC_NHUT_HUYEN_CHO_GAO': 'Cống số 1 Bình Phục Nhứt',
+    'VAM_CAI_BE_THI_TRAN_CAI_BE_HUYEN_CAI_BE': 'Vàm Cái Bè',
+    'VAM_TRA_TAN_XA_LONG_TRUNG_HUYEN_CAI_LAY': 'Vàm Trà Tân',
+    'CAU_NOI_XA_BINH_DONG_THANH_PHO_GO_CONG': 'Cầu Nổi (Bình Đông, TP Gò Công)',
+    'PHA_TAM_BINH_XA_TAM_BINH_HUYEN_CAI_LAY': 'Phà Tam Bình',
+    'RACH_GAM_XA_KIM_SON_HUYEN_CHAU_THANH': 'Rạch Gầm',
+    'VAM_BA_RAI_XA_HOI_XUAN_HUYEN_CAI_LAY': 'Vàm Ba Rài',
+    'CAU_NOI_XA_BINH_DONG_THI_XA_GO_CONG': 'Cầu Nổi (Bình Đông, TX Gò Công)',
+}
 TYPES = {'at_07h': ('fixed_time_07h',), 'tidal_peak_am': ('tidal_peak_am',), 'tidal_peak_pm': ('tidal_peak_pm',),
          'daily_max_2peaks': ('tidal_peak_am', 'tidal_peak_pm'), 'max_to_morning': ('max_to_morning',), 'period_max': ('period_max',)}
 METHODS = {'linear': 'Tuyến tính giữa hai neo kề nhau', 'log_linear': 'Log-tuyến tính (log10(g/L + 0,1)) giữa hai neo kề nhau',
@@ -61,6 +78,10 @@ def _load(folder, mtime):
         by_unit[row['unit']].append(row)
     out['by_unit'] = dict(by_unit)
     out['stations'] = {s['station_id']: s for s in out['catalog']['stations']}
+    for sid, label in DISPLAY_NAMES.items():
+        if sid in out['stations']:
+            out['stations'][sid]['source_name'] = out['stations'][sid]['name']
+            out['stations'][sid]['name'] = label
     for unit, station in out['stations'].items():
         station['public_rows'] = sum(publication.observation_is_public(r) for r in by_unit.get(unit, []))
         for series in station.get('series', []):
@@ -74,13 +95,101 @@ def _load(folder, mtime):
     return out
 
 
-def snapshot():
+def _supplement_dir():
+    value = os.environ.get('WEBGIS_STAGING_SUPPLEMENT_DIR')
+    if value == '':
+        return None   # explicitly disabled
+    if value:
+        return Path(value)
+    # a custom snapshot (tests, other builds) gets no supplement unless one is named explicitly
+    return None if os.environ.get('WEBGIS_STATION_RESEARCH_DIR') else DEFAULT_SUPPLEMENT_DIR
+
+
+@lru_cache(maxsize=4)
+def _load_supplement(folder, mtime):
+    """Internal-only staging supplement (app ĐBSCL V2 daily max, XMAN Bến Tre/Vĩnh Long, Nam Măng Thít). Checksummed.
+
+    Rows keep their own source_dataset and statistic, carry `supplement='1'`, and are never interpolation anchors.
+    A missing folder means no supplement; a checksum mismatch is an error (no silent partial load).
+    """
+    folder = Path(folder)
+    manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+    raw = {}
+    for name, digest in manifest['files'].items():
+        data = (folder / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise WorkspaceError(503, dict(code='STAGING_SUPPLEMENT_CHECKSUM', fallback='NONE', message=name))
+        raw[name] = data
+    rows = list(csv.DictReader(raw['observations.csv'].decode('utf-8').splitlines()))
+    for row in rows:
+        row['supplement'] = '1'
+        row['rights_class'] = 'INTERNAL'
+    return dict(rows=rows, stations=json.loads(raw['stations.json']), manifest=manifest)
+
+
+def _merge_supplement(base, supplement):
+    out = dict(base)
+    by_unit = {unit: list(rows) for unit, rows in base['by_unit'].items()}
+    stations = {sid: dict(s) for sid, s in base['stations'].items()}
+    added = defaultdict(list)
+    for row in supplement['rows']:
+        added[row['unit']].append(row)
+    for station in supplement['stations']:
+        stations.setdefault(station['station_id'], dict(station))
+    for unit, rows in added.items():
+        if unit not in stations:
+            continue
+        by_unit.setdefault(unit, []).extend(rows)
+        s = stations[unit]
+        if not s.get('supplement'):
+            series = list(s.get('series') or [])
+            grouped = defaultdict(list)
+            for r in rows:
+                grouped[(r['source_dataset'], r['statistic'], r['parameter_family'])].append(r['day'])
+            for (ds, stat, fam), days in sorted(grouped.items()):
+                series.append(dict(source_dataset=ds, parameter_family=fam, statistic=stat, rights_status='internal only',
+                                   rights_class='INTERNAL', rows=len(days), first=min(days), last=max(days), days=len(set(days)),
+                                   display_public=False, supplement=True))
+            all_days = {r['day'] for r in by_unit[unit]}
+            s.update(series=series, rows=len(by_unit[unit]), days=len(all_days), first=min(all_days), last=max(all_days),
+                     supplement_rows=len(rows))
+    out.update(by_unit=by_unit, stations=stations, supplement_manifest=supplement['manifest'])
+    return out
+
+
+@lru_cache(maxsize=4)
+def _combined(folder, mtime, supplement_folder, supplement_mtime):
+    base = _load(folder, mtime)
+    if not supplement_folder:
+        return base
+    return _merge_supplement(base, _load_supplement(supplement_folder, supplement_mtime))
+
+
+def _base_key():
     folder = _dir()
     try:
         mtime = max(p.stat().st_mtime_ns for p in folder.iterdir())
     except (OSError, ValueError) as exc:
         raise WorkspaceError(503, dict(code='STATION_RESEARCH_SNAPSHOT_UNAVAILABLE', fallback='NONE', message=type(exc).__name__)) from exc
+    return folder, mtime
+
+
+def base_snapshot():
+    """Checksummed research snapshot only. Models, interpolation and map layers use this, never the staging supplement."""
+    folder, mtime = _base_key()
     return _load(str(folder), mtime)
+
+
+def snapshot():
+    """Research snapshot plus the internal staging supplement: catalogue, history, station pages and charts."""
+    folder, mtime = _base_key()
+    sup = _supplement_dir()
+    sup_mtime = 0
+    if sup is not None and (sup / 'manifest.json').is_file():
+        sup_mtime = max(p.stat().st_mtime_ns for p in sup.iterdir())
+    else:
+        sup = None
+    return _combined(str(folder), mtime, str(sup) if sup else '', sup_mtime)
 
 
 # ------------------------------------------------------------------ catalogue and history
@@ -121,6 +230,11 @@ def history(station_id, internal, source=None, parameter=None, statistic=None, d
     keys = ('day', 'observation_time_local', 'period_start', 'period_end', 'statistic', 'parameter', 'parameter_family', 'value_native', 'unit_native',
             'value_ec_mS_m_in_ec_unified', 'depth_m', 'source_dataset', 'source_station_id', 'quality_flag', 'rights_status')
     items = [{k: (_number(r[k]) if k in ('value_native', 'value_ec_mS_m_in_ec_unified', 'depth_m') else r[k]) for k in keys} for r in allowed[offset:offset + limit]]
+    provenance = ('source_app', 'source_file', 'source_ref', 'evidence_ref', 'captured_at_local', 'extraction_method', 'time_precision',
+                  'region_scope', 'mapping_status', 'duplicate_class', 'comparable_statistics', 'comparable_value', 'value_note')
+    for item, r in zip(items, allowed[offset:offset + limit]):
+        if r.get('supplement'):   # staging supplement keeps its app/bulletin provenance on every row
+            item.update({k: r.get(k) or None for k in provenance}, supplement=True)
     facets = {name: sorted({r[column] for r in (rows if internal else [x for x in rows if publication.observation_is_public(x)])})
               for name, column in (('sources', 'source_dataset'), ('statistics', 'statistic'), ('parameters', 'parameter'), ('qualities', 'quality_flag'))}
     return dict(station_id=station_id, total=len(allowed), offset=offset, items=items, withheld_rows=len(matches) - len(allowed),
@@ -219,6 +333,8 @@ def _daily_values(data, observation_type):
         per_day = defaultdict(lambda: defaultdict(list))
         public = defaultdict(lambda: True)
         for r in rows:
+            if r.get('supplement'):
+                continue   # staging supplement is display-only: never an interpolation anchor
             ec, statistic = _row_ec(r, observation_type)
             if statistic in wanted and ec is not None:
                 per_day[r['day']][statistic].append(ec)
@@ -246,7 +362,7 @@ def _anchor_count(data, day_values, subset):
 
 def expanded_dates(observation_type='daily_max_2peaks', subset='all'):
     _check(observation_type, subset)
-    data = snapshot()
+    data = base_snapshot()
     values = _daily_values(data, observation_type)
     items = sorted(values)
     public = {d: {u: v for u, v in values[d].items() if v[1]} for d in items}
@@ -320,7 +436,7 @@ def expanded_frame(day, observation_type='daily_max_2peaks', method='linear', su
         raise WorkspaceError(422, 'date must be YYYY-MM-DD with a valid calendar date.') from exc
     _check(observation_type, subset, method)
     _validate_thresholds(open_below_ec, close_above_ec)
-    data = snapshot()
+    data = base_snapshot()
     if values is None:
         values = {u: (ec, public, 'OBSERVED') for u, (ec, public) in _daily_values(data, observation_type).get(day, {}).items()}
     day_values = values
@@ -338,7 +454,7 @@ def expanded_frame(day, observation_type='daily_max_2peaks', method='linear', su
                       policy_tier='EXPANDED' if anchor else None, is_anchor=anchor, river_system=s['river_system'], chainage_km=s['chainage_km'],
                       anchor_exclusion_reason=None if anchor else (s['expanded']['reasons'][0] if s['expanded']['reasons'] else 'NOT_IN_BENCHMARK_SUBSET'),
                       converted_from_g_l=True, source_ids=[], source_rows=[])
-        source_rows = [r for r in data['by_unit'].get(unit, []) if r['day'] == day
+        source_rows = [r for r in data['by_unit'].get(unit, []) if r['day'] == day and not r.get('supplement')
                        and _row_ec(r, observation_type)[1] in TYPES[observation_type]
                        and _row_ec(r, observation_type)[0] is not None] if basis == 'OBSERVED' else []
         record.update(source_ids=sorted({r['source_dataset'] for r in source_rows}),
@@ -488,7 +604,7 @@ def day_values(observed, modeled, basis):
 def map_dates(observation_type='daily_max_2peaks', config='M1', model='RF', h=1, basis='combined', reference_date=None):
     from backend.services import calendar_forecast
     _check(observation_type, 'all')
-    data = snapshot()
+    data = base_snapshot()
     if basis == 'delivery':
         from backend.services import trained_daily
         if reference_date is None:
@@ -569,7 +685,7 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
         else:
             h=7  # compatibility for previously saved target-date links
         config = 'DIRECT_DAILY_V2'
-    data = snapshot()
+    data = base_snapshot()
     observed = _daily_values(data, observation_type).get(day, {})
     note = None
     forecast = None
@@ -631,7 +747,7 @@ def compare(station_id, observation_type='daily_max_2peaks', config='M1', model=
     _check(observation_type, 'all')
     if config not in CONFIGS or model not in ('RF', 'MLP') or h not in (1, 3, 7):
         raise WorkspaceError(422, 'config, model or h is not supported.')
-    data = snapshot()
+    data = base_snapshot()
     if station_id not in data['stations']:
         raise WorkspaceError(404, 'Không có trạm này trong danh mục nghiên cứu.')
     target = MODEL_TARGET.get(observation_type)

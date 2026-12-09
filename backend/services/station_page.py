@@ -23,10 +23,29 @@ PRIMARY_CONFIG, COMPARE_CONFIG = 'M3', 'M1'     # one constant to change if the 
 HOURLY_MAX_DAYS, SPAN_MAX_DAYS = 14, 3700
 VN = timezone(timedelta(hours=7))
 GROUPS = (('SALINITY', 'Độ mặn · EC'), ('HYDRO_TIDE', 'Thủy văn · triều'), ('METEO', 'Khí tượng'))
-STATISTICS = ('at_07h', 'daily_max')
 RESOLUTIONS = ('auto', 'hour', 'day', 'week', 'month')
 FES_POINT = {'CUA_TIEU_SONG_TIEN': 'FES_CUA_TIEU', 'HAM_LUONG': 'FES_HAM_LUONG', 'CUA_DAI': 'FES_CUA_DAI'}
-SALINITY_ROWS = {'at_07h': ('fixed_time_07h',), 'daily_max': ('tidal_peak_am', 'tidal_peak_pm')}
+SALINITY_ROWS = {'at_07h': ('fixed_time_07h',), 'daily_max': ('tidal_peak_am', 'tidal_peak_pm'),
+                 # Sông Tiền analysis only: highest value reported by the 2024 'Thông báo mặn' notices (own series, never merged).
+                 'bulletin_max': ('max_to_morning',),
+                 # internal staging supplement (data/derived/staging_supplement_20261210), each its own series
+                 'app_daily_max': ('app_daily_max',), 'period_max': ('period_max',), 'campaign_sample': ('campaign_sample',),
+                 'app_instant': ('app_instant',)}
+STATISTICS = tuple(SALINITY_ROWS)
+STATISTIC_LABELS = {'at_07h': 'Lúc 07h', 'daily_max': 'Cực đại ngày (đỉnh triều)', 'bulletin_max': 'Cực đại theo bản tin',
+                    'app_daily_max': 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', 'period_max': 'Cực đại kỳ theo bản tin',
+                    'campaign_sample': 'Mẫu đợt khảo sát', 'app_instant': 'Số đọc tức thời theo app MEKONG (gần 07h nhất trong ngày)'}
+# what one plotted value means, so a single sample is never read as a daily max or mean
+STATISTIC_MEANING = {
+    'at_07h': 'Một số đo lúc 07h theo bản tin.',
+    'daily_max': 'Giá trị lớn hơn của hai đỉnh triều sáng/chiều theo bản tin.',
+    'bulletin_max': 'Giá trị cao nhất bản tin ghi cho khoảng đo của bản tin (có thể khác ngày lịch).',
+    'app_daily_max': 'Cực đại cả ngày đọc từ biểu đồ app ĐBSCL V2 (cảm biến liên tục); giờ đỉnh không ghi.',
+    'period_max': 'Cực đại trong kỳ bản tin (nhiều ngày); ngày hiển thị là ngày cuối kỳ.',
+    'campaign_sample': 'Một mẫu đợt khảo sát; chỉ biết ngày lấy mẫu, không biết giờ. Không phải cực đại hay trung bình ngày.',
+    'app_instant': 'Một số đọc tức thời của app MEKONG; theo ngày lấy mốc gần 07:00 nhất và ghi giờ đo thực tế.',
+}
+RF_TARGET_BY_STATISTIC = {'at_07h': 'h07', 'daily_max': 'peak2'}   # no RF is trained on the notices' max
 RESTRICTED_REASON = 'Nguồn chưa có quyền công bố; chỉ nhân viên đăng nhập xem được.'
 METEO_CODES = ('TAN_CHAU', 'MY_THUAN', 'MY_THO', 'HOA_BINH', 'VAM_GIONG', 'LONG_HAI', 'RACH_MUONG', 'VAM_KENH')
 METEO_ALIASES = {'MYTHO': 'MY_THO', 'MYTHUAN': 'MY_THUAN', 'TANCHAU': 'TAN_CHAU'}
@@ -85,6 +104,13 @@ def live_station_meta(station_id: str) -> tuple[int, str | None]:
     return len(rows), max(r['day'] for r in rows)
 
 
+# Reference-only supplement variables whose chart is withheld; values stay in the history table and CSV.
+CHART_HIDDEN = {
+    'app_water_level': 'Tạm ẩn biểu đồ: app MEKONG ghi mực nước theo hai hệ cao độ khác nhau (có dòng ghi cao độ quốc gia, có dòng không ghi), '
+                       'vẽ chung một đường sẽ tạo bước nhảy giả. Số đo, giờ và nguồn vẫn có trong bảng lịch sử và CSV.',
+}
+
+
 def _spec(id, group, label, unit, kind, public, source, licence, loader, key=None, lagged=False, mouth=False, native='day', model_key=None,
           direct_daily_v2_input=False, scientific_group='REFERENCE'):
     return dict(id=id, group=group, label=label, unit=unit, kind=kind, public=public, source=source, licence=licence, loader=loader,
@@ -97,6 +123,13 @@ SPECS = [
           model_key='y0', direct_daily_v2_input=True, scientific_group='DIRECT_DAILY_V2_INPUT'),
     _spec('ec', 'SALINITY', 'EC quy đổi từ độ mặn (0,0064 g/L trên 1 mS/m)', 'mS/m', 'DERIVED', True, 'theo từng nguồn quan trắc', 'theo từng nguồn',
           'salinity', scientific_group='DIRECT_DAILY_V2_INPUT'),
+    # staging supplement: app MEKONG water level / pH, internal only, shown only at stations that have them
+    _spec('app_salinity_marks', 'SALINITY', 'Độ mặn theo mốc giờ app MEKONG', 'g/L', 'MEASURED', False,
+          'App MEKONG (Rynan), đọc tooltip', 'quyền tái phân phối chưa rõ; chỉ dùng nội bộ', 'supplement', key='salinity', native='hour'),
+    _spec('app_water_level', 'HYDRO_TIDE', 'Mực nước theo app MEKONG (hệ cao độ theo từng dòng)', 'cm', 'MEASURED', False,
+          'App MEKONG (Rynan), đọc tooltip', 'quyền tái phân phối chưa rõ; chỉ dùng nội bộ', 'supplement', key='water_level', native='hour'),
+    _spec('app_ph', 'SALINITY', 'pH theo app MEKONG', 'pH', 'MEASURED', False,
+          'App MEKONG (Rynan), đọc tooltip', 'quyền tái phân phối chưa rõ; chỉ dùng nội bộ', 'supplement', key='ph', native='hour'),
     _spec('rf_salinity', 'SALINITY', 'Độ mặn dự báo RF (DIRECT_DAILY_V2)', 'g/L', 'MODEL', True, 'Mô hình Random Forest DIRECT_DAILY_V2 (h=1)',
           'Nội bộ nghiên cứu (chỉ số hiển thị)', 'rf_direct_v2', scientific_group='MODEL_OUTPUT'),
     _spec('tide_max', 'HYDRO_TIDE', 'Triều thiên văn cao nhất ngày', 'cm', 'MODEL', True, 'FES2022b · ô ngoài {mouth}',
@@ -332,8 +365,10 @@ def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
 
 def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
     """Return {day: (salinity_g_l, model_tag)} for RF predictions (historical h=1 + future D+1..D+7)."""
-    target_kind = 'h07' if statistic == 'at_07h' else 'peak2'
+    target_kind = RF_TARGET_BY_STATISTIC.get(statistic)
     out: dict[str, tuple[float, str]] = {}
+    if target_kind is None:
+        return out
     # 1. Hindcast M3/M1 fallback (for historical stations/days before DIRECT_DAILY_V2)
     by_day: dict[str, dict[str, float]] = defaultdict(dict)
     for row in research_forecast.hindcast_rows():
@@ -382,6 +417,8 @@ def _meta(spec, station, internal):
     item = dict(id=spec['id'], group=spec['group'], label=spec['label'], unit=spec['unit'], kind=spec['kind'], source=spec['source'],
                 licence=spec['licence'], resolution=spec['native'], model_key=spec['model_key'], public=spec['public'],
                 direct_daily_v2_input=spec['direct_daily_v2_input'], scientific_group=spec['scientific_group'])
+    if spec['id'] in CHART_HIDDEN:
+        item['chart_hidden'] = CHART_HIDDEN[spec['id']]
     first = last = None
     if spec['loader'] == 'series':
         meta = _series_meta(spec['key'])
@@ -394,6 +431,9 @@ def _meta(spec, station, internal):
         _, live_last = live_station_meta(station['station_id'])
         first = station.get('first')
         last = max((d for d in (station.get('last'), live_last) if d), default=None)
+    elif spec['loader'] == 'supplement':
+        days = sorted(_supplement_param_days(station['station_id'], spec['key'], True)[0])
+        first, last = (days[0], days[-1]) if days else (None, None)
     elif spec['loader'] == 'rf_direct_v2':
         days = sorted(_rf_daily_map(station['station_id'], 'at_07h'))
         first, last = (days[0], days[-1]) if days else (None, None)
@@ -416,15 +456,26 @@ def _meta(spec, station, internal):
         first, last = (days[0], days[-1]) if days else (None, None)
     if item['source']:
         item['source'] = item['source'].replace('{mouth}', mouth_label).replace('{cell}', cell)
-    item.update(first=first, last=last, accessible=internal or item['public'], availability='SNAPSHOT', statistics=_statistics(spec))
+    item.update(first=first, last=last, accessible=internal or item['public'], availability='SNAPSHOT', statistics=_statistics(spec, station))
+    if spec['loader'] == 'salinity':
+        item['statistic_labels'] = {k: STATISTIC_LABELS[k] for k in item['statistics']}
     return item
 
 
-def _statistics(spec):
+def _station_statistics(station_id):
+    present = {r['statistic'] for r in research.snapshot()['by_unit'].get(station_id, [])}
+    present |= {r['statistic'] for r in _live_salinity_rows(station_id)}
+    found = [k for k, stats in SALINITY_ROWS.items() if present & set(stats)]
+    return found or ['at_07h', 'daily_max']
+
+
+def _statistics(spec, station=None):
     if spec['loader'] == 'salinity':
-        return list(STATISTICS)
+        return _station_statistics(station['station_id']) if station else list(STATISTICS)
     if spec['loader'] == 'series' and spec['native'] == 'hour':
         return ['daily_mean', 'daily_max']
+    if spec['loader'] == 'supplement':
+        return ['app_instant']
     return ['daily_value'] if spec['native'] == 'day' else ['hourly']
 
 
@@ -471,7 +522,9 @@ def _direct_daily_v2_meta(station):
 
 def page(station_id, internal):
     station = _station(station_id)
-    items = [m for m in (_meta(spec, station, internal) for spec in SPECS) if m]
+    specs = [s for s in SPECS if s['loader'] in ('salinity', 'supplement')] if station.get('supplement') else \
+        [s for s in SPECS if s['loader'] != 'supplement']
+    items = [m for m in (_meta(spec, station, internal) for spec in specs) if m]
     configs = map_factors._drivers()[1]
     location = station.get('location') or {}
     _, live_last = live_station_meta(station_id)
@@ -482,7 +535,11 @@ def page(station_id, internal):
                      chainage_km=station.get('chainage_km'), lat=location.get('lat'), lon=location.get('lon'),
                      coordinate_quality=location.get('coordinate_quality'), coordinate_basis=location.get('basis'),
                      first=station.get('first'), last=effective_last, data_through=effective_last,
-                     catalog_version=research.snapshot()['catalog']['version']),
+                     catalog_version=research.snapshot()['catalog']['version'],
+                     supplement=bool(station.get('supplement')), supplement_note=station.get('supplement_note'),
+                     region_scope=station.get('region_scope'), province_doc=station.get('province_doc'),
+                     linked_station=station.get('linked_station'),
+                     sources=sorted({x['source_dataset'] for x in station.get('series') or []})),
         mapping=mapping(station), groups=groups, internal_access=internal,
         model_inputs=dict(primary=PRIMARY_CONFIG, compare=COMPARE_CONFIG, baseline='persistence', target='h07',
                           rows=model_inputs(items, configs),
@@ -498,6 +555,8 @@ def _salinity_days(station_id, internal, statistic, field):
         for row in rows:
             if row['statistic'] not in allowed_stats:
                 continue
+            if row.get('supplement') and row.get('parameter') != 'salinity':
+                continue   # supplement water level / pH share the 'app_instant' statistic
             value = row.get(field) if is_live else research._number(row[field])
             if value is None:
                 continue
@@ -506,13 +565,62 @@ def _salinity_days(station_id, internal, statistic, field):
                 held.add(day)
                 continue
             current = chosen.get(day)
-            if statistic == 'daily_max':
+            if statistic in ('daily_max', 'bulletin_max'):
                 better = current is None or value > current[0]
+            elif statistic == 'app_instant':
+                gap = _from_07h(row.get('observation_time_local'))
+                if current is None or gap < current[2]:
+                    chosen[day] = (value, _timed_source(row), gap, row.get('value_note'))
+                continue
             else:
                 better = current is None or (not is_live and row['source_dataset'] < current[1])
             if better:
-                chosen[day] = (value, row['source_dataset'])
-    return {d: v for d, v in chosen.items()}, {d for d in held if d not in chosen}
+                chosen[day] = (value, row['source_dataset'], None, row.get('value_note'))
+    return ({d: (v[0], f'{v[1]} · {v[3]}' if v[3] else v[1]) for d, v in chosen.items()},
+            {d for d in held if d not in chosen})
+
+
+def _timed_source(row):
+    clock = (row.get('observation_time_local') or '')[:5]
+    return f"{row['source_dataset']} · đo lúc {clock}" if clock else row['source_dataset']
+
+
+def _supplement_marks(station_id, parameter):
+    """All supplement readings of one parameter as ('YYYY-MM-DDTHH:MM', value), in time order (internal only)."""
+    marks = []
+    for row in research.snapshot()['by_unit'].get(station_id, []):
+        if row.get('supplement') and row['parameter'] == parameter and row.get('observation_time_local'):
+            value = research._number(row['value_native'])
+            if value is not None:
+                marks.append((f"{row['day']}T{row['observation_time_local'][:5]}", value))
+    return sorted(set(marks))
+
+
+def _from_07h(clock):
+    """Minutes between an 'HH:MM' reading and 07:00 (unknown time sorts last)."""
+    try:
+        hours, minutes = (int(x) for x in (clock or '')[:5].split(':'))
+    except ValueError:
+        return 24 * 60
+    return abs(hours * 60 + minutes - 7 * 60)
+
+
+def _supplement_param_days(station_id, parameter, internal):
+    """Staging-supplement water level / pH: {day: (value, source)} (reading closest to 07:00), withheld days."""
+    chosen, held = {}, set()
+    for row in research.snapshot()['by_unit'].get(station_id, []):
+        if not row.get('supplement') or row['parameter'] != parameter:
+            continue
+        value = research._number(row['value_native'])
+        if value is None:
+            continue
+        if not (internal or publication.observation_is_public(row)):
+            held.add(row['day'])
+            continue
+        gap = _from_07h(row.get('observation_time_local'))
+        if row['day'] not in chosen or gap < chosen[row['day']][2]:
+            chosen[row['day']] = (value, _timed_source(row), gap)
+    return {d: v[:2] for d, v in chosen.items()}, held - set(chosen)
 
 
 def _meteo_daily_merged(cell: str, date_from: str, date_to: str) -> dict[str, dict]:
@@ -538,6 +646,9 @@ def _daily(spec, station, internal, statistic, days):
         field = 'value_native' if spec['id'] == 'salinity' else 'value_ec_mS_m_in_ec_unified'
         found, held = _salinity_days(station['station_id'], internal, statistic, field)
         return {d: v for d, v in found.items() if first <= d <= last}, {d for d in held if first <= d <= last}, statistic
+    if spec['loader'] == 'supplement':
+        found, held = _supplement_param_days(station['station_id'], spec['key'], internal)
+        return {d: v for d, v in found.items() if first <= d <= last}, {d for d in held if first <= d <= last}, 'app_instant'
     if spec['loader'] == 'rf_direct_v2':
         rf = _rf_daily_map(station['station_id'], statistic)
         return {d: (rf[d][0], rf[d][1]) for d in days if d in rf}, set(), statistic
@@ -580,6 +691,9 @@ def _daily(spec, station, internal, statistic, days):
 
 
 def _hourly(spec, station, days):
+    if spec['loader'] == 'supplement':
+        wanted = set(days)
+        return [m for m in _supplement_marks(station['station_id'], spec['key']) if m[0][:10] in wanted], spec['source']
     if spec['loader'] == 'series':
         data, source = _series_days(spec['key']), _series_meta(spec['key'])['source']
     else:
@@ -629,7 +743,8 @@ def series(station_id, internal, vars_, date_from, date_to, resolution='auto', s
             found, held, label = _daily(spec, station, internal, statistic, days)
             raw = [(d, found[d][0] if d in found else None, found[d][1] if d in found else None) for d in days]
             level = 'day' if applied in ('hour', 'day') else applied
-            entry.update(statistic=label, resolution=level, points=aggregate(raw, level, held))
+            entry.update(statistic=label, resolution=level, points=aggregate(raw, level, held),
+                         statistic_meaning=STATISTIC_MEANING.get(label))
             if held:
                 entry['withheld_days'] = len(held)
         values = [p for p in entry['points'] if p['status'] == 'OK']
@@ -698,7 +813,9 @@ def _latest_daily(spec, station, internal, statistic, today, lookback):
     if found:
         day = max(found)
         value, source = found[day]
-        return _item(spec['id'], meta['label'], meta['unit'], value, day + ('T07:00+07:00' if label == 'at_07h' else ''), source, meta['kind'], 'AVAILABLE',
+        clock = source.rsplit('đo lúc ', 1)[1] if label == 'app_instant' and 'đo lúc ' in (source or '') else None
+        stamp = day + ('T07:00+07:00' if label == 'at_07h' else f'T{clock}+07:00' if clock else '')
+        return _item(spec['id'], meta['label'], meta['unit'], value, stamp, source, meta['kind'], 'AVAILABLE',
                      'SNAPSHOT', statistic=label)
     return _item(spec['id'], meta['label'], meta['unit'], None, None, None, meta['kind'], 'WITHHELD' if held else 'NO_DATA', 'NONE')
 
@@ -839,9 +956,43 @@ def _tide_latest(station, internal, today):
     return [i for i in items if i]
 
 
+def _supplement_latest(station, internal, today):
+    """Staging-supplement point: its own latest readings only; no RF, no FES tide, weather only from its own coordinates."""
+    station_id = station['station_id']
+    stat = _station_statistics(station_id)[0]
+    items = []
+    for spec_id, statistic, label in (('salinity', stat, f'Độ mặn gần nhất ({STATISTIC_LABELS[stat]})'),
+                                      ('app_ph', 'app_instant', 'pH gần nhất (app MEKONG)')):
+        item = _latest_daily(BY_ID[spec_id], station, internal, statistic, today, 4000)
+        if not item or (item.get('status') == 'NO_DATA' and spec_id != 'salinity'):
+            continue
+        item['label'] = label
+        if item.get('time'):
+            item['age_days'] = (today - date.fromisoformat(item['time'][:10])).days
+        items.append(item)
+    location = station.get('location') or {}
+    meteo_items = _meteo_latest(station, internal, today) if location else []
+    groups = [dict(key='SALINITY', label=GROUPS[0][1], items=items)]
+    if meteo_items:
+        groups.append(dict(key='METEO', label=GROUPS[2][1], items=meteo_items))
+    first = items[0] if items else {}
+    note = ('Điểm bổ sung nội bộ: chỉ hiện số đo của chính điểm này; không có mô hình RF, không ghép triều FES'
+            + ('' if location else ' và không ghép khí tượng vì điểm chưa có tọa độ') + '.')
+    return dict(
+        station_id=station_id, name=station['name'], today=today.isoformat(), groups=groups, mapping=None,
+        near_realtime_summary=dict(today=today.isoformat(), chainage_km=None, lat=location.get('lat'), lon=location.get('lon'),
+                                   latest_observed_salinity_date=(first.get('time') or '')[:10] or None,
+                                   latest_observed_salinity_g_l=first.get('value'), latest_observed_age_days=first.get('age_days'),
+                                   latest_observed_statistic=stat, rf_today_g_l=None, rf_model_version=None,
+                                   weather_availability='NONE' if not meteo_items else 'ARCHIVE_FALLBACK', honesty_note=note),
+        note=note, supplement=True)
+
+
 def latest(station_id, internal):
     station = _station(station_id)
     today = _today()
+    if station.get('supplement'):
+        return _supplement_latest(station, internal, today)
     salinity = [_latest_daily(BY_ID[i], station, internal, stat, today, 1500) for i, stat in (('salinity', 'at_07h'), ('salinity', 'daily_max'), ('ec', 'at_07h'))]
     for item, label in zip(salinity, ('Độ mặn thực đo gần nhất (07h)', 'Độ mặn cực đại ngày gần nhất', 'EC quy đổi gần nhất (07h)')):
         item['label'] = label
@@ -1036,13 +1187,18 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
         meteo_buckets = _continuous_archive_buckets(cell, d_from, d_to, resolution)
 
     # Left-join continuous FES2022b tide, observed salinity, and RF predictions onto the continuous spine
-    tide_map = _fes_daily_map(FES_POINT[mouth_key])
+    borrowed = bool(station.get('supplement'))   # supplement points: no FES mouth proxy; meteo only from own coordinates
+    if borrowed and not location:
+        meteo_buckets = [dict(b, **{k: None for k in b if k not in ('bucket_date', 'total_days', 'meteo_days', 'meteo_source_flag')},
+                              meteo_days=0, meteo_source_flag=None) for b in meteo_buckets]
+    tide_map = {} if borrowed else _fes_daily_map(FES_POINT[mouth_key])
     obs_map, held_days = _salinity_days(station_id, internal, statistic, 'value_native')
     rf_map = _rf_daily_map(station_id, statistic)
 
     tide_max_vals: dict[str, list[float]] = defaultdict(list)
     tide_rng_vals: dict[str, list[float]] = defaultdict(list)
     obs_vals: dict[str, list[float]] = defaultdict(list)
+    obs_srcs: dict[str, set[str]] = defaultdict(set)
     obs_held_buckets: set[str] = set()
     rf_vals: dict[str, list[float]] = defaultdict(list)
     rf_tags: dict[str, set[str]] = defaultdict(set)
@@ -1057,6 +1213,7 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
             tide_rng_vals[bkey].append(t['tide_range'])
         if day_iso in obs_map:
             obs_vals[bkey].append(obs_map[day_iso][0])
+            obs_srcs[bkey].add(obs_map[day_iso][1])
         elif day_iso in held_days:
             obs_held_buckets.add(bkey)
         if day_iso in rf_map:
@@ -1088,6 +1245,7 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
             'salinity_obs_avg_g_l': obs_avg,
             'salinity_obs_max_g_l': obs_max,
             'salinity_obs_days': obs_days,
+            'salinity_obs_source': '; '.join(sorted(obs_srcs.get(bkey, ()))) or None,
             'salinity_rf_avg_g_l': rf_avg,
             'salinity_rf_max_g_l': rf_max,
             'salinity_rf_days': rf_days,
@@ -1122,13 +1280,14 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
         'lat': location.get('lat'),
         'lon': location.get('lon'),
         'mouth_label': mouth_label,
-        'meteo_cell': cell,
+        'meteo_cell': None if borrowed and not location else cell,
         'meteo_own_cell': own_cell,
         'meteo_distance_km': distance,
         'date_from': date_from,
         'date_to': date_to,
         'resolution': resolution,
         'statistic': statistic,
+        'statistic_meaning': STATISTIC_MEANING.get(statistic),
         'aggregation_engine': engine,
         'summary': {
             'buckets': len(rows),
@@ -1138,14 +1297,16 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
             'meteo_days': sum(r['meteo_days'] for r in rows),
             'tide_buckets': sum(1 for r in rows if r['tide_max_avg_cm'] is not None),
         },
-        'note': 'Chuỗi ngày liên tục từ Open-Meteo & FES2022b, LEFT JOIN với độ mặn thực đo (giữ NULL/ô trống nếu thiếu bản tin) và cột dự báo RF tách riêng.',
+        'note': ('Điểm bổ sung nội bộ: chỉ hiện số đo của chính điểm này; không ghép triều FES, '
+                 + ('không ghép khí tượng vì điểm không có tọa độ.' if not location else 'khí tượng theo ô lưới gần tọa độ gần đúng.'))
+                if borrowed else 'Chuỗi ngày liên tục từ Open-Meteo & FES2022b, LEFT JOIN với độ mặn thực đo (giữ NULL/ô trống nếu thiếu bản tin) và cột dự báo RF tách riêng.',
         'rows': rows,
     }
 
 
 CONTINUOUS_CSV_COLUMNS = (
     'bucket_date', 'station_id', 'station_name', 'chainage_km', 'resolution',
-    'salinity_obs_avg_g_l', 'salinity_obs_max_g_l', 'salinity_obs_days',
+    'salinity_obs_avg_g_l', 'salinity_obs_max_g_l', 'salinity_obs_days', 'salinity_obs_source',
     'salinity_rf_avg_g_l', 'salinity_rf_max_g_l', 'salinity_source_flag', 'rf_model_flag',
     'tide_max_avg_cm', 'tide_max_peak_cm', 'tide_range_avg_cm', 'tide_range_peak_cm',
     'precip_total_mm', 'precip_max_mm', 'temp_avg_c', 'temp_max_c', 'rh_avg_pct', 'rh_max_pct',

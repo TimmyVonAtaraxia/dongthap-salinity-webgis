@@ -325,7 +325,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
         parts.push(seriesChart(doc, segments, unit));
         parts.push(node('p', `Đường chỉ nối các lần đo liền nhau; ${segments.length} đoạn rời. Khoảng trống không được nối.`, 'research-small'));
         const table = node('table');
-        table.append(...[['Ngày', 'Giờ', 'Giá trị', 'Độ sâu', 'Cờ chất lượng'], ...data.items.slice(-30).reverse().map(r => [r.day, r.observation_time_local || '—', `${vi(r.value_native, 3)} ${r.unit_native}`, r.depth_m ?? '—', r.quality_flag])]
+        table.append(...[['Ngày', 'Giờ đo / độ chính xác', 'Giá trị', 'Thông số', 'Loại', 'Nguồn', 'Cờ chất lượng', 'Đọc từ app lúc', 'Tham chiếu ảnh/bản tin'], ...data.items.slice(-30).reverse().map(r => [r.day, r.observation_time_local || (r.time_precision ? r.time_precision.split(' (')[0] : '—'), `${vi(r.value_native, 3)} ${r.unit_native}`, r.parameter, STATISTIC_TEXT[r.statistic] || r.statistic, r.source_app || r.source_dataset, r.value_note ? `${r.quality_flag} · ${r.value_note}` : r.quality_flag, r.captured_at_local || '—', r.evidence_ref || '—'])]
           .map((cells, row) => { const tr = node('tr'); tr.append(...cells.map(text => node(row ? 'td' : 'th', String(text)))); return tr; }));
         parts.push(table);
       }

@@ -24,7 +24,14 @@ import {
 // Everything shown comes from /station-research/stations/{id}/*; no value is invented on missing days.
 const KIND = { MEASURED: 'đo', DERIVED: 'dẫn xuất', MODEL: 'mô hình', REANALYSIS: 'tái phân tích', GRID: 'ô lưới' };
 const AVAILABILITY = { LIVE: 'Open-Meteo trực tiếp', SNAPSHOT: 'bản lưu nghiên cứu', MODEL_TODAY: 'mô hình hôm nay', NONE: 'chưa có' };
-const STATISTIC = { at_07h: 'lúc 07h', daily_max: 'cực đại ngày', daily_mean: 'trung bình ngày', daily_value: 'giá trị ngày', hourly: 'theo giờ' };
+const STATISTIC = { at_07h: 'lúc 07h', daily_max: 'cực đại ngày', daily_mean: 'trung bình ngày', daily_value: 'giá trị ngày', hourly: 'theo giờ', bulletin_max: 'cực đại theo bản tin', app_daily_max: 'cực đại ngày theo app (chưa xác minh)', period_max: 'cực đại kỳ theo bản tin', campaign_sample: 'mẫu đợt khảo sát', app_instant: 'số đọc tức thời (app MEKONG)' };
+const STAT_LABEL = { at_07h: 'Lúc 07h', daily_max: 'Cực đại ngày (đỉnh triều)', bulletin_max: 'Cực đại theo bản tin', app_daily_max: 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', period_max: 'Cực đại kỳ theo bản tin', campaign_sample: 'Mẫu đợt khảo sát', app_instant: 'Số đọc tức thời theo app MEKONG' };
+// statistics the station really has (from the salinity variable), each its own series; never merged across kinds
+function statisticOptions(info) {
+  const salinity = (info.groups || []).flatMap(g => g.variables || []).find(v => v.id === 'salinity');
+  const ids = salinity?.statistics?.length ? salinity.statistics : ['at_07h', 'daily_max'];
+  return ids.map(id => [id, salinity?.statistic_labels?.[id] || STAT_LABEL[id] || id]);
+}
 const RESOLUTION = { auto: 'Tự chọn', hour: 'Giờ', day: 'Ngày', week: 'Tuần', month: 'Tháng' };
 const COLORS = ['#0f766e', '#b45309', '#4338ca', '#be123c'];
 const NS = 'http://www.w3.org/2000/svg';
@@ -46,6 +53,8 @@ const PARAM_TABS = [
 
 let stationId = '', requestedDay = null, main = null, standalone = false, mountOptions = {};
 let catalogPromise = null;
+// actual reading time for instant app readings ("… · đo lúc HH:MM" in the source), so a near-07h pick is never shown as 07:00
+const obsClock = r => { const m = /đo lúc (\d{2}:\d{2})/.exec(r.salinity_obs_source || ''); return m ? ` (đo lúc ${m[1]})` : ''; };
 const fmt = (value, digits = 3) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
 const api = path => workspaceAPI(`/station-research/stations/${encodeURIComponent(stationId)}${path}`, { timeoutMs: 90_000 });
 
@@ -110,7 +119,12 @@ function kpiHeader(info, latest) {
   const hasObs = Number.isFinite(nr.latest_observed_salinity_g_l);
   const hasRf = Number.isFinite(nr.rf_today_g_l);
   const primaryVal = hasObs ? nr.latest_observed_salinity_g_l : (hasRf ? nr.rf_today_g_l : null);
-  const primaryCaption = hasObs
+  const sup = Boolean(latest?.supplement);
+  const supSal = sup ? vars.get('salinity') : null;
+  const supClock = supSal?.time && supSal.time.length > 10 ? ` lúc ${supSal.time.slice(11, 16)}` : '';
+  const primaryCaption = sup && hasObs
+    ? `${(STAT_LABEL[nr.latest_observed_statistic] || 'Độ mặn').toUpperCase()} GẦN NHẤT (${nr.latest_observed_salinity_date}${supClock})`
+    : hasObs
     ? `ĐỘ MẶN ĐO THỰC TẾ GẦN NHẤT (${nr.latest_observed_salinity_date || '—'})`
     : (hasRf ? `DỰ BÁO RF HÔM NAY (${latest.today})` : `CHƯA CÓ SỐ LIỆU ĐỘ MẶN (${latest.today})`);
 
@@ -135,11 +149,24 @@ function kpiHeader(info, latest) {
     : `Đo thực tế gần nhất: chưa có bản tin công khai${nr.latest_observed_salinity_date ? ` (${nr.latest_observed_salinity_date})` : ''}`;
 
   const pillRow = node('div', undefined, 'station-nrt-pills');
-  pillRow.append(
+  if (sup) pillRow.append(badge('Điểm bổ sung nội bộ · không có mô hình RF', 'muted'));
+  else pillRow.append(
     badge(`Dự báo RF hôm nay (${latest.today}): ${hasRf ? `${fmt(nr.rf_today_g_l, 2)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'),
     badge(nr.weather_availability === 'LIVE' ? 'Open-Meteo: Trực tiếp theo tọa độ' : 'Open-Meteo: PG/Archive', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'),
   );
-  left.append(metaRow, node('div', primaryCaption, 'st-kpi-caption'), readoutRow, node('p', honestyText, 'st-kpi-sub'), pillRow);
+  left.append(metaRow, node('div', primaryCaption, 'st-kpi-caption'), readoutRow, node('p', sup ? nr.honesty_note : honestyText, 'st-kpi-sub'), pillRow);
+  if (sup) {   // own readings only: no borrowed weather or FES tide tiles
+    const tiles = node('div', undefined, 'st-kpi-metrics');
+    for (const id of ['app_water_level', 'app_ph']) {
+      const it = avail(id);
+      if (!it) continue;
+      const box = node('div', undefined, 'st-kpi-tile');
+      box.append(node('span', it.label, 'st-kpi-tile-label'), node('strong', `${fmt(it.value, 2)} ${it.unit || ''}`, 'st-kpi-tile-val'), node('small', it.time ? it.time.slice(0, 16).replace('T', ' ') : '', 'st-kpi-tile-src'));
+      tiles.append(box);
+    }
+    header.append(left, tiles);
+    return header;
+  }
 
   // Right 2x2 weather & astronomical tide cards
   const tempIt = avail('meteo_temp');
@@ -301,7 +328,7 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
     if (!r) return;
     cursor.setAttribute('x1', String(x(idx))); cursor.setAttribute('x2', String(x(idx))); cursor.setAttribute('visibility', 'visible');
     const obsTxt = r.salinity_obs_avg_g_l != null
-      ? (resolution === 'day' ? `${fmt(r.salinity_obs_avg_g_l)} g/L` : `TB ${fmt(r.salinity_obs_avg_g_l)} · Max ${fmt(r.salinity_obs_max_g_l)} g/L (${r.salinity_obs_days} ngày)`)
+      ? (resolution === 'day' ? `${fmt(r.salinity_obs_avg_g_l)} g/L${obsClock(r)}` : `TB ${fmt(r.salinity_obs_avg_g_l)} · Max ${fmt(r.salinity_obs_max_g_l)} g/L (${r.salinity_obs_days} ngày)`)
       : 'NULL (thiếu bản tin)';
     const rfTxt = r.salinity_rf_avg_g_l != null
       ? (resolution === 'day' ? `${fmt(r.salinity_rf_avg_g_l)} g/L` : `TB ${fmt(r.salinity_rf_avg_g_l)} · Max ${fmt(r.salinity_rf_max_g_l)} g/L`)
@@ -458,7 +485,7 @@ function continuousTable(rows, resolution, page, pageSize, onPageChange) {
     for (const r of paged.items) {
       const tr = node('tr');
       const obsText = r.salinity_obs_avg_g_l != null
-        ? (resolution === 'day' ? fmt(r.salinity_obs_avg_g_l) : `${fmt(r.salinity_obs_avg_g_l)} / ${fmt(r.salinity_obs_max_g_l)}`)
+        ? (resolution === 'day' ? `${fmt(r.salinity_obs_avg_g_l)}${obsClock(r)}` : `${fmt(r.salinity_obs_avg_g_l)} / ${fmt(r.salinity_obs_max_g_l)}`)
         : 'NULL';
       const rfText = r.salinity_rf_avg_g_l != null
         ? (resolution === 'day' ? fmt(r.salinity_rf_avg_g_l) : `${fmt(r.salinity_rf_avg_g_l)} / ${fmt(r.salinity_rf_max_g_l)}`)
@@ -503,6 +530,27 @@ function continuousTable(rows, resolution, page, pageSize, onPageChange) {
 }
 
 // ---------------------------------------------------------------- Secondary Details & RF Transparency
+// staging-supplement point: own measurements only, no model, no borrowed tide/weather
+function supplementProfile(info) {
+  const s = info.station;
+  const box = node('details', undefined, 'st-explorer-details');
+  box.open = true;
+  box.append(node('summary', 'ⓘ Hồ sơ điểm bổ sung (dữ liệu nội bộ)'));
+  const vars = (info.groups || []).flatMap(g => g.variables || []).filter(v => v.first);
+  const lines = [
+    s.supplement_note,
+    s.lat != null ? `Tọa độ gần đúng: ${fmt(s.lat, 5)}, ${fmt(s.lon, 5)} (${s.coordinate_basis || ''})` : 'Chưa có tọa độ: điểm không hiện trên bản đồ; chỉ xem hồ sơ, bảng và biểu đồ thời gian.',
+    `Địa bàn theo nguồn: ${s.province_doc || '—'} · Tuyến/nhánh: ${s.branch || '—'}`,
+    `Khoảng thời gian có số đo: ${s.first || '—'} đến ${s.last || '—'}`,
+    `Thông số có số đo: ${vars.map(v => `${v.label} (${v.first} – ${v.last})`).join('; ') || '—'}`,
+    `Nguồn: ${(s.sources || []).join(', ') || '—'}`,
+    s.linked_station ? `Có thể trùng vị trí với trạm ${s.linked_station} của danh mục; chưa xác minh nên không gộp chuỗi.` : null,
+    'Không có mô hình dự báo cho điểm này; không ghép triều FES hay khí tượng mượn từ trạm khác.',
+  ].filter(Boolean);
+  box.append(...lines.map(l => node('p', l, 'station-small')));
+  return box;
+}
+
 function mappingAndModelDetails(info) {
   const s = info.station, m = info.mapping, mi = info.model_inputs;
   const v2 = mi.direct_daily_v2 || {};
@@ -605,7 +653,8 @@ function chartBlock(result) {
       chip.style.borderColor = COLORS[i % COLORS.length];
       legend.append(chip);
     });
-    block.append(svg, legend, node('small', frame.variables.map(v => `${v.label}: ${v.source} · ${v.licence}`).join(' | ')));
+    const meanings = [...new Set(frame.variables.map(v => v.statistic_meaning).filter(Boolean))];
+    block.append(svg, legend, node('small', frame.variables.map(v => `${v.label}: ${v.source} · ${v.licence}`).join(' | ')), ...meanings.map(t => node('p', t, 'station-small')));
     out.append(block);
   }
   if (withheld.length) out.append(node('p', `Chưa hiển thị (cần đăng nhập nhân viên): ${withheld.map(v => v.label).join(', ')}.`, 'station-small station-withheld'));
@@ -616,12 +665,13 @@ function explorerSection(info) {
   const details = node('details', undefined, 'st-explorer-details');
   details.append(node('summary', 'Trình khám phá từng biến riêng lẻ & xuất CSV dạng dọc (nâng cao)'));
   const start = requestedDay ? defaultRange(requestedDay) : defaultRange(info.station.last || new Date().toISOString().slice(0, 10));
-  const state = { from: start.date_from, to: start.date_to, resolution: 'auto', statistic: 'at_07h', vars: new Set(['salinity']), last: null };
+  const statOpts = statisticOptions(info);
+  const state = { from: start.date_from, to: start.date_to, resolution: 'auto', statistic: statOpts[0][0], vars: new Set(['salinity']), last: null };
   const from = node('input'), to = node('input'), month = node('input');
   from.type = to.type = 'date'; month.type = 'month';
   from.value = state.from; to.value = state.to; month.value = state.to.slice(0, 7);
   const resolution = select(Object.entries(RESOLUTION), 'auto', 'Độ phân giải');
-  const statistic = select([['at_07h', 'Lúc 07h'], ['daily_max', 'Cực đại ngày']], 'at_07h', 'Kiểu số liệu');
+  const statistic = select(statOpts, state.statistic, 'Kiểu số liệu');
   const controls = node('div', undefined, 'station-controls');
   controls.append(field('Từ ngày', from), field('Đến ngày', to), field('Tháng', month), field('Độ phân giải', resolution), field('Kiểu số liệu', statistic));
   const picks = node('fieldset', undefined, 'station-picks');
@@ -631,7 +681,8 @@ function explorerSection(info) {
     if (!available.length) continue;
     const box = node('div', undefined, 'station-pick-group');
     box.append(node('strong', group.label));
-    for (const variable of available) {
+    for (const variable of available.filter(v => v.chart_hidden)) box.append(node('p', `${variable.label}: ${variable.chart_hidden}`, 'station-small'));
+    for (const variable of available.filter(v => !v.chart_hidden)) {
       const input = node('input'); input.type = 'checkbox'; input.value = variable.id; input.checked = state.vars.has(variable.id);
       input.addEventListener('change', () => { if (input.checked) state.vars.add(variable.id); else state.vars.delete(variable.id); draw(); });
       const label = node('label'); label.append(input, document.createTextNode(` ${variable.label} (${variable.unit || '—'})${variable.accessible ? '' : ' · nội bộ'}`));
@@ -665,7 +716,9 @@ function explorerSection(info) {
   details.addEventListener('toggle', () => { if (details.open && !state.last) draw(); });
   download.addEventListener('click', async () => {
     sync();
-    const query = seriesQuery({ vars: [...state.vars], from: state.from, to: state.to, resolution: state.resolution, statistic: state.statistic });
+    // chart-hidden reference variables (MEKONG water level) still go into the CSV
+    const hidden = (info.groups || []).flatMap(g => g.variables || []).filter(v => v.chart_hidden && v.first && v.accessible).map(v => v.id);
+    const query = seriesQuery({ vars: [...new Set([...state.vars, ...hidden])], from: state.from, to: state.to, resolution: state.resolution, statistic: state.statistic });
     try {
       const response = await fetch(`/api/v1/workspace/station-research/stations/${encodeURIComponent(stationId)}/series.csv?${query}`, { headers: getAuthorizationHeader() });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -685,7 +738,7 @@ function buildStationPanel(info, latest, catalogStations) {
     from: initial.date_from,
     to: initial.date_to,
     resolution: initial.resolution,
-    statistic: 'at_07h',
+    statistic: statisticOptions(info)[0][0],
     viewMode: 'chart',
     paramTab: 'salinity',
     showThresholds: true,
@@ -748,7 +801,7 @@ function buildStationPanel(info, latest, catalogStations) {
   const dateGroup = node('div', undefined, 'st-context-left');
   const fromEl = node('input'), toEl = node('input');
   fromEl.type = toEl.type = 'date';
-  const statEl = select([['at_07h', 'Lúc 07h'], ['daily_max', 'Cực đại ngày']], state.statistic, 'Kiểu đo');
+  const statEl = select(statisticOptions(info), state.statistic, 'Kiểu đo');
   dateGroup.append(field('Từ ngày', fromEl), field('Đến ngày', toEl), field('Kiểu đo', statEl));
 
   const stationOptions = (catalogStations && catalogStations.length ? catalogStations : [info.station])
@@ -846,7 +899,8 @@ function buildStationPanel(info, latest, catalogStations) {
   continuousPane.append(toolbar, summaryBar, stageBody, paramTabs);
 
   const forecastPane = node('div', undefined, 'st-forecast-pane');
-  forecastPane.append(latestCards(latest), modelComparisonSection(info));
+  if (info.station.supplement) forecastPane.append(node('p', 'Điểm bổ sung nội bộ: chưa có mô hình dự báo, chỉ có số đo.', 'station-small'));
+  else forecastPane.append(latestCards(latest), modelComparisonSection(info));
   forecastPane.hidden = true;
 
   stage.append(continuousPane, forecastPane);
@@ -958,7 +1012,7 @@ function buildStationPanel(info, latest, catalogStations) {
     periodBar,
     contextBar,
     stage,
-    mappingAndModelDetails(info),
+    info.station.supplement ? supplementProfile(info) : mappingAndModelDetails(info),
     explorerSection(info),
   );
   syncControls();

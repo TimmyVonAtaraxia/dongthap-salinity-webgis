@@ -1,6 +1,9 @@
 import { node } from '../shared/ui.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { monthlyChartSeries, profileChartSeries, STATION_PALETTE } from './tien-analysis-model.js';
+import { monthlyChartSeries, observedTooltipLines, profileChartSeries, rfAllowed, STATION_PALETTE } from './tien-analysis-model.js';
+
+const STAT_OPTIONS = [['at_07h', 'Độ mặn 07h'], ['daily_max', 'Cực đại ngày (đỉnh triều)'], ['bulletin_max', 'Cực đại theo bản tin'],
+  ['app_daily_max', 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)']];
 
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toLocaleString('vi-VN', { maximumFractionDigits: d }) : '—');
@@ -77,11 +80,16 @@ function renderMonthlySvg(doc, data, selectedIds, metric, includeRf) {
         stroke: line.color, 'stroke-width': 1.6,
       });
       dot.addEventListener('pointerenter', () => {
-        tip.replaceChildren(
-          node('strong', `${line.name} · Tháng ${pt.month}`),
-          node('span', `Khoảng cách cửa sông: ${fmt(line.chainage_km, 2)} km`),
-          node('span', `Max: ${fmt(pt.max)} g/L · TB: ${fmt(pt.avg)} g/L (${pt.days} ngày)`),
-        );
+        if (line.kind === 'rf') {
+          tip.replaceChildren(
+            node('strong', `${line.name} · Tháng ${pt.month}`),
+            node('span', `Khoảng cách cửa sông: ${fmt(line.chainage_km, 2)} km`),
+            node('span', `Max: ${fmt(pt.max)} g/L · TB: ${fmt(pt.avg)} g/L (${pt.days} ngày)`),
+          );
+        } else {
+          const [head, ...rest] = observedTooltipLines(line, pt, data);
+          tip.replaceChildren(node('strong', head), ...rest.map(t => node('span', t)));
+        }
         tip.style.left = `${Math.min(72, Math.max(6, (x(pt.month) / W) * 100))}%`;
         tip.hidden = false;
       });
@@ -210,22 +218,23 @@ export function createTienAnalysis(host) {
   const card1 = node('article', undefined, 'panel tien-card');
   const year1 = select([['all', 'Nhiều năm (2021–2026)'], ['2026', 'Năm 2026'], ['2025', 'Năm 2025'], ['2024', 'Năm 2024'], ['2023', 'Năm 2023'], ['2022', 'Năm 2022']], 'all', 'Năm phân tích');
   const metric1 = select([['max', 'Đỉnh tháng (Max g/L)'], ['avg', 'Trung bình tháng (Avg g/L)']], 'max', 'Chỉ số');
-  const stat1 = select([['at_07h', 'Độ mặn 07h'], ['daily_max', 'Cực đại ngày']], 'at_07h', 'Kiểu số đo');
+  const stat1 = select(STAT_OPTIONS, 'at_07h', 'Kiểu số đo');
   const rfToggle = node('input'); rfToggle.type = 'checkbox'; rfToggle.checked = true;
   const rfLabel = node('label', undefined, 'tien-check'); rfLabel.append(rfToggle, document.createTextNode(' Hiện đường dự báo RF (nét đứt)'));
+  const rfStatus = node('p', '', 'station-small tien-rf-status'); rfStatus.setAttribute('role', 'status');
 
   const c1Controls = node('div', undefined, 'station-controls');
   c1Controls.append(field('Năm', year1), field('Chỉ số', metric1), field('Kiểu số đo', stat1), rfLabel);
   const stationPills = node('div', undefined, 'tien-station-pills');
   const chart1Host = node('div');
   const note1 = node('p', '', 'station-small');
-  card1.append(node('h3', '1. Diễn biến độ mặn theo tháng (Tháng 1 – Tháng 12)'), c1Controls, stationPills, chart1Host, note1);
+  card1.append(node('h3', '1. Diễn biến độ mặn theo tháng (Tháng 1 – Tháng 12)'), c1Controls, rfStatus, stationPills, chart1Host, note1);
 
   // ---- Card 2: Longitudinal profile by chainage km
   const card2 = node('article', undefined, 'panel tien-card');
   const year2 = select([['2025', 'Năm 2025'], ['2026', 'Năm 2026'], ['2024', 'Năm 2024'], ['2023', 'Năm 2023'], ['2022', 'Năm 2022'], ['all', 'Tất cả năm (2021–2026)']], '2025', 'Năm mặt cắt');
   const metric2 = select([['max', 'Đỉnh tháng (Max g/L)'], ['avg', 'Trung bình tháng (Avg g/L)']], 'max', 'Chỉ số mặt cắt');
-  const stat2 = select([['at_07h', 'Độ mặn 07h'], ['daily_max', 'Cực đại ngày']], 'at_07h', 'Kiểu số đo');
+  const stat2 = select(STAT_OPTIONS, 'at_07h', 'Kiểu số đo');
   const simToggle = node('input'); simToggle.type = 'checkbox'; simToggle.checked = false;
   const simLabel = node('label', undefined, 'tien-check'); simLabel.append(simToggle, document.createTextNode(' Hiện đường mô phỏng tham khảo (Tier 2)'));
 
@@ -289,8 +298,15 @@ export function createTienAnalysis(host) {
 
   function drawTrendsChart() {
     if (!trendsData) return;
-    chart1Host.replaceChildren(renderMonthlySvg(document, trendsData, [...selectedStations], metric1.value, rfToggle.checked));
-    note1.textContent = trendsData.note;
+    const allowed = rfAllowed(trendsData);
+    rfToggle.disabled = !allowed;
+    rfLabel.classList.toggle('is-disabled', !allowed);
+    rfStatus.textContent = trendsData.rf_status ? `Dự báo RF: ${trendsData.rf_status.note}` : '';
+    rfStatus.dataset.status = trendsData.rf_status?.status || '';
+    const maxOpt = metric1.querySelector('option[value="max"]');
+    if (maxOpt) maxOpt.textContent = ['bulletin_max', 'app_daily_max'].includes(trendsData.statistic) ? 'Cực đại lớn nhất ghi nhận trong tháng' : 'Đỉnh tháng (Max g/L)';
+    chart1Host.replaceChildren(renderMonthlySvg(document, trendsData, [...selectedStations], metric1.value, rfToggle.checked && allowed));
+    note1.textContent = `${trendsData.statistic_label ? `Kiểu số đo: ${trendsData.statistic_label}. ` : ''}${trendsData.note}`;
   }
 
   async function drawTrends() {
@@ -324,7 +340,8 @@ export function createTienAnalysis(host) {
         badge(`Ranh 1 g/L: ${km1 != null ? `${fmt(km1, 1)} km` : 'chưa vượt / không cắt'}`, 'warn'),
       );
       const { wrap, stations } = renderProfileSvg(document, data, metric2.value, simToggle.checked);
-      chart2Host.replaceChildren(wrap, node('p', data.note, 'station-small'));
+      chart2Host.replaceChildren(wrap, node('p', data.note, 'station-small'),
+        ...(data.rf_status && data.rf_status.status !== 'AVAILABLE' ? [node('p', `Dự báo RF: ${data.rf_status.note}`, 'station-small')] : []));
 
       const tblWrap = node('div', undefined, 'station-table-wrap');
       const tbl = node('table', undefined, 'station-table');

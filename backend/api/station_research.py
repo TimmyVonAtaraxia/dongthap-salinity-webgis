@@ -36,7 +36,9 @@ def observations(station_id: str, internal: Internal, source: Text = None, param
 
 
 VarList = Annotated[str, Query(max_length=400)]
-Statistic = Literal['at_07h', 'daily_max']
+# keep in step with station_page.SALINITY_ROWS (staging-supplement statistics are internal-only series)
+Statistic = Literal['at_07h', 'daily_max', 'bulletin_max', 'app_daily_max', 'period_max', 'campaign_sample', 'app_instant']
+TrendStatistic = Literal['at_07h', 'daily_max', 'bulletin_max', 'app_daily_max']   # Sông Tiền analysis
 Resolution = Literal['auto', 'hour', 'day', 'week', 'month']
 
 
@@ -210,7 +212,7 @@ def map_compare(station_id: Annotated[str, Query(max_length=80)], internal: Inte
 def tien_monthly_trends(
     internal: Internal,
     year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = 'all',
-    statistic: Statistic = 'at_07h',
+    statistic: TrendStatistic = 'at_07h',
 ):
     return tien_river_analysis.monthly_trends(internal, year, statistic)
 
@@ -221,7 +223,7 @@ def tien_longitudinal_profile(
     year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = '2025',
     month: Annotated[int, Query(ge=1, le=12)] = 3,
     metric: Literal['max', 'avg'] = 'max',
-    statistic: Statistic = 'at_07h',
+    statistic: TrendStatistic = 'at_07h',
 ):
     return tien_river_analysis.longitudinal_profile(internal, year, month, metric, statistic)
 

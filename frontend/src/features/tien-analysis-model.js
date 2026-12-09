@@ -10,7 +10,37 @@ export const THRESHOLDS_G_L = [1.0, 4.0];
  * Prepare T1..T12 monthly trend lines for selected Sông Tiền stations.
  * Missing months stay `null` in segments so gaps are never fabricated or bridged as 0.
  */
+export function rfAllowed(data) {
+  // RF lines are drawn only when the model predicts the same quantity as the selected statistic.
+  return !data?.rf_status || data.rf_status.status === 'AVAILABLE';
+}
+
+const fmtNum = (v, d = 2) => (Number.isFinite(v) ? v.toLocaleString('vi-VN', { maximumFractionDigits: d }) : '—');
+const QUALITY_TEXT = {
+  read_once_unverified: 'đọc một lần, chưa xác minh',
+  read_twice_verified_anomaly_flagged: 'đọc lại hai lần; nguồn có dấu hiệu bất thường',
+  APP_DISPLAYED_UNVERIFIED: 'giá trị app hiển thị, chưa kiểm chứng',
+};
+const fmtDay = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
+
+/** Tooltip lines for one observed monthly point: station, reporting day, g/L, source, measuring window. */
+export function observedTooltipLines(line, pt, data) {
+  const aggLabel = data?.month_aggregate_label || 'Cực đại tháng';
+  const lines = [
+    `${line.name} · Tháng ${pt.month} · ${line.chainage_km != null ? `${fmtNum(line.chainage_km, 2)} km từ cửa sông` : ''}`.replace(/ · $/, ''),
+    `${aggLabel}: ${fmtNum(pt.max)} g/L (${pt.days} ngày có dữ liệu)`,
+  ];
+  if (!['bulletin_max', 'app_daily_max'].includes(data?.statistic)) lines.push(`Trung bình tháng: ${fmtNum(pt.avg)} g/L`);
+  if (pt.max_day) lines.push(`Ngày báo cáo của giá trị lớn nhất: ${fmtDay(pt.max_day)}`);
+  if (pt.source) lines.push(`Nguồn: ${pt.source}`);
+  if (pt.window) lines.push(`Khoảng đo: ${pt.window}`);
+  if (pt.quality) lines.push(`Kiểm tra: ${pt.quality.split(';').map(q => QUALITY_TEXT[q] || q).join('; ')}`);
+  if (pt.evidence) lines.push(`Ảnh: ${pt.evidence}`);
+  return lines;
+}
+
 export function monthlyChartSeries(data, selectedIds, metric = 'max', includeRf = false) {
+  includeRf = includeRf && rfAllowed(data);
   const stations = data?.stations || [];
   const picked = stations.filter(s => selectedIds.includes(s.station_id));
   const obsField = metric === 'avg' ? 'obs_avg_g_l' : 'obs_max_g_l';
@@ -24,7 +54,11 @@ export function monthlyChartSeries(data, selectedIds, metric = 'max', includeRf 
     const obsPoints = (st.months || []).map(m => {
       const v = m[obsField];
       if (Number.isFinite(v) && v > maxVal) maxVal = v;
-      return { month: m.month, label: m.label, value: Number.isFinite(v) ? v : null, days: m.obs_days || 0, max: m.obs_max_g_l, avg: m.obs_avg_g_l };
+      return {
+        month: m.month, label: m.label, value: Number.isFinite(v) ? v : null, days: m.obs_days || 0, max: m.obs_max_g_l, avg: m.obs_avg_g_l,
+        max_day: m.obs_max_day || null, source: m.obs_max_source || null, window: m.obs_max_window || null, window_status: m.obs_max_window_status || null,
+        evidence: m.obs_max_evidence || null, quality: m.obs_max_quality || null,
+      };
     });
     series.push({
       station_id: st.station_id,

@@ -122,7 +122,7 @@ def _context(run, input_hash):
     from backend.services import station_research
     raw=_verified(run,'input_targets.csv.gz',input_hash)
     table=pd.read_csv(io.BytesIO(raw),compression='gzip',parse_dates=['date'])
-    stations=station_research.snapshot()['stations']
+    stations=station_research.base_snapshot()['stations']
     return training,table,stations,sorted(stations),training.load_tides()
 
 

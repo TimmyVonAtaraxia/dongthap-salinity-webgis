@@ -42,3 +42,29 @@ test('profileChartSeries sorts stations by mouth chainage_km and keeps 4 g/L thr
   assert.deepEqual(out.simCurve.map(p => p.chainage_km), [0, 40]);
   assert.ok(out.maxY >= 14.0);
 });
+
+test('bulletin_max: RF hidden when the model does not predict that quantity; tooltip carries provenance', async () => {
+  const { observedTooltipLines, rfAllowed } = await import('../frontend/src/features/tien-analysis-model.js');
+  const data = {
+    statistic: 'bulletin_max',
+    month_aggregate_label: 'Cực đại lớn nhất ghi nhận trong tháng',
+    rf_status: { status: 'NOT_TRAINED', note: 'Chưa có mô hình RF cho cực đại theo bản tin; chỉ hiển thị số đo.' },
+    stations: [{
+      station_id: 'HOADINH', name: 'Hòa Định', chainage_km: 35.91, has_rf: true,
+      months: [{ month: 3, label: 'T3', obs_max_g_l: 7.8, obs_avg_g_l: 7.8, obs_days: 1, rf_max_g_l: 2, rf_avg_g_l: 2, rf_days: 3,
+        obs_max_day: '2024-03-01', obs_max_source: 'Thông báo mặn – Cty KTCTTL Tiền Giang',
+        obs_max_window: 'Khoảng đo chưa xác minh', obs_max_window_status: 'UNVERIFIED' }],
+    }],
+  };
+  assert.equal(rfAllowed(data), false);
+  const out = monthlyChartSeries(data, ['HOADINH'], 'max', true);
+  assert.equal(out.series.length, 1);
+  const lines = observedTooltipLines(out.series[0], out.series[0].points[0], data);
+  assert.match(lines[0], /Hòa Định · Tháng 3/);
+  assert.match(lines[1], /^Cực đại lớn nhất ghi nhận trong tháng: 7,8 g\/L \(1 ngày có dữ liệu\)$/);
+  assert.ok(lines.includes('Ngày báo cáo của giá trị lớn nhất: 01/03/2024'));
+  assert.ok(lines.includes('Khoảng đo: Khoảng đo chưa xác minh'));
+  assert.ok(lines.some(l => l.startsWith('Nguồn: Thông báo mặn')));
+  assert.equal(rfAllowed({ rf_status: { status: 'AVAILABLE' } }), true);
+  assert.equal(rfAllowed({}), true);
+});

@@ -66,7 +66,7 @@ def factors(station_id, day, config, h, observation_type, internal):
         raise WorkspaceError(422, 'date must be YYYY-MM-DD.') from exc
     if config not in research.CONFIGS or h not in (1, 3, 7) or observation_type not in research.MODEL_TARGET:
         raise WorkspaceError(422, 'config, h or observation_type is not supported.')
-    data = research.snapshot()
+    data = research.base_snapshot()
     station = data['stations'].get(station_id)
     if station is None:
         raise WorkspaceError(404, 'Không có trạm này trong danh mục nghiên cứu.')

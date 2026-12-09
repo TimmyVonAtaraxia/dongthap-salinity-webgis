@@ -21,6 +21,44 @@ FOLDERS = [ROOT / "data/external/tiengiang_dry_bulletins_20261129",
            ROOT / "data/raw/observations/tiengiang_dry_notices_20261129"]
 VALUE_RE = re.compile(r"^\s*(\d+(?:[,.]\d+)?)\s*(?:\(([^)]*)\))?")
 HEADER_RE = re.compile(r"(Sáng|Chiều)\s+(\d{1,2})/(\d{1,2})", re.IGNORECASE)
+# Body statement of the measuring window, e.g. "Từ 12 giờ ngày 04/03/2025 đến 12 giờ ngày 05/03/2025".
+_CLOCK = r"(\d{1,2})\s*(?:giờ|h)\s*(?:(\d{1,2})\s*(?:phút)?\s*)?"
+_DAY = r"ngày\s*(\d{1,2})/(\d{1,2})/(\d{4})"
+WINDOW_RE = re.compile(r"từ\s*" + _CLOCK + _DAY + r"\s*đến\s*" + _CLOCK + _DAY, re.IGNORECASE)
+# Older notices only state the end, e.g. "Tình hình mặn ... đến sáng ngày 01/3/2024".
+END_ONLY_RE = re.compile(r"tình hình mặn[^.]{0,80}?đến\s+sáng\s+" + _DAY, re.IGNORECASE)
+
+
+def stated_window(text: str) -> dict:
+    """Return the measuring window written in the bulletin body (not the title).
+
+    kind: WINDOW_STATED (start and end), END_ONLY ("đến sáng ngày ..."), or NOT_STATED.
+    end_date is the reporting day the values belong to.
+    """
+    text = re.sub(r"\s+", " ", text)
+    match = WINDOW_RE.search(text)
+    if match:
+        h1, m1, d1, mo1, y1, h2, m2, d2, mo2, y2 = match.groups()
+        start = date(int(y1), int(mo1), int(d1))
+        end = date(int(y2), int(mo2), int(d2))
+        return {"kind": "WINDOW_STATED", "start_date": start.isoformat(), "end_date": end.isoformat(),
+                "start_clock": f"{int(h1):02}:{int(m1 or 0):02}", "end_clock": f"{int(h2):02}:{int(m2 or 0):02}",
+                "text": match.group(0)}
+    match = END_ONLY_RE.search(text)
+    if match:
+        d, mo, y = match.groups()
+        end = date(int(y), int(mo), int(d))
+        return {"kind": "END_ONLY", "start_date": "", "end_date": end.isoformat(), "start_clock": "",
+                "end_clock": "sáng", "text": match.group(0)}
+    return {"kind": "NOT_STATED", "start_date": "", "end_date": "", "start_clock": "", "end_clock": "", "text": ""}
+
+
+def reporting_date(title_date: str, window: dict) -> tuple[str, str]:
+    """Prefer the body's window end date over the title date; return (date, correction_flag)."""
+    body = window.get("end_date") or ""
+    if body and body != title_date:
+        return body, "DATE_FROM_BODY_NOT_TITLE"
+    return title_date, ""
 
 
 def slug(name: str) -> str:
@@ -107,7 +145,9 @@ def extract_newer(table, report: dict) -> list[dict]:
     return extracted
 
 
-def extract_older(table, report: dict) -> list[dict]:
+def extract_older(table, report: dict, window: dict | None = None) -> list[dict]:
+    window = window or stated_window("")
+    observed, correction = reporting_date(report["report_date"], window)
     extracted = []
     for index, row in enumerate(table.find_all("tr"), 1):
         cells = [c.get_text(" ", strip=True) for c in row.find_all(["td", "th"], recursive=False)]
@@ -117,8 +157,13 @@ def extract_older(table, report: dict) -> list[dict]:
         if value is None:
             continue
         station = cells[1].strip()
-        extracted.append(record(station, report["report_date"], "reported_max_to_morning", value,
-                                cells[2], clock, report, index, 3, "SOURCE_REPORTED_MAX"))
+        flag = "SOURCE_REPORTED_MAX" + (";" + correction if correction else "")
+        row = record(station, observed, "reported_max_to_morning", value,
+                     cells[2], clock, report, index, 3, flag)
+        row.update(window_kind=window["kind"], window_start=" ".join(x for x in (window["start_clock"], window["start_date"]) if x),
+                   window_end=" ".join(x for x in (window["end_clock"], window["end_date"]) if x),
+                   title_report_date=report["report_date"])
+        extracted.append(row)
     return extracted
 
 
@@ -142,7 +187,10 @@ def normalize(folder: Path) -> None:
             no_table.append(report["id"])
             continue
         is_older = "notice" in folder.name
-        records = extract_older(tables[0], report) if is_older else extract_newer(tables[0], report)
+        if is_older:
+            records = extract_older(tables[0], report, stated_window(soup.get_text(" ", strip=True)))
+        else:
+            records = extract_newer(tables[0], report)
         if not records:
             no_values.append(report["id"])
         rows.extend(records)
