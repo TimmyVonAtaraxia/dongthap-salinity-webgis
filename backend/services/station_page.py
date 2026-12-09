@@ -34,6 +34,55 @@ METEO_FALLBACK = 'MY_THO'
 HYDRO_POINTS = (('KRATIE', 'Kratie (MRC)'), ('TAN_CHAU', 'Tân Châu (MRC)'), ('MY_THUAN', 'Mỹ Thuận (MRC)'))
 HOURLY_SERIES = ('q_tanchau', 'q_mythuan', 'sea_level_vungtau')
 DIRECT_V2_MODEL_VERSION = 'DIRECT_DAILY_V2'
+ROOT = Path(__file__).resolve().parents[2]
+LIVE_EC_FILE = ROOT / 'data/live/ec_live_2026_27.csv'
+LIVE_AGG_TO_STAT = {
+    'spot_07h': 'fixed_time_07h',
+    'tidal_peak_am': 'tidal_peak_am',
+    'tidal_peak_pm': 'tidal_peak_pm',
+}
+
+
+@lru_cache(maxsize=4)
+def _load_live_ec(path_str: str, mtime_ns: int) -> dict[str, list[dict]]:
+    path = Path(path_str)
+    by_station: dict[str, list[dict]] = defaultdict(list)
+    with path.open(encoding='utf-8-sig', newline='') as f:
+        for row in csv.DictReader(f):
+            if row.get('source_id') != 'tiengiang':
+                continue
+            stat = LIVE_AGG_TO_STAT.get(row.get('aggregation') or '')
+            day = (row.get('observation_date') or '').strip()
+            ec = _finite(row.get('ec_mS_m'))
+            if not stat or not day or ec is None:
+                continue
+            by_station[row['station']].append({
+                'day': day,
+                'statistic': stat,
+                'value_native': round(ec * 0.0064, 4),
+                'value_ec_mS_m_in_ec_unified': round(ec, 3),
+                'source_dataset': 'tiengiang_live_2026_27',
+                'rights_class': 'INTERNAL',
+            })
+    return dict(by_station)
+
+
+def _live_salinity_rows(station_id: str) -> list[dict]:
+    path = Path(os.environ.get('WEBGIS_EC_LIVE_FILE') or LIVE_EC_FILE)
+    if not path.is_file():
+        return []
+    try:
+        mtime_ns = path.stat().st_mtime_ns
+    except OSError:
+        return []
+    return _load_live_ec(str(path), mtime_ns).get(station_id, [])
+
+
+def live_station_meta(station_id: str) -> tuple[int, str | None]:
+    rows = _live_salinity_rows(station_id)
+    if not rows:
+        return 0, None
+    return len(rows), max(r['day'] for r in rows)
 
 
 def _spec(id, group, label, unit, kind, public, source, licence, loader, key=None, lagged=False, mouth=False, native='day', model_key=None,
@@ -282,7 +331,7 @@ def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
 
 
 def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
-    """Return {day: (salinity_g_l, model_tag)} for h=1 RF predictions from DIRECT_DAILY_V2 and hindcast."""
+    """Return {day: (salinity_g_l, model_tag)} for RF predictions (historical h=1 + future D+1..D+7)."""
     target_kind = 'h07' if statistic == 'at_07h' else 'peak2'
     out: dict[str, tuple[float, str]] = {}
     # 1. Hindcast M3/M1 fallback (for historical stations/days before DIRECT_DAILY_V2)
@@ -309,11 +358,19 @@ def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple
                             val = _finite(row.get('pred'))
                             if val is not None:
                                 out[day] = (round(val, 4), 'DIRECT_DAILY_V2_RF')
+            future_best: dict[str, tuple[int, float]] = {}
             for row in data.get('future', {}).get('records', []):
-                if row.get('station_id') == station_id and row.get('target_type') == target_kind and row.get('family') == 'RF' and int(row.get('h', 0)) == 1:
+                if row.get('station_id') == station_id and row.get('target_type') == target_kind and row.get('family') == 'RF':
+                    lead = int(row.get('h', 0) or 0)
                     val = _finite(row.get('pred'))
-                    if val is not None:
-                        out[row['valid_date']] = (round(val, 4), 'DIRECT_DAILY_V2_RF_FUTURE')
+                    day = row.get('valid_date')
+                    if 1 <= lead <= 7 and val is not None and day:
+                        prev = future_best.get(day)
+                        if prev is None or lead < prev[0]:
+                            future_best[day] = (lead, round(val, 4))
+            for day, (lead, val) in future_best.items():
+                if day not in out:
+                    out[day] = (val, f'DIRECT_DAILY_V2_RF_D+{lead}')
     except Exception:
         pass
     return out
@@ -334,7 +391,9 @@ def _meta(spec, station, internal):
                     public=meta['rights_class'] == 'PUBLIC')
         first, last = meta['first'], meta['last']
     elif spec['loader'] == 'salinity':
-        first, last = station.get('first'), station.get('last')
+        _, live_last = live_station_meta(station['station_id'])
+        first = station.get('first')
+        last = max((d for d in (station.get('last'), live_last) if d), default=None)
     elif spec['loader'] == 'rf_direct_v2':
         days = sorted(_rf_daily_map(station['station_id'], 'at_07h'))
         first, last = (days[0], days[-1]) if days else (None, None)
@@ -415,12 +474,14 @@ def page(station_id, internal):
     items = [m for m in (_meta(spec, station, internal) for spec in SPECS) if m]
     configs = map_factors._drivers()[1]
     location = station.get('location') or {}
+    _, live_last = live_station_meta(station_id)
+    effective_last = max((d for d in (station.get('last'), live_last) if d), default=None)
     groups = [dict(key=key, label=label, variables=[i for i in items if i['group'] == key]) for key, label in GROUPS]
     return dict(
         station=dict(station_id=station_id, name=station['name'], branch=station.get('branch'), river_system=station.get('river_system'),
                      chainage_km=station.get('chainage_km'), lat=location.get('lat'), lon=location.get('lon'),
                      coordinate_quality=location.get('coordinate_quality'), coordinate_basis=location.get('basis'),
-                     first=station.get('first'), last=station.get('last'), data_through=station.get('last'),
+                     first=station.get('first'), last=effective_last, data_through=effective_last,
                      catalog_version=research.snapshot()['catalog']['version']),
         mapping=mapping(station), groups=groups, internal_access=internal,
         model_inputs=dict(primary=PRIMARY_CONFIG, compare=COMPARE_CONFIG, baseline='persistence', target='h07',
@@ -432,20 +493,25 @@ def page(station_id, internal):
 # ------------------------------------------------------------------ values
 def _salinity_days(station_id, internal, statistic, field):
     held, chosen = set(), {}
-    for row in research.snapshot()['by_unit'].get(station_id, []):
-        if row['statistic'] not in SALINITY_ROWS[statistic]:
-            continue
-        value = research._number(row[field])
-        if value is None:
-            continue
-        day = row['day']
-        if not (internal or publication.observation_is_public(row)):
-            held.add(day)
-            continue
-        current = chosen.get(day)
-        better = current is None or (value > current[0] if statistic == 'daily_max' else row['source_dataset'] < current[1])
-        if better:
-            chosen[day] = (value, row['source_dataset'])
+    allowed_stats = SALINITY_ROWS[statistic]
+    for is_live, rows in ((False, research.snapshot()['by_unit'].get(station_id, [])), (True, _live_salinity_rows(station_id))):
+        for row in rows:
+            if row['statistic'] not in allowed_stats:
+                continue
+            value = row.get(field) if is_live else research._number(row[field])
+            if value is None:
+                continue
+            day = row['day']
+            if not (internal or publication.observation_is_public(row)):
+                held.add(day)
+                continue
+            current = chosen.get(day)
+            if statistic == 'daily_max':
+                better = current is None or value > current[0]
+            else:
+                better = current is None or (not is_live and row['source_dataset'] < current[1])
+            if better:
+                chosen[day] = (value, row['source_dataset'])
     return {d: v for d, v in chosen.items()}, {d for d in held if d not in chosen}
 
 
@@ -919,8 +985,10 @@ def _continuous_archive_buckets(cell: str, d_from: date, d_to: date, resolution:
 def default_continuous_window(station_id: str, span_days: int = 365) -> tuple[str, str]:
     cell = resolve_meteo_cell(station_id)[0]
     arch = openmeteo_live.load_archive_daily().get(cell, {})
+    _, live_last = live_station_meta(station_id)
+    candidates = [d for d in (max(arch) if arch else None, live_last) if d]
     today = _today()
-    end_d = min(today, date.fromisoformat(max(arch))) if arch else today
+    end_d = min(today, date.fromisoformat(max(candidates))) if candidates else today
     start_d = end_d - timedelta(days=span_days - 1)
     return start_d.isoformat(), end_d.isoformat()
 

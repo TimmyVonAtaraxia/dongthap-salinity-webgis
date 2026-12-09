@@ -122,16 +122,18 @@ def catalog(internal: bool) -> dict:
     for s in ordered:
         sid = s['station_id']
         cell, own_cell, dist = station_page.resolve_meteo_cell(s)
+        live_count, live_last = station_page.live_station_meta(sid)
+        effective_last = max((d for d in (s.get('last'), live_last) if d), default=None)
         station_items.append({
             'station_id': sid,
             'name': s['name'],
             'river_system': s.get('river_system'),
             'branch': s.get('branch'),
             'chainage_km': s.get('chainage_km'),
-            'rows': s.get('rows', 0),
-            'public_rows': s.get('public_rows', 0),
+            'rows': (s.get('rows', 0) or 0) + live_count,
+            'public_rows': (s.get('public_rows', 0) or 0) + live_count,
             'first': s.get('first'),
-            'last': s.get('last'),
+            'last': effective_last,
             'has_rf': sid in rf_stations,
             'meteo_cell': cell,
             'meteo_own_cell': own_cell,

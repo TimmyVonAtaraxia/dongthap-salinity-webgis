@@ -61,7 +61,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const base = new TileLayer({ source: tileSource(), className: 'simulation-base-tiles' });
   let frame = null, corridor = null, displayUnit = 'salinity', selectedGate = null, intakeGate = null, disposed = false;
   let dailyWind = null, lastSmoothedSegments = [];
-  let riverDirectionVisible = true, windDirectionVisible = true;
+  let riverDirectionVisible = true, windDirectionVisible = false;
   let initialSimulationFit = false, hoveredSegment = null, hoveredGate = null, inspectedCoordinate = null;
   const riverSource = new VectorSource({ attributions: 'River geometry &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> · ODbL' }), canalSource = new VectorSource(), simulationGateSource = new VectorSource(), isoSource = new VectorSource();
   const referenceRiverSource = new VectorSource({ attributions: riverSource.getAttributions() });
@@ -161,8 +161,15 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   });
   let lastHaloRender = 0;
   const particles = createMapParticles({ riverCanvas: canvases[0], windCanvas: canvases[1], project: coordinate => map.getPixelFromCoordinate(fromLonLat(coordinate)), isVisible: () => !disposed && !document.hidden && !document.getElementById('observations')?.hidden,
-    onFrame: time => { if (hasRenderableSize() && time-lastHaloRender > 65) { lastHaloRender=time; map.render(); } } });
+    onFrame: time => {
+      const needsHalo = isoSource.getFeatures().length > 0 || (simulationGates.getVisible() && Boolean(selectedGate || hoveredGate));
+      if (needsHalo && hasRenderableSize() && time - lastHaloRender > 65) {
+        lastHaloRender = time;
+        map.render();
+      }
+    } });
   particles.start();
+  particles.setVisible({ wind: windDirectionVisible });
   function updateDirectionStatus() {
     const status = document.getElementById('mapDirectionStatus');
     const riverRow = document.getElementById('mapRiverDirectionStatus');
@@ -470,7 +477,16 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       riverTooltip.textContent = `Số đo thực địa đã duyệt · ${field.get('observed_at')} · ${formatWater(field.get('ec_mS_m'), displayUnit)} · không phải dữ liệu MRC`;
     }
   }
-  map.on('pointermove', inspectRiver); map.on('singleclick', inspectRiver);
+  let hoverRaf = 0, pendingHoverEvent = null;
+  const scheduleInspectRiver = event => {
+    pendingHoverEvent = event;
+    if (hoverRaf) return;
+    hoverRaf = requestAnimationFrame(() => {
+      hoverRaf = 0;
+      if (pendingHoverEvent && !disposed) inspectRiver(pendingHoverEvent);
+    });
+  };
+  map.on('pointermove', scheduleInspectRiver); map.on('singleclick', inspectRiver);
   const clearGateHover = () => { if (hoveredGate) { hoveredGate = null; simulationGates.changed(); } };
   target.addEventListener('pointerleave', clearGateHover);
   map.getView().on('change:resolution', () => simulationGates.changed());
@@ -750,7 +766,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     select(code) { selected = code; stations.changed(); },
     fit: fitMap,
     setBase(value) { base.setVisible(value); },
-    destroy() { disposed = true; meteoMap?.destroy(); particles.destroy(); canvases.forEach(canvas => canvas.remove()); target.removeEventListener('pointerleave', clearGateHover); document.removeEventListener('visibilitychange', resumeVisibleMap); riverTooltip.remove(); for (const id of ['simulationGatePicker', 'simulationWaterwayPicker']) { const picker = document.getElementById(id); if (picker) picker.onchange = null; } listeners.forEach(([name, handler]) => window.removeEventListener(name, handler)); observer.disconnect(); map.setTarget(undefined); },
+    destroy() { disposed = true; if (hoverRaf) cancelAnimationFrame(hoverRaf); meteoMap?.destroy(); particles.destroy(); canvases.forEach(canvas => canvas.remove()); target.removeEventListener('pointerleave', clearGateHover); document.removeEventListener('visibilitychange', resumeVisibleMap); riverTooltip.remove(); for (const id of ['simulationGatePicker', 'simulationWaterwayPicker']) { const picker = document.getElementById(id); if (picker) picker.onchange = null; } listeners.forEach(([name, handler]) => window.removeEventListener(name, handler)); observer.disconnect(); map.setTarget(undefined); },
   };
 }
 

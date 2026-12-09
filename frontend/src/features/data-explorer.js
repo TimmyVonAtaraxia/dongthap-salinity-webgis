@@ -36,6 +36,7 @@ export function createDataExplorer(host) {
     rowFilter: 'all',
     limit: 100,
     offset: 0,
+    activeScenario: null,
     activeGroups: new Set(['basic', 'salinity', 'rf', 'tide', 'meteo', 'provenance', 'hydro_internal']),
   };
 
@@ -47,14 +48,18 @@ export function createDataExplorer(host) {
 
   // ---- Use-case scenario bar (Self-Service)
   const scenarioBar = node('div', undefined, 'de-scenarios');
-  const makeScenarioBtn = (title, desc, applyFn) => {
+  const scenarioBtns = [];
+  const makeScenarioBtn = (id, title, desc, applyFn) => {
     const b = node('button', undefined, 'de-scenario-btn'); b.type = 'button';
+    b.dataset.scenario = id;
+    b.setAttribute('aria-pressed', 'false');
     b.append(node('strong', title), node('small', desc));
-    b.addEventListener('click', () => applyFn());
+    b.addEventListener('click', () => { state.activeScenario = id; applyFn(); });
+    scenarioBtns.push(b);
     return b;
   };
   scenarioBar.append(
-    makeScenarioBtn('🔬 Nghiên cứu ML (LSTM / XGBoost)', '365 ngày liên tục · Ngày · 8 trạm Sông Tiền', () => {
+    makeScenarioBtn('ml', '🔬 Nghiên cứu ML (LSTM / XGBoost)', '365 ngày liên tục · Ngày · 8 trạm Sông Tiền', () => {
       if (!catalogData) return;
       const preset = catalogData.presets.find(p => p.id === 'song_tien_key');
       if (preset) state.stations = [...preset.station_ids];
@@ -65,7 +70,7 @@ export function createDataExplorer(host) {
       state.resolution = 'day'; state.rowFilter = 'all'; state.offset = 0;
       syncControls(); runQuery();
     }),
-    makeScenarioBtn('🚪 Báo cáo vận hành cống', 'Mùa khô 2025–2026 · Chỉ ngày có đo mặn thực tế', () => {
+    makeScenarioBtn('gates', '🚪 Báo cáo vận hành cống', 'Mùa khô 2025–2026 · Chỉ ngày có đo mặn thực tế', () => {
       if (!catalogData) return;
       const preset = catalogData.presets.find(p => p.id === 'song_tien_key');
       if (preset) state.stations = [...preset.station_ids];
@@ -73,7 +78,7 @@ export function createDataExplorer(host) {
       state.resolution = 'day'; state.rowFilter = 'observed_only'; state.offset = 0;
       syncControls(); runQuery();
     }),
-    makeScenarioBtn('⚠️ Lọc các mốc mặn ≥ 4 g/L', '2024–2026 · Ngưỡng ngăn mặn nghiêm trọng', () => {
+    makeScenarioBtn('ge4', '⚠️ Lọc các mốc mặn ≥ 4 g/L', '2024–2026 · Ngưỡng ngăn mặn nghiêm trọng', () => {
       if (!catalogData) return;
       const preset = catalogData.presets.find(p => p.id === 'song_tien_key');
       if (preset) state.stations = [...preset.station_ids];
@@ -109,7 +114,7 @@ export function createDataExplorer(host) {
   const resBar = node('div', undefined, 'st-res-bar');
   const resButtons = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng']].map(([k, text]) => {
     const b = node('button', text); b.type = 'button'; b.dataset.res = k;
-    b.addEventListener('click', () => { state.resolution = k; state.offset = 0; syncControls(); runQuery(); });
+    b.addEventListener('click', () => { state.resolution = k; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
     return b;
   });
   resBar.append(...resButtons);
@@ -145,13 +150,15 @@ export function createDataExplorer(host) {
   root.append(scenarioBar, stationCard, filterCard, summaryBar, policyNote, tableHost, pagerHost, dictDetails);
   host.replaceChildren(root);
 
+  const foldText = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
   function renderStationGrid() {
     if (!catalogData) return;
-    const q = (stationSearch.value || '').trim().toLowerCase();
+    const q = foldText((stationSearch.value || '').trim());
     stationGrid.replaceChildren();
     stationCountLabel.textContent = `Đã chọn ${state.stations.length}/${catalogData.limits.max_stations} trạm`;
     for (const s of catalogData.stations) {
-      if (q && !`${s.name} ${s.station_id} ${s.branch || ''}`.toLowerCase().includes(q)) continue;
+      if (q && !foldText(`${s.name} ${s.station_id} ${s.branch || ''}`).includes(q)) continue;
       const checked = state.stations.includes(s.station_id);
       const item = node('label', undefined, `de-station-item${checked ? ' is-checked' : ''}`);
       const cb = node('input'); cb.type = 'checkbox'; cb.checked = checked;
@@ -164,7 +171,8 @@ export function createDataExplorer(host) {
           state.stations = state.stations.filter(id => id !== s.station_id);
         }
         state.offset = 0;
-        renderStationGrid();
+        state.activeScenario = null;
+        syncControls();
         runQuery();
       });
       const meta = `${s.chainage_km != null ? `${fmt(s.chainage_km, 1)} km` : 'chưa có km'} · ${s.rows} đo${s.has_rf ? ' · có RF' : ''}`;
@@ -215,6 +223,7 @@ export function createDataExplorer(host) {
     statEl.value = state.statistic;
     rowFilterEl.value = state.rowFilter;
     resButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.res === state.resolution)));
+    scenarioBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.scenario === state.activeScenario)));
     renderStationGrid();
   }
 
@@ -332,7 +341,8 @@ export function createDataExplorer(host) {
         b.addEventListener('click', () => {
           state.stations = p.station_ids.slice(0, data.limits.max_stations);
           state.offset = 0;
-          renderStationGrid();
+          state.activeScenario = null;
+          syncControls();
           runQuery();
         });
         presetRow.append(b);
@@ -347,10 +357,10 @@ export function createDataExplorer(host) {
   }
 
   stationSearch.addEventListener('input', renderStationGrid);
-  fromEl.addEventListener('change', () => { state.dateFrom = fromEl.value; state.offset = 0; runQuery(); });
-  toEl.addEventListener('change', () => { state.dateTo = toEl.value; state.offset = 0; runQuery(); });
-  statEl.addEventListener('change', () => { state.statistic = statEl.value; state.offset = 0; runQuery(); });
-  rowFilterEl.addEventListener('change', () => { state.rowFilter = rowFilterEl.value; state.offset = 0; runQuery(); });
+  fromEl.addEventListener('change', () => { state.dateFrom = fromEl.value; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
+  toEl.addEventListener('change', () => { state.dateTo = toEl.value; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
+  statEl.addEventListener('change', () => { state.statistic = statEl.value; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
+  rowFilterEl.addEventListener('change', () => { state.rowFilter = rowFilterEl.value; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
   exportCsvBtn.addEventListener('click', () => downloadFile('csv'));
   exportXlsxBtn.addEventListener('click', () => downloadFile('xlsx'));
 

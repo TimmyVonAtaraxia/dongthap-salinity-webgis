@@ -33,6 +33,15 @@ body { margin: 0; background: var(--surface-2); color: var(--color-ink); font-fa
 .sidebar a[aria-current="page"] { background: var(--color-accent-soft); color: var(--color-accent); font-weight: 600; box-shadow: inset 3px 0 0 var(--color-accent); }
 .sidebar a[hidden] { display: none; }
 .side-collapsed .sidebar a { justify-content: center; padding: 0; } .side-collapsed .sidebar a span { display: none; }
+.sidebar-appendix { margin-top: var(--s-2); padding-top: var(--s-2); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.sidebar-appendix[hidden] { display: none; }
+.sidebar-appendix summary { list-style: none; display: flex; align-items: center; justify-content: space-between; padding: 6px var(--s-3); border-radius: var(--r-ctl); color: var(--color-muted); font-size: var(--f-12); font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }
+.sidebar-appendix summary::-webkit-details-marker { display: none; }
+.sidebar-appendix summary:hover { background: var(--surface-2); color: var(--color-ink); }
+.sidebar-appendix[open] .sidebar-appendix-caret { transform: rotate(180deg); }
+.sidebar-appendix-caret { transition: transform .15s ease; }
+.side-collapsed .sidebar-appendix summary { justify-content: center; padding: 6px 0; }
+.side-collapsed .sidebar-appendix-label { display: none; }
 main.shell { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; max-width: none; margin: 0; padding: var(--s-4) var(--s-5) var(--s-6); overflow: auto; scroll-behavior: auto; }
 .skip { position: absolute; left: -999px; top: 0; z-index: 99; background: var(--surface); padding: 8px 12px; } .skip:focus { left: 8px; top: 8px; }
 :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }

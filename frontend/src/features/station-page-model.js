@@ -48,6 +48,50 @@ export function bucketValueLabel(resolution) {
   return 'Giá trị ngày';
 }
 
+export const PERIOD_PRESETS = {
+  year: { id: 'year', label: 'Năm', days: 365, resolution: 'month', stepDays: 365 },
+  month: { id: 'month', label: 'Tháng', days: 30, resolution: 'day', stepDays: 30 },
+  week: { id: 'week', label: 'Tuần', days: 84, resolution: 'week', stepDays: 84 },
+  day: { id: 'day', label: 'Ngày', days: 120, resolution: 'day', stepDays: 30 },
+  forecast: { id: 'forecast', label: 'Dự báo', days: 30, resolution: 'day', stepDays: 30 },
+};
+
+export function periodRange(periodId, anchorDate) {
+  const preset = PERIOD_PRESETS[periodId] || PERIOD_PRESETS.day;
+  return { ...defaultRange(anchorDate, preset.days), resolution: preset.resolution };
+}
+
+export function shiftRange(from, to, direction, periodId, maxDate = null) {
+  const preset = PERIOD_PRESETS[periodId] || PERIOD_PRESETS.day;
+  const span = Math.max(1, spanDays(from, to));
+  const delta = (direction >= 0 ? 1 : -1) * preset.stepDays * DAY;
+  let nextToMs = utc(to) + delta;
+  if (maxDate) {
+    const maxMs = utc(maxDate);
+    if (nextToMs > maxMs) nextToMs = maxMs;
+  }
+  const nextFromMs = nextToMs - (span - 1) * DAY;
+  return { date_from: iso(nextFromMs), date_to: iso(nextToMs) };
+}
+
+export function paginateRows(rows, page = 1, pageSize = 25) {
+  const list = Array.isArray(rows) ? rows : [];
+  const total = list.length;
+  const size = Math.max(1, Number(pageSize) || 25);
+  const totalPages = Math.max(1, Math.ceil(total / size));
+  const safePage = Math.min(totalPages, Math.max(1, Math.floor(Number(page) || 1)));
+  const start = (safePage - 1) * size;
+  const items = list.slice(start, start + size);
+  return {
+    items,
+    total,
+    page: safePage,
+    totalPages,
+    startIndex: total ? start + 1 : 0,
+    endIndex: total ? start + items.length : 0,
+  };
+}
+
 // One chart frame per physical unit so values of different units never share an axis.
 export function unitFrames(variables) {
   const frames = [];

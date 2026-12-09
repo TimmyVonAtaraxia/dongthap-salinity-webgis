@@ -36,13 +36,48 @@ def _station(station):
     return next((item for item in _catalog() if models.normalize_station(item['station']) == key), None)
 
 
+def _shift_month(ym: str, delta: int) -> str:
+    year, month = map(int, ym.split('-'))
+    index = year * 12 + month - 1 + delta
+    return f'{index // 12:04d}-{index % 12 + 1:02d}'
+
+
+def _default_target_month(items, now: datetime) -> str:
+    next_month = date(now.year + (now.month == 12), now.month % 12 + 1, 1).strftime('%Y-%m')
+    current_month = date(now.year, now.month, 1).strftime('%Y-%m')
+    probe = next((item for item in items if models.normalize_station(item['station']) == 'MYTHO'), items[0] if items else None)
+    if probe is None:
+        return next_month
+
+    candidates = [next_month]
+    if current_month not in candidates:
+        candidates.append(current_month)
+    try:
+        rows = weather.get_monthly_weather(probe['station'])
+        cutoff = probe['trained_through'][:7]
+        for row in reversed(rows[-6:]):
+            target = _shift_month(row['input_month'], 2)
+            if target > cutoff and target <= next_month and target not in candidates:
+                candidates.append(target)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+    for candidate in candidates:
+        try:
+            res = inputs(probe['station'], candidate, _selected=probe)
+            if res.get('complete') is True:
+                return candidate
+        except WorkspaceError:
+            continue
+    return next_month
+
+
 def catalog():
     items = _catalog()
     now = datetime.now(LOCAL_TZ)
-    next_month = date(now.year + (now.month == 12), now.month % 12 + 1, 1)
     return dict(status='AVAILABLE', stations=items,
                 model_version=', '.join(sorted({item['model_version'] for item in items})),
-                default_target_month=next_month.strftime('%Y-%m'), unit='mS/m',
+                default_target_month=_default_target_month(items, now), unit='mS/m',
                 weather_lag_months=2,
                 input_note='Mưa, nhiệt độ và gió của tháng t−2, cộng chu kỳ tháng. Mỹ Tho dùng thêm lưu lượng Kratie và mực nước Tân Châu tháng t−2; các trạm khác giữ mô hình riêng.')
 

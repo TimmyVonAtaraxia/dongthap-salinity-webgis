@@ -147,5 +147,55 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertGreater(lp['intrusion_km']['threshold_1gl_km'], lp['intrusion_km']['threshold_4gl_km'])
 
 
+    def test_live_ec_2026_27_merges_into_continuous_latest_and_tien_analysis(self):
+        from backend.services import tien_river_analysis
+
+        res = station_page.continuous_dataset(
+            'VAM_KENH', internal=False, date_from='2026-10-30', date_to='2026-12-08',
+            resolution='day', statistic='at_07h',
+        )
+        both_count = sum(1 for r in res['rows'] if r['salinity_source_flag'] == 'OBSERVED_AND_RF')
+        self.assertGreaterEqual(both_count, 10)
+        nov1 = next((r for r in res['rows'] if r['bucket_date'] == '2026-11-01'), None)
+        self.assertIsNotNone(nov1)
+        self.assertIsNotNone(nov1['salinity_obs_avg_g_l'])
+        self.assertAlmostEqual(nov1['salinity_obs_avg_g_l'], 8.5, places=1)
+        self.assertEqual(nov1['salinity_source_flag'], 'OBSERVED_AND_RF')
+
+        latest = station_page.latest('VAM_KENH', internal=False)
+        self.assertGreaterEqual(latest['near_realtime_summary']['latest_observed_salinity_date'], '2026-12-01')
+        obs_item = next(i for i in latest['groups'][0]['items'] if i['variable'] == 'salinity')
+        self.assertEqual(obs_item['source'], 'tiengiang_live_2026_27')
+
+        trends = tien_river_analysis.monthly_trends(internal=False, year='2026', statistic='at_07h')
+        vk = next(s for s in trends['stations'] if s['station_id'] == 'VAM_KENH')
+        t11 = next(m for m in vk['months'] if m['month'] == 11)
+        t12 = next(m for m in vk['months'] if m['month'] == 12)
+        self.assertGreater(t11['obs_days'], 0)
+        self.assertGreater(t12['obs_days'], 0)
+
+    def test_future_rf_d1_through_d7_included_in_continuous_dataset(self):
+        res = station_page.continuous_dataset(
+            'HOADINH', internal=False, date_from='2026-12-05', date_to='2026-12-12',
+            resolution='day', statistic='at_07h',
+        )
+        rf_rows = [r for r in res['rows'] if r['salinity_rf_avg_g_l'] is not None]
+        self.assertEqual([r['bucket_date'] for r in rf_rows], [
+            '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09',
+            '2026-12-10', '2026-12-11', '2026-12-12',
+        ])
+        self.assertEqual(rf_rows[0]['rf_model_flag'], 'DIRECT_DAILY_V2_RF_D+1')
+        self.assertEqual(rf_rows[-1]['rf_model_flag'], 'DIRECT_DAILY_V2_RF_D+7')
+
+    def test_multivariate_default_target_month_has_complete_inputs(self):
+        from backend.services import multivariate
+
+        cat = multivariate.catalog()
+        target = cat['default_target_month']
+        res = multivariate.inputs('MyTho', target)
+        self.assertTrue(res['complete'])
+        self.assertEqual(res['target_month'], target)
+
+
 if __name__ == '__main__':
     unittest.main()

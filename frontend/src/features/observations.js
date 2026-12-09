@@ -475,7 +475,9 @@ export function createObservations({ onForecast } = {}) {
   $("showUnconfirmed").addEventListener("change", () => {
     const count = map.setUnconfirmed($("showUnconfirmed").checked);
     $("mapCount").textContent = `Lớp MRC và RIA2: ${count}/${state.collection.features.length} điểm`;
-    $("coordinateNotice").textContent = $("showUnconfirmed").checked ? "Điểm viền đứt: giả định WGS84 để xem tham khảo, CRS nguồn chưa xác nhận. Không dùng lớp này xác lập quan hệ thủy lực trạm–cống." : "Ranh giới từ tệp dự án, chưa xác minh phiên bản. Điểm có tọa độ chưa xác nhận đang ẩn.";
+    $("coordinateNotice").textContent = $("showUnconfirmed").checked
+      ? "Một số điểm đo bổ sung có viền đứt sử dụng tọa độ ước lượng gần đúng chỉ để tham khảo vị trí trên bản đồ."
+      : "Đang ẩn các điểm đo bổ sung có tọa độ ước lượng gần đúng.";
   });
   $("showBoundaries").addEventListener("change", () => map.setBoundaryVisible($("showBoundaries").checked));
   function renderStationComparison() {
@@ -490,7 +492,9 @@ export function createObservations({ onForecast } = {}) {
     $("ecComparisonPurpose").value = value?.purpose ?? "";
     $("ecComparisonReference").value = value?.reference ?? "";
     $("ecComparisonStatus").textContent = value ? `${value.purpose} · ${num(value.threshold)} mS/m · ${value.reference}. Đây là đối chiếu kịch bản; chưa xác lập mức an toàn cho cây trồng hay cấp nước.` : "Chưa áp dụng ngưỡng. Điền giá trị và nguồn để đối chiếu.";
-    $("mapComparisonLegend").textContent = value ? `Điểm trạm đỏ: mẫu mới nhất đạt / vượt ${num(value.threshold)} mS/m · Xanh: thấp hơn ngưỡng · Viền đứt: tọa độ tham khảo. Màu chấm cống theo ngưỡng EC mô phỏng riêng.` : "Màu điểm trạm thể hiện nguồn tọa độ. Mở đối chiếu nâng cao để so sánh EC; màu chấm cống theo mức cảnh báo EC mô phỏng.";
+    $("mapComparisonLegend").textContent = value
+      ? `Đang áp dụng ngưỡng đối chiếu ${num(value.threshold)} mS/m: trạm màu đỏ là đạt hoặc vượt ngưỡng, màu xanh là thấp hơn ngưỡng.`
+      : "Có thể mở mục Đối chiếu ngưỡng ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.";
     map.refreshComparison();
     renderStationComparison();
     if (state.site && !state.filterDirty) renderObservations();
@@ -556,7 +560,7 @@ export function createObservations({ onForecast } = {}) {
       refreshMap();
     }).catch(() => {
       if (!req.isCurrent()) return;
-      $("coordinateNotice").textContent = "Chưa tải được ranh giới tham khảo.";
+      $("coordinateNotice").textContent = "Chưa tải được lớp ranh giới hành chính.";
     });
   }
 

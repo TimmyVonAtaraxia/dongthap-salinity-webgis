@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   chooseResolution, spanDays, monthRange, csvName, continuousCsvName, continuousQuery,
   formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange,
+  PERIOD_PRESETS, periodRange, shiftRange, paginateRows,
 } from '../frontend/src/features/station-page-model.js';
 
 test('auto resolution follows the span and whether any chosen variable has hourly data', () => {
@@ -55,4 +56,31 @@ test('continuous dataset csv name, query, wind direction and bucket labels', () 
   assert.equal(formatWindDir(115), '115° (ĐN)');
   assert.equal(formatWindDir(null), '—');
   assert.equal(bucketValueLabel('month'), 'Đỉnh (Max) & TB tháng');
+});
+
+test('periodRange, shiftRange with maxDate clamp, and paginateRows for 4-layer station panel', () => {
+  assert.equal(PERIOD_PRESETS.year.resolution, 'month');
+  assert.equal(PERIOD_PRESETS.week.resolution, 'week');
+  const yr = periodRange('year', '2026-12-09');
+  assert.equal(yr.resolution, 'month');
+  assert.equal(yr.date_to, '2026-12-09');
+  assert.equal(spanDays(yr.date_from, yr.date_to), 365);
+
+  const back = shiftRange('2026-11-10', '2026-12-09', -1, 'month', '2026-12-09');
+  assert.equal(back.date_to, '2026-11-09');
+  assert.equal(spanDays(back.date_from, back.date_to), 30);
+
+  const fwdClamped = shiftRange('2026-11-10', '2026-12-09', 1, 'month', '2026-12-09');
+  assert.equal(fwdClamped.date_to, '2026-12-09');
+  assert.equal(fwdClamped.date_from, '2026-11-10');
+
+  const sample = Array.from({ length: 60 }, (_, i) => ({ id: i + 1 }));
+  const p2 = paginateRows(sample, 2, 25);
+  assert.equal(p2.totalPages, 3);
+  assert.equal(p2.startIndex, 26);
+  assert.equal(p2.endIndex, 50);
+  assert.equal(p2.items[0].id, 26);
+  const pOver = paginateRows(sample, 99, 25);
+  assert.equal(pOver.page, 3);
+  assert.equal(pOver.items.length, 10);
 });

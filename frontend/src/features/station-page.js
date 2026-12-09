@@ -3,6 +3,7 @@ import { node, save } from '../shared/ui.js';
 import { getAuthorizationHeader, getCurrentUser, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { compareChart } from './compare-chart.js';
 import {
+  PERIOD_PRESETS,
   bucketValueLabel,
   continuousCsvName,
   continuousQuery,
@@ -10,13 +11,16 @@ import {
   defaultRange,
   formatWindDir,
   monthRange,
+  paginateRows,
+  periodRange,
   segments,
   seriesQuery,
+  shiftRange,
   spanDays,
   unitFrames,
 } from './station-page-model.js';
 
-// Station data page: Near Real-time tab + History & Continuous Analysis tab.
+// Station data panel & standalone page: 4-layer RYNAN-inspired layout + Continuous Data Explorer.
 // Everything shown comes from /station-research/stations/{id}/*; no value is invented on missing days.
 const KIND = { MEASURED: 'đo', DERIVED: 'dẫn xuất', MODEL: 'mô hình', REANALYSIS: 'tái phân tích', GRID: 'ô lưới' };
 const AVAILABILITY = { LIVE: 'Open-Meteo trực tiếp', SNAPSHOT: 'bản lưu nghiên cứu', MODEL_TODAY: 'mô hình hôm nay', NONE: 'chưa có' };
@@ -32,10 +36,27 @@ const SOURCE_FLAG_LABELS = {
   WITHHELD: ['Hạn chế công bố', 'muted'],
   NO_SALINITY_DATA: ['Thiếu bản tin mặn', 'muted'],
 };
+const PARAM_TABS = [
+  ['salinity', 'Độ mặn (Đo & RF)', 'Thực đo & Dự báo RF DIRECT_DAILY_V2', 'input'],
+  ['tide', 'Triều FES2022b', 'Đầu vào RF DIRECT_DAILY_V2', 'input'],
+  ['rain', 'Lượng mưa', 'Khí tượng Open-Meteo tham khảo', 'ref'],
+  ['temp', 'Nhiệt độ', 'Khí tượng Open-Meteo tham khảo', 'ref'],
+  ['wind', 'Gió', 'Khí tượng Open-Meteo tham khảo', 'ref'],
+];
 
-let stationId = '', requestedDay = null, main = null, standalone = false;
+let stationId = '', requestedDay = null, main = null, standalone = false, mountOptions = {};
+let catalogPromise = null;
 const fmt = (value, digits = 3) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
 const api = path => workspaceAPI(`/station-research/stations/${encodeURIComponent(stationId)}${path}`, { timeoutMs: 90_000 });
+
+function loadCatalogStations() {
+  if (!catalogPromise) {
+    catalogPromise = workspaceAPI('/station-research/catalog', { timeoutMs: 60_000 })
+      .then(data => data?.stations || [])
+      .catch(() => []);
+  }
+  return catalogPromise;
+}
 
 function field(label, control) {
   const wrap = node('label', undefined, 'station-field');
@@ -58,34 +79,96 @@ function roleTag(item) {
   if (item.scientific_group === 'METEO_REFERENCE') return badge('Khí tượng tham khảo (Open-Meteo)', 'ref');
   return badge('Thủy văn tham khảo', 'muted');
 }
-
-// ---------------------------------------------------------------- header + mapping
-function header(info) {
-  const s = info.station, m = info.mapping;
-  const head = node('section', undefined, 'station-head');
-  const titleRow = node('div', undefined, 'station-title-row');
-  titleRow.append(
-    node('h1', s.name),
-    badge(s.chainage_km != null ? `Chainage: ${fmt(s.chainage_km, 2)} km từ cửa` : 'Chưa có chainage km', 'info'),
-    ...(s.lat != null && s.lon != null ? [badge(`${Number(s.lat).toFixed(4)}°N, ${Number(s.lon).toFixed(4)}°E`, 'muted')] : []),
-  );
-  const lines = [
-    `${s.branch || '—'} · ${s.chainage_km != null ? `${fmt(s.chainage_km, 2)} km dọc sông từ cửa` : 'chưa có km dọc sông'} · tọa độ ${s.coordinate_quality || '—'}`,
-    `Số liệu trạm: ${s.first || '—'} đến ${s.last || '—'} · danh mục ${s.catalog_version}`,
-  ];
-  const mapList = node('ul', undefined, 'station-mapping');
-  mapList.append(
-    node('li', `Triều thiên văn FES2022b: ô ngoài ${m.mouth.label}${m.mouth.proxy ? ' (đại diện, trạm chưa thuộc cửa riêng)' : ''} · ${KIND[m.mouth.kind]}${m.mouth.distance_km != null ? ` · ${fmt(m.mouth.distance_km, 2)} km ${m.mouth.distance_basis}` : ''}`),
-    node('li', `Thủy văn thượng nguồn: ${m.hydro.map(h => h.label).join(', ')}`),
-    node('li', `Khí tượng Open-Meteo: ô lưới ${m.meteo.cell}${m.meteo.own_cell ? ' (ô riêng của trạm)' : ' (ô gần nhất)'}${m.meteo.distance_km != null ? ` · cách ${fmt(m.meteo.distance_km, 2)} km` : ''}${m.meteo.note ? ` · ${m.meteo.note}` : ''}`),
-  );
-  const info_ = node('details', undefined, 'station-source-info');
-  info_.append(node('summary', 'ⓘ Nguồn dữ liệu & Đối chiếu tọa độ'), ...lines.map(l => node('p', l, 'station-small')), mapList);
-  head.append(titleRow, info_);
-  return head;
+function formatLatestValue(item) {
+  if (item.variable === 'meteo_wind_dir') return formatWindDir(item.value);
+  return `${fmt(item.value)} ${item.unit}`;
+}
+function salinityTone(val) {
+  if (!Number.isFinite(val)) return 'muted';
+  if (val >= 4) return 'risk';
+  if (val >= 1) return 'caution';
+  return 'safe';
+}
+function indexLatestVars(latest) {
+  const map = new Map();
+  for (const g of latest?.groups || []) {
+    for (const item of g.items || []) map.set(item.variable, item);
+  }
+  return map;
 }
 
-// ---------------------------------------------------------------- Tab 1: Hiện tại (Near Real-time)
+// ---------------------------------------------------------------- Layer 1: Header KPI (RYNAN-inspired)
+function kpiHeader(info, latest) {
+  const s = info.station;
+  const nr = latest?.near_realtime_summary || {};
+  const vars = indexLatestVars(latest);
+  const avail = varId => {
+    const it = vars.get(varId);
+    return it && it.status === 'AVAILABLE' && Number.isFinite(it.value) ? it : null;
+  };
+
+  const hasObs = Number.isFinite(nr.latest_observed_salinity_g_l);
+  const hasRf = Number.isFinite(nr.rf_today_g_l);
+  const primaryVal = hasObs ? nr.latest_observed_salinity_g_l : (hasRf ? nr.rf_today_g_l : null);
+  const primaryCaption = hasObs
+    ? `ĐỘ MẶN ĐO THỰC TẾ GẦN NHẤT (${nr.latest_observed_salinity_date || '—'})`
+    : (hasRf ? `DỰ BÁO RF HÔM NAY (${latest.today})` : `CHƯA CÓ SỐ LIỆU ĐỘ MẶN (${latest.today})`);
+
+  const header = node('section', undefined, 'st-kpi-header');
+  const left = node('div', undefined, 'st-kpi-main');
+  const titleEl = node(standalone ? 'h1' : 'h2', s.name);
+  const metaRow = node('div', undefined, 'station-title-row');
+  metaRow.append(
+    titleEl,
+    badge(s.chainage_km != null ? `Chainage: ${fmt(s.chainage_km, 2)} km từ cửa` : 'Chưa có chainage km', 'info'),
+    ...(s.lat != null && s.lon != null ? [badge(`${Number(s.lat).toFixed(4)}°N, ${Number(s.lon).toFixed(4)}°E`, 'muted')] : []),
+    ...(s.branch ? [badge(s.branch, 'muted')] : []),
+  );
+
+  const readoutRow = node('div', undefined, 'st-kpi-readout');
+  const bigNum = node('strong', primaryVal != null ? fmt(primaryVal, 2) : '--', `st-kpi-value tone-${salinityTone(primaryVal)}`);
+  readoutRow.append(bigNum, node('span', 'g/L', 'st-kpi-unit'));
+
+  const ageText = nr.latest_observed_age_days != null ? ` · cách ${nr.latest_observed_age_days} ngày` : '';
+  const honestyText = hasObs
+    ? `Đo thực tế gần nhất: ${nr.latest_observed_salinity_date || '—'}${ageText} (không giả lập cảm biến live)`
+    : `Đo thực tế gần nhất: chưa có bản tin công khai${nr.latest_observed_salinity_date ? ` (${nr.latest_observed_salinity_date})` : ''}`;
+
+  const pillRow = node('div', undefined, 'station-nrt-pills');
+  pillRow.append(
+    badge(`Dự báo RF hôm nay (${latest.today}): ${hasRf ? `${fmt(nr.rf_today_g_l, 2)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'),
+    badge(nr.weather_availability === 'LIVE' ? 'Open-Meteo: Trực tiếp theo tọa độ' : 'Open-Meteo: PG/Archive', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'),
+  );
+  left.append(metaRow, node('div', primaryCaption, 'st-kpi-caption'), readoutRow, node('p', honestyText, 'st-kpi-sub'), pillRow);
+
+  // Right 2x2 weather & astronomical tide cards
+  const tempIt = avail('meteo_temp');
+  const rainIt = avail('meteo_precip');
+  const windIt = avail('meteo_wind_speed');
+  const windDirIt = avail('meteo_wind_dir');
+  const tideIt = avail('tide_max');
+
+  const windText = windIt
+    ? `${fmt(windIt.value, 1)} m/s${windDirIt ? ` · ${formatWindDir(windDirIt.value)}` : ''}`
+    : '--';
+  const tile = (label, value, sourceTag) => {
+    const box = node('div', undefined, 'st-kpi-tile');
+    box.append(node('span', label, 'st-kpi-tile-label'), node('strong', value, 'st-kpi-tile-val'), node('small', sourceTag, 'st-kpi-tile-src'));
+    return box;
+  };
+  const right = node('div', undefined, 'st-kpi-metrics');
+  right.append(
+    tile('Nhiệt độ', tempIt ? `${fmt(tempIt.value, 1)} °C` : '--', tempIt ? 'Open-Meteo' : 'Chưa có'),
+    tile('Mưa 24h', rainIt ? `${fmt(rainIt.value, 1)} mm` : '--', rainIt ? 'Open-Meteo' : 'Chưa có'),
+    tile('Gió', windText, windIt ? 'Open-Meteo' : 'Chưa có'),
+    tile('Đỉnh triều FES2022b', tideIt ? `${fmt(tideIt.value, 1)} cm` : '--', tideIt ? 'Đầu vào RF V2' : 'Chưa có'),
+  );
+
+  header.append(left, right);
+  return header;
+}
+
+// ---------------------------------------------------------------- Near Real-time Cards (Forecast / NRT mode)
 function sparkline(points) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 240 40'); svg.setAttribute('class', 'station-spark'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Chuỗi theo giờ trong ngày');
@@ -97,25 +180,13 @@ function sparkline(points) {
   return svg;
 }
 
-function formatLatestValue(item) {
-  if (item.variable === 'meteo_wind_dir') return formatWindDir(item.value);
-  return `${fmt(item.value)} ${item.unit}`;
-}
-
 function latestCards(latest) {
   const section = node('section', undefined, 'station-latest');
   const nr = latest.near_realtime_summary || {};
   const banner = node('div', undefined, 'station-honesty-banner');
   banner.append(
-    node('strong', `Tổng hợp Near Real-time ngày ${latest.today}`),
+    node('strong', `Chi tiết Near Real-time & dự báo hôm nay (${latest.today})`),
     node('p', nr.honesty_note || latest.note, 'station-small'),
-    node('div', undefined, 'station-nrt-pills')
-  );
-  const pills = banner.querySelector('.station-nrt-pills');
-  pills.append(
-    badge(`Đo mặn gần nhất: ${nr.latest_observed_salinity_date || 'chưa có'}${nr.latest_observed_age_days != null ? ` (cách ${nr.latest_observed_age_days} ngày)` : ''}`, 'info'),
-    badge(`Dự báo RF hôm nay: ${nr.rf_today_g_l != null ? `${fmt(nr.rf_today_g_l)} g/L` : 'chưa có'}`, nr.rf_today_g_l != null ? 'model' : 'muted'),
-    badge(nr.weather_availability === 'LIVE' ? 'Thời tiết Open-Meteo: Trực tiếp theo tọa độ' : 'Thời tiết Open-Meteo: Dự phòng PG/Archive', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'),
   );
   section.append(banner);
 
@@ -149,29 +220,47 @@ function latestCards(latest) {
   return section;
 }
 
-// ---------------------------------------------------------------- Continuous Chart & Table (Tab 2)
-function continuousSalinityChart(rows, resolution) {
-  if (!rows.length) return node('p', 'Không có dòng dữ liệu trong khoảng đã chọn.', 'station-small');
-  const W = 820, H = 260, M = { l: 50, r: 18, t: 28, b: 34 };
-  const wrap = node('div', undefined, 'st-chart-wrap');
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'st-svg'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Biểu đồ độ mặn thực đo (Max/Avg) và dự báo RF DIRECT_DAILY_V2 theo chuỗi liên tục');
-
-  const values = rows.flatMap(r => [r.salinity_obs_max_g_l, r.salinity_obs_avg_g_l, r.salinity_rf_max_g_l, r.salinity_rf_avg_g_l]).filter(Number.isFinite);
-  const top = Math.max(4.5, ...(values.length ? values : [0])) * 1.1;
-  const n = rows.length;
-  const x = i => M.l + (n <= 1 ? 0.5 : i / (n - 1)) * (W - M.l - M.r);
-  const y = v => H - M.b - (v / top) * (H - M.t - M.b);
-  const add = (tag, attrs, text) => {
+// ---------------------------------------------------------------- Clean Parameter SVG Charts (Layer 4)
+function buildSvgHelper(svg) {
+  return (tag, attrs, text) => {
     const el = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
     if (text !== undefined) el.textContent = text;
     svg.append(el);
     return el;
   };
+}
 
-  // Grid & y ticks
+function drawLineSeries(add, rows, key, x, y, color, dash = null, width = 1.9) {
+  let run = [];
+  const flush = () => {
+    if (run.length > 1) add('polyline', { fill: 'none', stroke: color, 'stroke-width': width, ...(dash ? { 'stroke-dasharray': dash } : {}), points: run.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') });
+    else if (run.length === 1) add('circle', { cx: run[0][0].toFixed(1), cy: run[0][1].toFixed(1), r: 2.5, fill: color });
+    run = [];
+  };
+  rows.forEach((r, i) => {
+    const v = r[key];
+    if (Number.isFinite(v)) run.push([x(i), y(v)]);
+    else flush();
+  });
+  flush();
+}
+
+function continuousSalinityChart(rows, resolution, showThresholds = true) {
+  if (!rows.length) return node('p', 'Không có dòng dữ liệu trong khoảng đã chọn.', 'station-small');
+  const W = 820, H = 260, M = { l: 50, r: 18, t: 28, b: 34 };
+  const wrap = node('div', undefined, 'st-chart-wrap');
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'st-svg'); svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Biểu đồ độ mặn thực đo và dự báo RF DIRECT_DAILY_V2');
+  const add = buildSvgHelper(svg);
+
+  const values = rows.flatMap(r => [r.salinity_obs_max_g_l, r.salinity_obs_avg_g_l, r.salinity_rf_avg_g_l]).filter(Number.isFinite);
+  const top = Math.max(showThresholds ? 4.5 : 0.5, ...(values.length ? values : [0.5])) * 1.1;
+  const n = rows.length;
+  const x = i => M.l + (n <= 1 ? 0.5 : i / (n - 1)) * (W - M.l - M.r);
+  const y = v => H - M.b - (v / top) * (H - M.t - M.b);
+
   for (let i = 0; i <= 4; i++) {
     const val = (top * i) / 4;
     add('line', { x1: M.l, x2: W - M.r, y1: y(val), y2: y(val), stroke: '#e2e8f0', 'stroke-width': 1 });
@@ -179,49 +268,33 @@ function continuousSalinityChart(rows, resolution) {
   }
   add('text', { x: 8, y: M.t - 10, 'font-size': 11, fill: '#475569' }, 'Độ mặn (g/L)');
 
-  // 1 g/L and 4 g/L threshold lines
-  for (const [thr, color, lbl] of [[1, '#d97706', 'Ngưỡng 1 g/L'], [4, '#dc2626', 'Ngưỡng 4 g/L']]) {
-    if (thr <= top) {
-      add('line', { x1: M.l, x2: W - M.r, y1: y(thr), y2: y(thr), stroke: color, 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
-      add('text', { x: W - M.r - 4, y: y(thr) - 4, 'text-anchor': 'end', 'font-size': 10.5, fill: color, 'font-weight': 600 }, lbl);
+  if (showThresholds) {
+    for (const [thr, color, lbl] of [[1, '#d97706', 'Ngưỡng 1 g/L'], [4, '#dc2626', 'Ngưỡng 4 g/L']]) {
+      if (thr <= top) {
+        add('line', { x1: M.l, x2: W - M.r, y1: y(thr), y2: y(thr), stroke: color, 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
+        add('text', { x: W - M.r - 4, y: y(thr) - 4, 'text-anchor': 'end', 'font-size': 10.5, fill: color, 'font-weight': 600 }, lbl);
+      }
     }
   }
 
-  // X ticks
   const step = Math.max(1, Math.floor((n - 1) / 5));
   for (let i = 0; i < n; i += step) {
+    if (n > 1 && i > 0 && x(n - 1) - x(i) < 70) continue;
     add('text', { x: x(i), y: H - 10, 'text-anchor': i === 0 ? 'start' : 'middle', 'font-size': 10.5, fill: '#475569' }, rows[i].bucket_date);
   }
   if (n > 1) add('text', { x: x(n - 1), y: H - 10, 'text-anchor': 'end', 'font-size': 10.5, fill: '#475569' }, rows[n - 1].bucket_date);
   add('line', { x1: M.l, x2: W - M.r, y1: H - M.b, y2: H - M.b, stroke: '#94a3b8' });
 
-  // Helper to draw non-bridging series (missing stays gap)
-  const drawSeries = (key, color, dash = null, width = 1.8) => {
-    let run = [];
-    const flush = () => {
-      if (run.length > 1) add('polyline', { fill: 'none', stroke: color, 'stroke-width': width, ...(dash ? { 'stroke-dasharray': dash } : {}), points: run.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') });
-      else if (run.length === 1) add('circle', { cx: run[0][0].toFixed(1), cy: run[0][1].toFixed(1), r: 2.5, fill: color });
-      run = [];
-    };
-    rows.forEach((r, i) => {
-      const v = r[key];
-      if (Number.isFinite(v)) run.push([x(i), y(v)]);
-      else flush();
-    });
-    flush();
-  };
+  drawLineSeries(add, rows, 'salinity_rf_avg_g_l', x, y, '#7c3aed', '5 3', 1.7);
+  if (resolution !== 'day') drawLineSeries(add, rows, 'salinity_obs_max_g_l', x, y, '#be123c', null, 1.8);
+  drawLineSeries(add, rows, 'salinity_obs_avg_g_l', x, y, '#0f766e', null, 2.2);
 
-  drawSeries('salinity_rf_avg_g_l', '#7c3aed', '5 3', 1.6);
-  if (resolution !== 'day') drawSeries('salinity_obs_max_g_l', '#be123c', null, 1.8);
-  drawSeries('salinity_obs_avg_g_l', '#0f766e', null, 2.0);
-
-  // Interactive hover band + tooltip
   const tip = node('div', undefined, 'st-tip'); tip.hidden = true;
   const cursor = add('line', { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, stroke: '#0f172a', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
   const hit = add('rect', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: 'transparent' });
   hit.addEventListener('pointermove', ev => {
     const rect = svg.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / rect.width) * W;
+    const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
     const ratio = Math.min(1, Math.max(0, (px - M.l) / Math.max(1, W - M.l - M.r)));
     const idx = Math.round(ratio * (n - 1));
     const r = rows[idx];
@@ -255,61 +328,107 @@ function continuousSalinityChart(rows, resolution) {
   return wrap;
 }
 
-const DRIVER_CHART_CHOICES = [
-  ['tide', 'Triều thiên văn FES2022b (cm)', 'tide_max_avg_cm', 'tide_max_peak_cm', 'cm'],
-  ['rain_et0', 'Lượng mưa & Bốc hơi ET0 (mm)', 'precip_total_mm', 'et0_total_mm', 'mm'],
-  ['temp', 'Nhiệt độ TB & Max (°C)', 'temp_avg_c', 'temp_max_c', '°C'],
-  ['wind', 'Gió TB & Gió giật/Max ngày (m/s)', 'wind_speed_avg_ms', 'wind_speed_max_ms', 'm/s'],
-  ['onshore', 'Gió vào bờ TB & Max (m/s)', 'onshore_wind_avg_ms', 'onshore_wind_max_ms', 'm/s'],
-];
+const PARAM_SERIES_CONFIG = {
+  tide: {
+    unit: 'cm',
+    keyA: 'tide_max_peak_cm', labelA: 'Đỉnh triều cao nhất (cm)', colorA: '#0284c7',
+    keyB: 'tide_range_avg_cm', labelB: 'Biên độ triều TB (cm)', colorB: '#6366f1',
+    tipExtra: r => `Triều đỉnh: ${fmt(r.tide_max_peak_cm, 1)} cm · TB đỉnh: ${fmt(r.tide_max_avg_cm, 1)} cm · Biên độ: ${fmt(r.tide_range_avg_cm, 1)} cm`,
+  },
+  rain: {
+    unit: 'mm',
+    keyA: 'precip_total_mm', labelA: 'Tổng lượng mưa (mm)', colorA: '#0284c7',
+    keyB: 'et0_total_mm', labelB: 'Bốc hơi ET0 (mm)', colorB: '#d97706',
+    tipExtra: r => `Mưa: ${fmt(r.precip_total_mm, 1)} mm · Bốc hơi ET0: ${fmt(r.et0_total_mm, 1)} mm`,
+  },
+  temp: {
+    unit: '°C',
+    keyA: 'temp_avg_c', labelA: 'Nhiệt độ TB (°C)', colorA: '#0f766e',
+    keyB: 'temp_max_c', labelB: 'Nhiệt độ Max (°C)', colorB: '#dc2626',
+    tipExtra: r => `Nhiệt TB: ${fmt(r.temp_avg_c, 1)} °C · Max: ${fmt(r.temp_max_c, 1)} °C · Độ ẩm TB: ${fmt(r.rh_avg_pct, 0)}%`,
+  },
+  wind: {
+    unit: 'm/s',
+    keyA: 'wind_speed_avg_ms', labelA: 'Tốc độ gió TB (m/s)', colorA: '#0284c7',
+    keyB: 'onshore_wind_avg_ms', labelB: 'Gió hướng vào bờ (m/s)', colorB: '#be123c',
+    tipExtra: r => `Gió TB: ${fmt(r.wind_speed_avg_ms, 2)} m/s · Max: ${fmt(r.wind_speed_max_ms, 2)} m/s · Vào bờ: ${fmt(r.onshore_wind_avg_ms, 2)} m/s (${formatWindDir(r.wind_dir_deg)})`,
+  },
+};
 
-function continuousDriverChart(rows, choiceKey) {
-  const cfg = DRIVER_CHART_CHOICES.find(c => c[0] === choiceKey) || DRIVER_CHART_CHOICES[0];
-  const [, title, keyA, keyB, unit] = cfg;
-  if (!rows.length) return node('p', '');
-  const W = 820, H = 175, M = { l: 50, r: 18, t: 24, b: 28 };
-  const vals = rows.flatMap(r => [r[keyA], r[keyB]]).filter(Number.isFinite);
-  if (!vals.length) return node('p', `Chưa có số liệu cho ${title}.`, 'station-small');
+function continuousDriverChart(rows, tabKey) {
+  const cfg = PARAM_SERIES_CONFIG[tabKey];
+  if (!cfg) return node('p', '');
+  if (!rows.length) return node('p', 'Không có dòng dữ liệu trong khoảng đã chọn.', 'station-small');
+  const vals = rows.flatMap(r => [r[cfg.keyA], r[cfg.keyB]]).filter(Number.isFinite);
+  if (!vals.length) return node('p', `Chưa có số liệu cho ${cfg.labelA}.`, 'station-small');
+
+  const W = 820, H = 240, M = { l: 50, r: 18, t: 26, b: 34 };
   const lo = Math.min(0, ...vals), hi = Math.max(...vals, lo + 1);
   const span = hi - lo || 1;
   const n = rows.length;
   const x = i => M.l + (n <= 1 ? 0.5 : i / (n - 1)) * (W - M.l - M.r);
   const y = v => H - M.b - ((v - lo) / span) * (H - M.t - M.b);
+
+  const wrap = node('div', undefined, 'st-chart-wrap');
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'st-svg'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', title);
-  const add = (tag, attrs, text) => {
-    const el = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-    if (text !== undefined) el.textContent = text;
-    svg.append(el);
-  };
-  for (let i = 0; i <= 3; i++) {
-    const val = lo + (span * i) / 3;
+  svg.setAttribute('aria-label', `${cfg.labelA} và ${cfg.labelB}`);
+  const add = buildSvgHelper(svg);
+
+  for (let i = 0; i <= 4; i++) {
+    const val = lo + (span * i) / 4;
     add('line', { x1: M.l, x2: W - M.r, y1: y(val), y2: y(val), stroke: '#e2e8f0', 'stroke-width': 1 });
-    add('text', { x: M.l - 6, y: y(val) + 4, 'text-anchor': 'end', 'font-size': 10.5, fill: '#475569' }, fmt(val, 1));
+    add('text', { x: M.l - 6, y: y(val) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#475569' }, fmt(val, 1));
   }
-  add('text', { x: 8, y: M.t - 8, 'font-size': 11, fill: '#475569' }, `${title} (${unit})`);
-  const draw = (key, color, dash = null) => {
-    let run = [];
-    const flush = () => {
-      if (run.length > 1) add('polyline', { fill: 'none', stroke: color, 'stroke-width': 1.6, ...(dash ? { 'stroke-dasharray': dash } : {}), points: run.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') });
-      run = [];
-    };
-    rows.forEach((r, i) => { if (Number.isFinite(r[key])) run.push([x(i), y(r[key])]); else flush(); });
-    flush();
-  };
-  draw(keyB, '#b45309', '4 3');
-  draw(keyA, '#0284c7');
-  return svg;
+  add('text', { x: 8, y: M.t - 9, 'font-size': 11, fill: '#475569' }, cfg.unit);
+
+  const step = Math.max(1, Math.floor((n - 1) / 5));
+  for (let i = 0; i < n; i += step) {
+    if (n > 1 && i > 0 && x(n - 1) - x(i) < 70) continue;
+    add('text', { x: x(i), y: H - 10, 'text-anchor': i === 0 ? 'start' : 'middle', 'font-size': 10.5, fill: '#475569' }, rows[i].bucket_date);
+  }
+  if (n > 1) add('text', { x: x(n - 1), y: H - 10, 'text-anchor': 'end', 'font-size': 10.5, fill: '#475569' }, rows[n - 1].bucket_date);
+  add('line', { x1: M.l, x2: W - M.r, y1: H - M.b, y2: H - M.b, stroke: '#94a3b8' });
+
+  drawLineSeries(add, rows, cfg.keyB, x, y, cfg.colorB, '4 3', 1.7);
+  drawLineSeries(add, rows, cfg.keyA, x, y, cfg.colorA, null, 2.1);
+
+  const tip = node('div', undefined, 'st-tip'); tip.hidden = true;
+  const cursor = add('line', { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, stroke: '#0f172a', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
+  const hit = add('rect', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: 'transparent' });
+  hit.addEventListener('pointermove', ev => {
+    const rect = svg.getBoundingClientRect();
+    const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
+    const ratio = Math.min(1, Math.max(0, (px - M.l) / Math.max(1, W - M.l - M.r)));
+    const idx = Math.round(ratio * (n - 1));
+    const r = rows[idx];
+    if (!r) return;
+    cursor.setAttribute('x1', String(x(idx))); cursor.setAttribute('x2', String(x(idx))); cursor.setAttribute('visibility', 'visible');
+    tip.replaceChildren(node('strong', r.bucket_date), node('span', cfg.tipExtra(r)));
+    tip.hidden = false;
+    tip.style.left = `${Math.min(72, Math.max(6, (x(idx) / W) * 100))}%`;
+  });
+  hit.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+
+  const tabMeta = PARAM_TABS.find(t => t[0] === tabKey);
+  const legend = node('div', undefined, 'st-chart-legend');
+  legend.append(
+    badge(cfg.labelA, tabMeta ? tabMeta[3] : 'info'),
+    badge(`${cfg.labelB} (nét đứt)`, 'muted'),
+  );
+  wrap.append(legend, svg, tip);
+  return wrap;
 }
 
-function continuousTable(rows, resolution) {
+// ---------------------------------------------------------------- Paginated Continuous Data Table
+function continuousTable(rows, resolution, page, pageSize, onPageChange) {
+  const ordered = rows.slice().reverse();
+  const paged = paginateRows(ordered, page, pageSize);
+  const box = node('div', undefined, 'st-table-box');
   const wrap = node('div', undefined, 'station-table-wrap');
-  const shown = rows.slice().reverse().slice(0, 400);
   const table = node('table', undefined, 'station-table');
   table.append(Object.assign(node('caption'), {
-    textContent: `Hiển thị ${shown.length}/${rows.length} mốc liên tục (mới nhất trước). Ô trống/NULL ở cột Thực đo = ngày không có bản tin, không phải 0. Tệp CSV xuất đủ ${rows.length} dòng.`,
+    textContent: `Chuỗi liên tục ${paged.startIndex}–${paged.endIndex} / ${paged.total} mốc (mới nhất trước). Ô NULL ở cột Thực đo = ngày thiếu bản tin, không phải 0. Xuất CSV tải đủ ${rows.length} dòng.`,
   }));
   const headers = [
     'Mốc thời gian',
@@ -317,9 +436,11 @@ function continuousTable(rows, resolution) {
     resolution === 'day' ? 'Dự báo RF (g/L)' : 'RF TB / Max (g/L)',
     'Cờ nguồn',
     'Triều Max (cm)',
+    'Biên độ triều (cm)',
     'Mưa (mm)',
     'Nhiệt TB/Max (°C)',
     'Độ ẩm (%)',
+    'Gió (m/s)',
     'Gió vào bờ (m/s)',
     'ET0 (mm)',
   ];
@@ -327,152 +448,122 @@ function continuousTable(rows, resolution) {
   headers.forEach(h => head.append(node('th', h)));
   const thead = node('thead'); thead.append(head); table.append(thead);
   const body = node('tbody');
-  for (const r of shown) {
+  if (!paged.items.length) {
     const tr = node('tr');
-    const obsText = r.salinity_obs_avg_g_l != null
-      ? (resolution === 'day' ? fmt(r.salinity_obs_avg_g_l) : `${fmt(r.salinity_obs_avg_g_l)} / ${fmt(r.salinity_obs_max_g_l)}`)
-      : 'NULL';
-    const rfText = r.salinity_rf_avg_g_l != null
-      ? (resolution === 'day' ? fmt(r.salinity_rf_avg_g_l) : `${fmt(r.salinity_rf_avg_g_l)} / ${fmt(r.salinity_rf_max_g_l)}`)
-      : '—';
-    const [flagText, flagTone] = SOURCE_FLAG_LABELS[r.salinity_source_flag] || [r.salinity_source_flag, 'muted'];
-    const flagTd = node('td');
-    flagTd.append(badge(flagText, flagTone));
-    const obsTd = node('td', obsText, r.salinity_obs_avg_g_l == null ? 'st-null-cell' : '');
-    const tempText = r.temp_avg_c != null ? `${fmt(r.temp_avg_c, 1)} / ${fmt(r.temp_max_c, 1)}` : '—';
-    tr.append(
-      node('td', r.bucket_date),
-      obsTd,
-      node('td', rfText),
-      flagTd,
-      node('td', fmt(r.tide_max_peak_cm, 1)),
-      node('td', fmt(r.precip_total_mm, 1)),
-      node('td', tempText),
-      node('td', fmt(r.rh_avg_pct, 0)),
-      node('td', fmt(r.onshore_wind_avg_ms, 2)),
-      node('td', fmt(r.et0_total_mm, 1)),
-    );
+    const td = node('td', 'Không có dòng dữ liệu trong khoảng ngày này.');
+    td.colSpan = headers.length;
+    tr.append(td);
     body.append(tr);
+  } else {
+    for (const r of paged.items) {
+      const tr = node('tr');
+      const obsText = r.salinity_obs_avg_g_l != null
+        ? (resolution === 'day' ? fmt(r.salinity_obs_avg_g_l) : `${fmt(r.salinity_obs_avg_g_l)} / ${fmt(r.salinity_obs_max_g_l)}`)
+        : 'NULL';
+      const rfText = r.salinity_rf_avg_g_l != null
+        ? (resolution === 'day' ? fmt(r.salinity_rf_avg_g_l) : `${fmt(r.salinity_rf_avg_g_l)} / ${fmt(r.salinity_rf_max_g_l)}`)
+        : '—';
+      const [flagText, flagTone] = SOURCE_FLAG_LABELS[r.salinity_source_flag] || [r.salinity_source_flag, 'muted'];
+      const flagTd = node('td');
+      flagTd.append(badge(flagText, flagTone));
+      const obsTd = node('td', obsText, r.salinity_obs_avg_g_l == null ? 'st-null-cell' : '');
+      const tempText = r.temp_avg_c != null ? `${fmt(r.temp_avg_c, 1)} / ${fmt(r.temp_max_c, 1)}` : '—';
+      tr.append(
+        node('td', r.bucket_date),
+        obsTd,
+        node('td', rfText),
+        flagTd,
+        node('td', fmt(r.tide_max_peak_cm, 1)),
+        node('td', fmt(r.tide_range_avg_cm, 1)),
+        node('td', fmt(r.precip_total_mm, 1)),
+        node('td', tempText),
+        node('td', fmt(r.rh_avg_pct, 0)),
+        node('td', fmt(r.wind_speed_avg_ms, 2)),
+        node('td', fmt(r.onshore_wind_avg_ms, 2)),
+        node('td', fmt(r.et0_total_mm, 1)),
+      );
+      body.append(tr);
+    }
   }
   table.append(body);
   wrap.append(table);
-  return wrap;
+
+  const pager = node('div', undefined, 'st-pager');
+  const prevBtn = node('button', '← Trang trước'); prevBtn.type = 'button'; prevBtn.disabled = paged.page <= 1;
+  const nextBtn = node('button', 'Trang sau →'); nextBtn.type = 'button'; nextBtn.disabled = paged.page >= paged.totalPages;
+  prevBtn.addEventListener('click', () => onPageChange(paged.page - 1));
+  nextBtn.addEventListener('click', () => onPageChange(paged.page + 1));
+  pager.append(
+    prevBtn,
+    node('span', `Dòng ${paged.startIndex}–${paged.endIndex} / ${paged.total} · Trang ${paged.page}/${paged.totalPages}`, 'station-small'),
+    nextBtn,
+  );
+  box.append(wrap, pager);
+  return box;
 }
 
-function continuousSection(info, defaultEndDay = null) {
-  const section = node('section', undefined, 'station-continuous');
-  const endDefault = defaultEndDay || info.station.last || new Date().toISOString().slice(0, 10);
-  const state = { from: '', to: '', resolution: 'day', statistic: 'at_07h', driverChart: 'tide', last: null };
+// ---------------------------------------------------------------- Secondary Details & RF Transparency
+function mappingAndModelDetails(info) {
+  const s = info.station, m = info.mapping, mi = info.model_inputs;
+  const v2 = mi.direct_daily_v2 || {};
+  const details = node('details', undefined, 'st-explorer-details');
+  details.append(node('summary', 'ⓘ Nguồn số liệu & cách hệ thống dự báo cho trạm này'));
 
-  const from = node('input'), to = node('input');
-  from.type = to.type = 'date'; from.value = state.from; to.value = state.to;
-  const statSel = select([['at_07h', 'Lúc 07h'], ['daily_max', 'Cực đại ngày']], 'at_07h', 'Kiểu số đo');
-  const driverSel = select(DRIVER_CHART_CHOICES.map(c => [c[0], c[1]]), 'tide', 'Biến nền khí tượng / triều');
-
-  const resBar = node('div', undefined, 'st-res-bar');
-  const resButtons = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng']].map(([key, text]) => {
-    const b = node('button', text); b.type = 'button'; b.dataset.res = key;
-    b.setAttribute('aria-pressed', String(key === state.resolution));
-    b.addEventListener('click', () => {
-      state.resolution = key;
-      resButtons.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.res === key)));
-      load();
-    });
-    return b;
-  });
-  resBar.append(...resButtons);
-
-  const presets = node('div', undefined, 'st-presets');
-  for (const [label, days] of [['120 ngày', 120], ['180 ngày', 180], ['365 ngày', 365], ['2024–2026', null]]) {
-    const b = node('button', label, 'st-preset-btn'); b.type = 'button';
-    b.addEventListener('click', () => {
-      if (days) {
-        const r = defaultRange(endDefault, days);
-        from.value = r.date_from; to.value = r.date_to;
-      } else {
-        from.value = '2024-01-01'; to.value = endDefault;
-      }
-      load();
-    });
-    presets.append(b);
-  }
-
-  const download = node('button', 'Xuất CSV (UTF-8 BOM)', 'st-export-btn'); download.type = 'button';
-  const controls = node('div', undefined, 'station-controls');
-  controls.append(
-    field('Từ ngày', from),
-    field('Đến ngày', to),
-    field('Kiểu số đo mặn', statSel),
-    field('Độ phân giải (PostgreSQL DATE_TRUNC)', resBar),
-    field('Biểu đồ nền khí tượng/triều', driverSel),
-    download,
-  );
-  const summaryBar = node('div', undefined, 'st-summary-bar');
-  const output = node('div');
-  section.append(
-    node('h2', 'Chuỗi ngày liên tục (Open-Meteo + FES2022b LEFT JOIN Thực đo & RF)'),
-    node('p', 'Khung thời gian liên tục dựng từ dữ liệu thật của Open-Meteo & triều thiên văn FES2022b; ngày thiếu bản tin đo mặn giữ nguyên NULL, cột dự báo RF tách riêng.', 'station-small'),
-    presets,
-    controls,
-    summaryBar,
-    output,
+  const lines = [
+    `${s.branch || 'Chưa rõ tuyến sông'} · ${s.chainage_km != null ? `cách cửa sông khoảng ${fmt(s.chainage_km, 2)} km` : 'chưa xác định khoảng cách tới cửa sông'}`,
+    `Khoảng thời gian có số đo: ${s.first || '—'} đến ${s.last || '—'}`,
+  ];
+  const mapList = node('ul', undefined, 'station-mapping');
+  mapList.append(
+    node('li', `Thủy triều tham chiếu: khu vực cửa ${m.mouth.label}${m.mouth.distance_km != null ? ` (cách khoảng ${fmt(m.mouth.distance_km, 2)} km)` : ''}`),
+    node('li', `Nước thượng nguồn tham chiếu: ${m.hydro.map(h => h.label).join(', ')}`),
+    node('li', `Thời tiết tham chiếu: lấy theo vị trí ${m.meteo.own_cell ? 'ngay tại trạm' : `lân cận trạm${m.meteo.distance_km != null ? ` (cách khoảng ${fmt(m.meteo.distance_km, 2)} km)` : ''}`}`),
   );
 
-  let reqId = 0;
-  async function load() {
-    state.from = from.value; state.to = to.value; state.statistic = statSel.value;
-    if ((state.from && !state.to) || (!state.from && state.to) || (state.from && state.to && state.from > state.to)) {
-      output.replaceChildren(node('p', 'Khoảng ngày không hợp lệ.')); return;
-    }
-    const mine = ++reqId;
-    summaryBar.replaceChildren(node('span', 'Đang tải dữ liệu liên tục…', 'station-small'));
-    try {
-      const data = await api(`/continuous-dataset?${continuousQuery({ from: state.from, to: state.to, resolution: state.resolution, statistic: state.statistic })}`);
-      if (mine !== reqId) return;
-      state.last = data;
-      from.value = data.date_from; to.value = data.date_to;
-      state.from = data.date_from; state.to = data.date_to;
-      const sum = data.summary || {};
-      summaryBar.replaceChildren(
-        badge(`${sum.buckets} mốc (${RESOLUTION[data.resolution]})`, 'info'),
-        badge(`${sum.observed_salinity_days} ngày thực đo mặn`, 'input'),
-        badge(`${sum.rf_forecast_days} ngày dự báo RF`, 'model'),
-        badge(`${sum.meteo_days} ngày khí tượng Open-Meteo`, 'ref'),
-        badge(data.aggregation_engine === 'POSTGRES_DATE_TRUNC' ? 'PostgreSQL DATE_TRUNC' : 'Archive fallback', 'ok'),
-      );
-      output.replaceChildren(
-        continuousSalinityChart(data.rows, data.resolution),
-        continuousDriverChart(data.rows, driverSel.value),
-        continuousTable(data.rows, data.resolution),
-      );
-    } catch (error) {
-      if (mine === reqId) output.replaceChildren(node('p', `Chưa đọc được chuỗi liên tục: ${error.message}`));
-    }
-  }
+  const cols = node('div', undefined, 'st-split-cards');
+  const left = node('article', undefined, 'station-card');
+  left.append(node('h3', 'Yếu tố dùng để dự báo độ mặn'), badge('Đầu vào mô hình dự báo', 'input'));
+  const ul1 = node('ul', undefined, 'station-mapping');
+  for (const r of v2.inputs || []) ul1.append(node('li', r.label));
+  left.append(ul1);
 
-  for (const el of [from, to, statSel]) el.addEventListener('change', load);
-  driverSel.addEventListener('change', () => {
-    if (state.last) {
-      output.replaceChildren(
-        continuousSalinityChart(state.last.rows, state.last.resolution),
-        continuousDriverChart(state.last.rows, driverSel.value),
-        continuousTable(state.last.rows, state.last.resolution),
-      );
-    }
-  });
-  download.addEventListener('click', async () => {
-    const q = continuousQuery({ from: from.value, to: to.value, resolution: state.resolution, statistic: statSel.value });
-    try {
-      const response = await fetch(`/api/v1/workspace/station-research/stations/${encodeURIComponent(stationId)}/continuous-dataset.csv?${q}`, { headers: getAuthorizationHeader() });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      save(continuousCsvName(stationId, from.value, to.value, state.resolution), blob, 'text/csv;charset=utf-8');
-    } catch (error) {
-      summaryBar.append(node('p', `Không tải được CSV: ${error.message}`, 'station-small'));
-    }
-  });
+  const right = node('article', undefined, 'station-card');
+  right.append(node('h3', 'Thông số thời tiết hiển thị kèm'), badge('Chỉ để tham khảo thêm', 'ref'));
+  const ul2 = node('ul', undefined, 'station-mapping');
+  for (const r of v2.meteo_reference_only || []) ul2.append(node('li', `${r.label} (${r.unit})`));
+  right.append(ul2);
+  cols.append(left, right);
 
-  return { section, load };
+  const plainNote = 'Mô hình dự báo độ mặn hiện tại tính toán dựa trên chuỗi độ mặn thực đo, thủy triều và nước thượng nguồn. Các thông số thời tiết (mưa, gió, nhiệt độ, độ ẩm) chỉ hiển thị kèm để hỗ trợ theo dõi thực tế, không trộn vào đầu vào mô hình.';
+  details.append(...lines.map(l => node('p', l, 'station-small')), mapList, node('p', plainNote, 'station-small'), cols);
+  return details;
+}
+
+const HORIZONS = [1, 3, 7];
+const horizonText = h => `D + ${h}`;
+function modelComparisonSection(info) {
+  const mi = info.model_inputs;
+  const section = node('section', undefined, 'station-model');
+  section.append(node('h3', 'Đối chiếu thực đo và mô hình RF theo kỳ dự báo'));
+  const horizon = select(HORIZONS.map(h => [String(h), horizonText(h)]), '1', 'Kỳ dự báo');
+  const slot = node('div');
+  const load = async () => {
+    slot.replaceChildren(node('p', 'Đang đọc…'));
+    const query = new URLSearchParams({ station_id: stationId, observation_type: 'at_07h', config: mi.primary, model: 'RF', h: horizon.value });
+    try {
+      const data = await workspaceAPI(`/station-research/map/compare?${query}`, { timeoutMs: 60_000 });
+      const chart = compareChart(document, data);
+      slot.replaceChildren(
+        node('p', `${data.config} RF ${horizonText(data.horizon)} · ${data.counts.observed} ngày thực đo`, 'station-small'),
+        ...(chart ? [chart, node('p', '● thực đo · — mô hình ngày có đo · ○ tái dựng ngày thiếu đo', 'station-small')] : [node('p', 'Không có chuỗi được phép hiển thị.')]),
+        node('p', data.note, 'station-small'),
+      );
+    } catch (error) { slot.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
+  };
+  horizon.addEventListener('change', load);
+  section.append(field('Kỳ dự báo', horizon), slot);
+  load();
+  return section;
 }
 
 // ---------------------------------------------------------------- Legacy variable explorer (inside <details>)
@@ -584,52 +675,295 @@ function explorerSection(info) {
   return details;
 }
 
-// ---------------------------------------------------------------- Model inputs & comparison
-const HORIZONS = [1, 3, 7];
-const horizonText = h => `D + ${h}`;
-function modelSection(info) {
-  const mi = info.model_inputs;
-  const v2 = mi.direct_daily_v2 || {};
-  const section = node('section', undefined, 'station-model');
-  section.append(
-    node('h2', 'Minh bạch đầu vào mô hình RF DIRECT_DAILY_V2 & Nhóm khí tượng tham khảo'),
-    node('p', v2.note || mi.note, 'station-small'),
-  );
-
-  const cols = node('div', undefined, 'st-split-cards');
-  const left = node('article', undefined, 'station-card');
-  left.append(node('h3', 'Đầu vào trực tiếp của RF DIRECT_DAILY_V2'), badge('Sử dụng trong huấn luyện & dự báo', 'input'));
-  const ul1 = node('ul', undefined, 'station-mapping');
-  for (const r of v2.inputs || []) ul1.append(node('li', `${r.label} (${r.key})`));
-  left.append(ul1);
-
-  const right = node('article', undefined, 'station-card');
-  right.append(node('h3', 'Khí tượng Open-Meteo kéo theo tọa độ trạm'), badge('Chỉ tham khảo & phân tích · KHÔNG đưa vào RF V2', 'ref'));
-  const ul2 = node('ul', undefined, 'station-mapping');
-  for (const r of v2.meteo_reference_only || []) ul2.append(node('li', `${r.label} (${r.unit})`));
-  right.append(ul2);
-  cols.append(left, right);
-  section.append(cols);
-
-  const horizon = select(HORIZONS.map(h => [String(h), horizonText(h)]), '1', 'Kỳ dự báo');
-  const slot = node('div');
-  const load = async () => {
-    slot.replaceChildren(node('p', 'Đang đọc…'));
-    const query = new URLSearchParams({ station_id: stationId, observation_type: 'at_07h', config: mi.primary, model: 'RF', h: horizon.value });
-    try {
-      const data = await workspaceAPI(`/station-research/map/compare?${query}`, { timeoutMs: 60_000 });
-      const chart = compareChart(document, data);
-      slot.replaceChildren(
-        node('p', `${data.config} RF ${horizonText(data.horizon)} · ${data.counts.observed} ngày thực đo`, 'station-small'),
-        ...(chart ? [chart, node('p', '● thực đo · — mô hình ngày có đo · ○ tái dựng ngày thiếu đo', 'station-small')] : [node('p', 'Không có chuỗi được phép hiển thị.')]),
-        node('p', data.note, 'station-small'),
-      );
-    } catch (error) { slot.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
+// ---------------------------------------------------------------- Layers 2 + 3 + 4 Unified Panel
+function buildStationPanel(info, latest, catalogStations) {
+  const shell = node('div', undefined, 'st-panel-shell');
+  const anchorToday = requestedDay || latest.today || info.station.last || new Date().toISOString().slice(0, 10);
+  const initial = periodRange('day', anchorToday);
+  const state = {
+    period: 'day',
+    from: initial.date_from,
+    to: initial.date_to,
+    resolution: initial.resolution,
+    statistic: 'at_07h',
+    viewMode: 'chart',
+    paramTab: 'salinity',
+    showThresholds: true,
+    page: 1,
+    pageSize: 25,
+    last: null,
   };
-  horizon.addEventListener('change', load);
-  section.append(node('h3', 'Đối chiếu thực đo và mô hình theo kỳ'), field('Kỳ dự báo', horizon), slot);
-  load();
-  return section;
+
+  // Layer 2: Period & Time-Stepper Bar
+  const periodBar = node('div', undefined, 'st-period-bar');
+  const periodTabs = node('div', undefined, 'st-period-tabs');
+  periodTabs.setAttribute('role', 'tablist');
+  periodTabs.setAttribute('aria-label', 'Chế độ chu kỳ dữ liệu');
+  const periodBtns = ['year', 'month', 'week', 'day', 'forecast'].map(pid => {
+    const b = node('button', PERIOD_PRESETS[pid].label, 'st-period-btn');
+    b.type = 'button'; b.dataset.period = pid; b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => {
+      state.period = pid;
+      if (pid !== 'forecast') {
+        const next = periodRange(pid, anchorToday);
+        state.from = next.date_from;
+        state.to = next.date_to;
+        state.resolution = next.resolution;
+        state.page = 1;
+        syncControls();
+        loadContinuous();
+      } else {
+        syncControls();
+      }
+    });
+    return b;
+  });
+  periodTabs.append(...periodBtns);
+
+  const stepper = node('div', undefined, 'st-stepper');
+  const prevStepBtn = node('button', '←', 'st-step-btn'); prevStepBtn.type = 'button'; prevStepBtn.title = 'Lùi khoảng thời gian'; prevStepBtn.setAttribute('aria-label', 'Lùi khoảng thời gian');
+  const nowStepBtn = node('button', 'Hiện tại', 'st-step-btn'); nowStepBtn.type = 'button'; nowStepBtn.title = `Về mốc gần nhất (${anchorToday})`;
+  const nextStepBtn = node('button', '→', 'st-step-btn'); nextStepBtn.type = 'button'; nextStepBtn.title = 'Tiến khoảng thời gian'; nextStepBtn.setAttribute('aria-label', 'Tiến khoảng thời gian');
+
+  prevStepBtn.addEventListener('click', () => {
+    const shifted = shiftRange(state.from, state.to, -1, state.period, anchorToday);
+    state.from = shifted.date_from; state.to = shifted.date_to; state.page = 1;
+    syncControls(); loadContinuous();
+  });
+  nowStepBtn.addEventListener('click', () => {
+    const reset = periodRange(state.period === 'forecast' ? 'day' : state.period, anchorToday);
+    state.from = reset.date_from; state.to = reset.date_to; state.resolution = reset.resolution; state.page = 1;
+    syncControls(); loadContinuous();
+  });
+  nextStepBtn.addEventListener('click', () => {
+    const shifted = shiftRange(state.from, state.to, 1, state.period, anchorToday);
+    state.from = shifted.date_from; state.to = shifted.date_to; state.page = 1;
+    syncControls(); loadContinuous();
+  });
+  stepper.append(prevStepBtn, nowStepBtn, nextStepBtn);
+  periodBar.append(periodTabs, stepper);
+
+  // Layer 3: Context Bar (date range left, quick station switcher right)
+  const contextBar = node('div', undefined, 'st-context-bar');
+  const dateGroup = node('div', undefined, 'st-context-left');
+  const fromEl = node('input'), toEl = node('input');
+  fromEl.type = toEl.type = 'date';
+  const statEl = select([['at_07h', 'Lúc 07h'], ['daily_max', 'Cực đại ngày']], state.statistic, 'Kiểu đo');
+  dateGroup.append(field('Từ ngày', fromEl), field('Đến ngày', toEl), field('Kiểu đo', statEl));
+
+  const stationOptions = (catalogStations && catalogStations.length ? catalogStations : [info.station])
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
+    .map(s => [s.station_id, `${s.name}${s.branch ? ` · ${s.branch}` : ''}`]);
+  const stationPicker = select(stationOptions, stationId, 'Đổi nhanh sang trạm khác');
+  if (!standalone) stationPicker.id = 'stationDockPicker';
+  stationPicker.addEventListener('change', () => {
+    const nextId = stationPicker.value;
+    if (!nextId || nextId === stationId) return;
+    if (typeof mountOptions.onSelectStation === 'function') {
+      mountOptions.onSelectStation(nextId);
+    } else if (standalone) {
+      stationId = nextId;
+      requestedDay = null;
+      const url = new URL(location.href);
+      url.searchParams.set('id', nextId);
+      url.searchParams.delete('date');
+      history.replaceState(null, '', url.toString());
+      boot();
+    }
+  });
+  const stationWrap = node('div', undefined, 'st-context-right');
+  stationWrap.append(field('Chuyển nhanh trạm', stationPicker));
+  contextBar.append(dateGroup, stationWrap);
+
+  // Layer 4: Stage Toolbar + Chart / Paginated Data Table + 5 Bottom Parameter Tabs
+  const stage = node('section', undefined, 'st-stage');
+  const toolbar = node('div', undefined, 'st-stage-toolbar');
+
+  const leftTools = node('div', undefined, 'st-stage-tools-left');
+  const viewSwitch = node('div', undefined, 'st-view-switch');
+  const chartViewBtn = node('button', 'Biểu đồ'); chartViewBtn.type = 'button';
+  const tableViewBtn = node('button', 'Bảng dữ liệu'); tableViewBtn.type = 'button';
+  chartViewBtn.addEventListener('click', () => { state.viewMode = 'chart'; syncControls(); renderStageBody(); });
+  tableViewBtn.addEventListener('click', () => { state.viewMode = 'table'; state.page = 1; syncControls(); renderStageBody(); });
+  viewSwitch.append(chartViewBtn, tableViewBtn);
+
+  const thrToggleWrap = node('label', undefined, 'st-thr-toggle');
+  const thrCheckbox = node('input'); thrCheckbox.type = 'checkbox'; thrCheckbox.checked = state.showThresholds;
+  thrCheckbox.addEventListener('change', () => { state.showThresholds = thrCheckbox.checked; renderStageBody(); });
+  thrToggleWrap.append(thrCheckbox, document.createTextNode(' Ngưỡng 1 & 4 g/L'));
+
+  const days365Btn = node('button', '365 ngày liên tục', 'st-preset-btn'); days365Btn.type = 'button';
+  days365Btn.addEventListener('click', () => {
+    const r = defaultRange(anchorToday, 365);
+    state.period = 'day'; state.resolution = 'day';
+    state.from = r.date_from; state.to = r.date_to; state.page = 1;
+    syncControls(); loadContinuous();
+  });
+  const pageSizeSel = select([['25', '25 dòng/trang'], ['50', '50 dòng/trang'], ['100', '100 dòng/trang']], String(state.pageSize), 'Số dòng mỗi trang');
+  pageSizeSel.addEventListener('change', () => { state.pageSize = Number(pageSizeSel.value) || 25; state.page = 1; renderStageBody(); });
+
+  leftTools.append(viewSwitch, thrToggleWrap, days365Btn, pageSizeSel);
+
+  const rightTools = node('div', undefined, 'st-stage-tools-right');
+  const csvBtn = node('button', 'Xuất CSV (UTF-8 BOM)', 'st-export-btn'); csvBtn.type = 'button';
+  const explorerBtn = node('button', 'Kho dữ liệu', 'st-preset-btn'); explorerBtn.type = 'button';
+  explorerBtn.addEventListener('click', () => {
+    if (standalone) location.href = '/workspace.html#data-explorer';
+    else window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: stationId } }));
+  });
+  const tienBtn = node('button', 'Phân tích tuyến Sông Tiền ↗', 'st-preset-btn'); tienBtn.type = 'button';
+  tienBtn.addEventListener('click', () => {
+    if (standalone) location.href = '/workspace.html#tien-analysis';
+    else {
+      location.hash = '#tien-analysis';
+      document.getElementById('tien-analysis')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  });
+  rightTools.append(csvBtn, explorerBtn, tienBtn);
+  toolbar.append(leftTools, rightTools);
+
+  const summaryBar = node('div', undefined, 'st-summary-bar');
+  const stageBody = node('div', undefined, 'st-stage-body');
+
+  // 5 Bottom Parameter Tabs (inside Chart view)
+  const paramTabs = node('div', undefined, 'st-param-tabs');
+  paramTabs.setAttribute('role', 'tablist');
+  paramTabs.setAttribute('aria-label', 'Chuyển nhanh thông số trạm');
+  const paramBtns = PARAM_TABS.map(([key, label]) => {
+    const b = node('button', label, 'st-param-tab');
+    b.type = 'button'; b.dataset.param = key; b.setAttribute('role', 'tab');
+    b.addEventListener('click', () => {
+      state.paramTab = key;
+      syncControls();
+      renderStageBody();
+    });
+    return b;
+  });
+  paramTabs.append(...paramBtns);
+
+  const continuousPane = node('div', undefined, 'st-continuous-pane');
+  continuousPane.append(toolbar, summaryBar, stageBody, paramTabs);
+
+  const forecastPane = node('div', undefined, 'st-forecast-pane');
+  forecastPane.append(latestCards(latest), modelComparisonSection(info));
+  forecastPane.hidden = true;
+
+  stage.append(continuousPane, forecastPane);
+
+  let reqId = 0;
+  function renderStageBody() {
+    if (state.period === 'forecast') return;
+    if (!state.last) return;
+    const rows = state.last.rows || [];
+    if (state.viewMode === 'table') {
+      stageBody.replaceChildren(continuousTable(rows, state.last.resolution, state.page, state.pageSize, nextPage => {
+        state.page = nextPage;
+        renderStageBody();
+      }));
+      return;
+    }
+    const meta = PARAM_TABS.find(t => t[0] === state.paramTab);
+    const headNote = node('div', undefined, 'st-param-head');
+    headNote.append(
+      node('strong', meta ? meta[1] : ''),
+      meta ? badge(meta[2], meta[3]) : document.createTextNode(''),
+    );
+    const chartEl = state.paramTab === 'salinity'
+      ? continuousSalinityChart(rows, state.last.resolution, state.showThresholds)
+      : continuousDriverChart(rows, state.paramTab);
+    stageBody.replaceChildren(headNote, chartEl);
+  }
+
+  function syncControls() {
+    const isForecast = state.period === 'forecast';
+    continuousPane.hidden = isForecast;
+    forecastPane.hidden = !isForecast;
+    stepper.hidden = isForecast;
+    contextBar.hidden = isForecast;
+
+    periodBtns.forEach(b => {
+      const on = b.dataset.period === state.period;
+      b.setAttribute('aria-selected', String(on));
+      b.setAttribute('aria-pressed', String(on));
+    });
+    fromEl.value = state.from;
+    toEl.value = state.to;
+    statEl.value = state.statistic;
+    nextStepBtn.disabled = Boolean(anchorToday && state.to >= anchorToday);
+
+    chartViewBtn.setAttribute('aria-pressed', String(state.viewMode === 'chart'));
+    tableViewBtn.setAttribute('aria-pressed', String(state.viewMode === 'table'));
+    thrToggleWrap.hidden = state.viewMode !== 'chart' || state.paramTab !== 'salinity';
+    days365Btn.hidden = state.viewMode !== 'table';
+    pageSizeSel.hidden = state.viewMode !== 'table';
+    paramTabs.hidden = state.viewMode !== 'chart';
+
+    paramBtns.forEach(b => {
+      const on = b.dataset.param === state.paramTab;
+      b.setAttribute('aria-selected', String(on));
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  async function loadContinuous() {
+    state.from = fromEl.value; state.to = toEl.value; state.statistic = statEl.value;
+    if ((state.from && !state.to) || (!state.from && state.to) || (state.from && state.to && state.from > state.to)) {
+      stageBody.replaceChildren(node('p', 'Khoảng ngày không hợp lệ.')); return;
+    }
+    const mine = ++reqId;
+    summaryBar.replaceChildren(node('span', 'Đang tải chuỗi dữ liệu liên tục…', 'station-small'));
+    try {
+      const data = await api(`/continuous-dataset?${continuousQuery({ from: state.from, to: state.to, resolution: state.resolution, statistic: state.statistic })}`);
+      if (mine !== reqId) return;
+      state.last = data;
+      state.from = data.date_from; state.to = data.date_to;
+      syncControls();
+      const sum = data.summary || {};
+      summaryBar.replaceChildren(
+        badge(`${sum.buckets} mốc (${RESOLUTION[data.resolution]})`, 'info'),
+        badge(`${sum.observed_salinity_days} ngày thực đo mặn`, 'input'),
+        badge(`${sum.rf_forecast_days} ngày dự báo RF`, 'model'),
+        badge(`${sum.meteo_days} ngày khí tượng Open-Meteo`, 'ref'),
+        badge(data.aggregation_engine === 'POSTGRES_DATE_TRUNC' ? 'PostgreSQL DATE_TRUNC' : 'Archive fallback', 'ok'),
+      );
+      renderStageBody();
+    } catch (error) {
+      if (mine === reqId) stageBody.replaceChildren(node('p', `Chưa đọc được chuỗi liên tục: ${error.message}`));
+    }
+  }
+
+  for (const el of [fromEl, toEl, statEl]) {
+    el.addEventListener('change', () => {
+      state.page = 1;
+      syncControls();
+      loadContinuous();
+    });
+  }
+
+  csvBtn.addEventListener('click', async () => {
+    const q = continuousQuery({ from: fromEl.value, to: toEl.value, resolution: state.resolution, statistic: state.statistic });
+    try {
+      const response = await fetch(`/api/v1/workspace/station-research/stations/${encodeURIComponent(stationId)}/continuous-dataset.csv?${q}`, { headers: getAuthorizationHeader() });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const blob = await response.blob();
+      save(continuousCsvName(stationId, fromEl.value, toEl.value, state.resolution), blob, 'text/csv;charset=utf-8');
+    } catch (error) {
+      summaryBar.append(node('p', `Không tải được CSV: ${error.message}`, 'station-small'));
+    }
+  });
+
+  shell.append(
+    kpiHeader(info, latest),
+    periodBar,
+    contextBar,
+    stage,
+    mappingAndModelDetails(info),
+    explorerSection(info),
+  );
+  syncControls();
+  loadContinuous();
+  return shell;
 }
 
 // ---------------------------------------------------------------- boot
@@ -640,49 +974,23 @@ async function boot() {
   const user = getCurrentUser();
   if (access) access.textContent = user ? `Đã đăng nhập: ${user.display_name || user.username}` : 'Khách: chỉ xem nguồn công khai. Đăng nhập nhân viên ở trang bản đồ để xem thêm.';
   try {
-    const [info, latest] = await Promise.all([api('/page'), api('/latest')]);
+    const stationsPromise = mountOptions.stations?.length ? Promise.resolve(mountOptions.stations) : loadCatalogStations();
+    const [info, latest, catalogStations] = await Promise.all([api('/page'), api('/latest'), stationsPromise]);
     if (standalone) document.title = `${info.station.name} · Trang trạm`;
-    const mode = node('div', undefined, 'station-mode');
-    mode.setAttribute('role', 'tablist'); mode.setAttribute('aria-label', 'Chế độ xem trạm');
-    const nowButton = node('button', 'Hiện tại (Near Real-time)');
-    const historyButton = node('button', 'Lịch sử & Phân tích');
-    nowButton.type = historyButton.type = 'button';
-    nowButton.setAttribute('role', 'tab'); historyButton.setAttribute('role', 'tab');
-
-    const latestPane = latestCards(latest);
-    const { section: contPane, load: loadContinuous } = continuousSection(info, latest.today);
-    const historyPane = node('div', undefined, 'station-history-tab');
-    historyPane.append(contPane, modelSection(info), explorerSection(info));
-
-    const show = which => {
-      latestPane.hidden = which !== 'latest';
-      historyPane.hidden = which !== 'history';
-      nowButton.setAttribute('aria-selected', String(which === 'latest'));
-      nowButton.setAttribute('aria-pressed', String(which === 'latest'));
-      historyButton.setAttribute('aria-selected', String(which === 'history'));
-      historyButton.setAttribute('aria-pressed', String(which === 'history'));
-      if (which === 'history' && !historyPane.dataset.drawn) {
-        historyPane.dataset.drawn = '1';
-        loadContinuous();
-      }
-    };
-    nowButton.addEventListener('click', () => show('latest'));
-    historyButton.addEventListener('click', () => show('history'));
-    mode.append(nowButton, historyButton);
-    main.replaceChildren(header(info), mode, latestPane, historyPane);
-    show(requestedDay ? 'history' : 'latest');
+    main.replaceChildren(buildStationPanel(info, latest, catalogStations));
   } catch (error) {
     main.replaceChildren(node('p', `Chưa đọc được trạm này: ${error.message}`));
   }
 }
 
-export function mountStationData(host, id, day = null) {
-  standalone = false; main = host; stationId = id || ''; requestedDay = DAY.test(day || '') ? day : null;
+export function mountStationData(host, id, day = null, options = {}) {
+  standalone = false; main = host; stationId = id || ''; requestedDay = DAY.test(day || '') ? day : null; mountOptions = options || {};
   return boot();
 }
 if (typeof document !== 'undefined' && document.getElementById('stationMain')) {
   const params = new URLSearchParams(location.search);
   standalone = true; main = document.getElementById('stationMain'); stationId = params.get('id') || '';
   requestedDay = DAY.test(params.get('date') || '') ? params.get('date') : null;
+  mountOptions = {};
   boot();
 }

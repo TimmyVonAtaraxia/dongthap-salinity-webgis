@@ -32,18 +32,21 @@
         <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Quan trắc</span></a>
         <a href="#tien-analysis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-9"/><path d="M3 20h18"/></svg><span>Phân tích Sông Tiền</span></a>
         <a href="#data-explorer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
-        <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/><path d="M3 21h18"/></svg><span>Dự báo</span></a>
-        <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6 3 9 0"/><path d="M3 15c3-3 6 3 9 0s6 3 9 0"/></svg><span>Phân tích thủy văn</span></a>
-        <a href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Danh mục dữ liệu</span></a>
         <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
+        <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/><path d="M3 21h18"/></svg><span>Dự báo</span></a>
+        <details id="sidebarAppendix" class="sidebar-appendix" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+          <summary title="Phụ lục nghiên cứu"><span class="sidebar-appendix-label">Phụ lục nghiên cứu</span><span class="sidebar-appendix-caret" aria-hidden="true">▾</span></summary>
+          <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6 3 9 0"/><path d="M3 15c3-3 6 3 9 0s6 3 9 0"/></svg><span>Phân tích thủy văn</span></a>
+          <a href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Danh mục dữ liệu</span></a>
+        </details>
     </nav>
     <main id="main" class="shell">
       <section id="overview" data-view="overview" class="ov-head">
         <div class="ov-lead">
-          <h2 class="ov-title">Quan trắc EC trên sông Tiền</h2>
-          <p>Số liệu lịch sử đã thu thập, không phải đo thời gian thực. Mỗi số ghi ngày đo, nguồn và loại tổng hợp.</p>
+          <h2 class="ov-title">Cảnh báo xâm nhập mặn &amp; Kho dữ liệu Sông Tiền</h2>
+          <p>Theo dõi độ mặn thực đo theo bản tin, dự báo ngắn hạn, diễn biến dọc Sông Tiền và tải dữ liệu tổng hợp (độ mặn, thủy triều, khí tượng) phục vụ tra cứu và vận hành.</p>
         </div>
-        <div class="ov-actions"><a class="btn primary" href="#observations">Mở bản đồ quan trắc</a><a class="btn" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo nghiên cứu</a></div>
+        <div class="ov-actions"><a class="btn primary" href="#observations">Mở bản đồ quan trắc</a><a class="btn" href="#tien-analysis">Phân tích Sông Tiền</a><a class="btn" href="#data-explorer">Kho dữ liệu</a></div>
         <aside class="scope" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
           <strong>Kết nối dữ liệu</strong>
           <p id="dbStatus" role="status">Chế độ dữ liệu ghi ở góc trên bên phải.</p>
@@ -77,13 +80,13 @@
       </section>
       <section data-view="overview" id="researchOverview" class="panel" aria-label="Phạm vi dữ liệu nghiên cứu" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></section>
       <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
-        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Chọn trạm hoặc ngày trên bản đồ, xem EC và nguồn số đo.</span></a>
+        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Chọn trạm hoặc ngày trên bản đồ, xem EC, thời tiết, triều và dự báo 7 ngày.</span></a>
         <a class="quick" href="#tien-analysis"><strong>Phân tích Sông Tiền</strong><span>Diễn biến 12 tháng &amp; mặt cắt dọc theo chainage km với ngưỡng 1 &amp; 4 g/L.</span></a>
         <a class="quick" href="#data-explorer"><strong>Kho dữ liệu</strong><span>Bảng dữ liệu sạch đa trạm (mặn, RF, triều, khí tượng), lọc &amp; xuất CSV/Excel.</span></a>
-        <a class="quick" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Dự báo</strong><span>Khả năng và sai số dự báo D+1, D+3, D+7 theo từng trạm (nghiên cứu hồi cứu).</span></a>
-        <a class="quick" href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phân tích thủy văn</strong><span>Liên kết độ mặn với triều, lưu lượng và cao trình đáy.</span></a>
-        <a class="quick" href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Quản lý dữ liệu</strong><span>Độ phủ, nguồn và chất lượng dữ liệu.</span></a>
         <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Rà soát điều kiện xem xét lấy nước tại công trình.</span></a>
+        <a class="quick" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Dự báo</strong><span>Dự báo xu thế độ mặn theo tháng tại Mỹ Tho, Mỹ Thuận, Tân Châu.</span></a>
+        <a class="quick" href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phụ lục nghiên cứu · Phân tích thủy văn</strong><span>Liên kết độ mặn với triều, lưu lượng và cao trình đáy 2016–2018.</span></a>
+        <a class="quick" href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phụ lục nghiên cứu · Danh mục dữ liệu</strong><span>Độ phủ, nguồn và chất lượng dữ liệu gốc.</span></a>
       </section>
       <section data-view="overview" class="panel source-summary" aria-labelledby="overviewEcHeading">
         <h3 id="overviewEcHeading">EC quan trắc gần nhất theo trạm</h3>
@@ -151,19 +154,49 @@
             <div class="map-legend-control">
             <button id="mapLegendToggle" type="button" aria-expanded="false" aria-controls="mapLegendPopover">Chú giải và nguồn</button>
             <div id="mapLegendPopover" class="map-legend-popover" role="region" aria-label="Chú giải, lớp bản đồ và nguồn" hidden>
-            <strong>Chú giải &amp; Nguồn</strong>
-            <p class="map-point-legend"><span class="point-symbol station">Mỹ Tho</span> Ba trạm chính <span class="point-symbol station-secondary" aria-hidden="true"></span> Trạm RIA2 tham khảo <span class="point-symbol field-approved" aria-hidden="true"></span> Phiếu thực địa đã duyệt (không phải MRC) <span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span> Cống trên nhánh kênh <small>Rê hoặc chọn điểm trạm để xem mẫu đo. Tam giác tím là phiếu đo thực địa đã duyệt, tách khỏi chuỗi MRC. Chấm cống chỉ đổi màu khi liên kết cống – sông đã được duyệt; cống chưa duyệt có màu xám "chưa có ước tính". Màu không biểu thị trạng thái đóng/mở.</small></p>
-            <div class="map-options">
-              <label>
-                <input id="showUnconfirmed" type="checkbox" checked> Điểm RIA2 tham khảo</label>
-              <label>
-                <input id="showBase" type="checkbox" checked> Bản đồ nền</label>
-              <label><input id="showBoundaries" type="checkbox" checked> Ranh giới</label>
-            </div>
-            <p id="simulationSourceNotice" class="map-note map-legend-summary">Màu trục sông, đoạn từ sông tới cống và chấm cống theo mức cảnh báo EC của ngưỡng đang chọn. EC ngoài cống chỉ hiện khi liên kết cống – sông đã được duyệt, không phải mẫu đo trong kênh. Đoạn sau cống không tô màu vì chưa có EC; màu không phản ánh trạng thái đóng/mở thực tế.</p>
-            <p id="simulationModeLegend" class="map-note"><strong>Hai chế độ tách riêng.</strong> <em>Tháng (bối cảnh):</em> nội suy trên trục sơ đồ giữa neo tháng; từ 2024 ba neo là ước tính mô hình, biên cửa sông km 175 là mô hình. <em>Ngày (quan trắc nghiêm ngặt):</em> chỉ nối hai neo cùng ngày, cùng kiểu quan trắc, cùng tuyến GRIT tính km từ cửa biển; không dùng neo tháng hay biên cửa sông. <span class="strict-legend-nodata" aria-hidden="true"></span> Nét đứt xám: ngoài miền nội suy hoặc tuyến chưa đủ hai neo, không có giá trị. Chấm trạm viền đứt: có số đo nhưng không làm neo (xem lý do khi chọn).</p>
-            <ul id="simulationFrameLegend" class="spatial-context-notes map-frame-legend" aria-label="Nguồn, phương pháp, kiểu quan trắc, số neo và chính sách của khung đang xem"></ul>
-            <p id="mapForecastStatus" class="map-note" hidden></p><details class="map-legend-details"><summary>Nguồn và giới hạn dữ liệu</summary><p id="coordinateNotice" class="map-note">Điểm RIA2 có viền đứt: tọa độ tham khảo với CRS giả định WGS84. Ranh giới từ tệp dự án.</p><p id="mapComparisonLegend" class="map-note">Màu điểm trạm thể hiện nguồn tọa độ. Mở đối chiếu nâng cao để so sánh EC; màu chấm cống theo mức cảnh báo EC mô phỏng.</p></details>
+            <strong>Cách đọc bản đồ &amp; nguồn thông tin</strong>
+
+            <section class="legend-section" aria-label="Màu sắc cảnh báo độ mặn">
+              <p class="legend-heading">Màu sắc mức độ mặn trên sông</p>
+              <ul class="legend-list">
+                <li><span class="legend-swatch safe" aria-hidden="true"></span><span><strong>Xanh lá — An toàn (nước ngọt):</strong> Độ mặn thấp, thuận lợi lấy nước tưới tiêu và sinh hoạt.</span></li>
+                <li><span class="legend-swatch caution" aria-hidden="true"></span><span><strong>Vàng — Cần chú ý:</strong> Nước bắt đầu có dấu hiệu mặn, nên đo kiểm lại trước khi lấy nước.</span></li>
+                <li><span class="legend-swatch risk" aria-hidden="true"></span><span><strong>Đỏ — Nguy cơ mặn cao:</strong> Độ mặn vượt ngưỡng, cần theo dõi sát và đóng cống ngăn mặn.</span></li>
+                <li><span class="strict-legend-nodata legend-dash-slot" aria-hidden="true"></span><span><strong>Nét đứt xám — Chưa đủ số liệu:</strong> Đoạn sông nằm ngoài vùng có trạm đo trong ngày, hệ thống để trống thay vì tự ước đoán.</span></li>
+              </ul>
+            </section>
+
+            <section class="legend-section" aria-label="Ký hiệu điểm trên bản đồ">
+              <p class="legend-heading">Ký hiệu trên bản đồ</p>
+              <ul class="legend-list legend-symbol-list">
+                <li><span class="legend-symbol-slot"><span class="point-symbol station">Mỹ Tho</span></span><span><strong>Trạm đo chính:</strong> Điểm quan trắc cố định dọc sông — bấm vào để xem chi tiết độ mặn và thời tiết.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol station-secondary" aria-hidden="true"></span></span><span><strong>Điểm đo bổ sung:</strong> Các vị trí đo tham khảo thêm trên sông, rạch.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol field-approved" aria-hidden="true"></span></span><span><strong>Đo tại hiện trường:</strong> Số liệu cán bộ trực tiếp đo ngoài thực địa đã được kiểm duyệt.</span></li>
+                <li><span class="legend-symbol-slot"><span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span></span><span><strong>Vị trí cống thủy lợi:</strong> Màu sắc thể hiện mức mặn <em>ước tính ngoài sông</em> gần cống, <strong>không</strong> cho biết cống đang đóng hay mở. Chấm xám là chưa đủ dữ liệu ước tính.</span></li>
+              </ul>
+            </section>
+
+            <section class="legend-section" aria-label="Bật tắt lớp bản đồ">
+              <p class="legend-heading">Hiển thị trên bản đồ</p>
+              <div class="map-options">
+                <label><input id="showUnconfirmed" type="checkbox" checked> Điểm đo bổ sung</label>
+                <label><input id="showBase" type="checkbox" checked> Bản đồ nền</label>
+                <label><input id="showBoundaries" type="checkbox" checked> Ranh giới hành chính</label>
+              </div>
+            </section>
+
+            <section class="legend-section legend-section-plain" aria-label="Cách đọc và nguồn thông tin">
+              <p id="simulationModeLegend" class="map-note"><strong>Xem theo Ngày hay theo Tháng?</strong> Chế độ <em>Ngày</em> hiển thị số đo thực tế và dự báo cho từng ngày (chỉ tô màu đoạn sông giữa hai trạm có đo trong ngày). Chế độ <em>Tháng</em> giúp nhìn nhanh xu hướng xâm nhập mặn chung giữa các tháng và các năm.</p>
+              <p id="simulationSourceNotice" class="map-note map-legend-summary"><strong>Nguồn thông tin:</strong> Tổng hợp từ bản tin độ mặn địa phương khu vực Tiền Giang – Đồng Tháp, dữ liệu quan trắc lưu vực sông Mê Kông, số liệu đo thực địa đã kiểm duyệt, kết hợp thông tin thủy triều và thời tiết công khai. Các giá trị ước tính và dự báo chỉ mang tính tham khảo hỗ trợ vận hành, không thay thế kiểm tra thực tế tại cống.</p>
+              <p id="mapForecastStatus" class="map-note" hidden></p>
+            </section>
+
+            <details class="map-legend-details">
+              <summary>Ghi chú kỹ thuật (dành cho người nghiên cứu)</summary>
+              <p id="coordinateNotice" class="map-note">Một số điểm đo bổ sung có viền đứt sử dụng tọa độ ước lượng gần đúng chỉ để tham khảo vị trí trên bản đồ.</p>
+              <p id="mapComparisonLegend" class="map-note">Có thể mở mục Đối chiếu ngưỡng ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.</p>
+              <ul id="simulationFrameLegend" class="spatial-context-notes map-frame-legend" aria-label="Thông tin kỹ thuật của khung đang xem"></ul>
+            </details>
             </div>
             </div>
             <p id="tileError" class="map-tile-error" role="status" hidden>Nền bản đồ chưa tải được. Lớp ranh giới và điểm đo vẫn hoạt động.</p>

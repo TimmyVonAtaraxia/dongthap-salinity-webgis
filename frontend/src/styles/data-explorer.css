@@ -1,15 +1,17 @@
-.de-root { display:grid; gap:14px; }
-.de-scenarios { display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:10px; }
-.de-scenario-btn { display:grid; gap:3px; text-align:left; padding:10px 14px; border:1px solid var(--color-rule); border-left:4px solid #0f766e; border-radius:8px; background:var(--color-light); cursor:pointer; }
-.de-scenario-btn:hover { background:#f0fdfa; border-color:#0f766e; }
+.de-root { display:grid; grid-template-columns:minmax(0, 1fr); gap:14px; min-width:0; max-width:100%; }
+.de-root > * { min-width:0; max-width:100%; }
+.de-scenarios { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; min-width:0; }
+.de-scenario-btn { display:grid; gap:3px; text-align:left; padding:10px 14px; border:1px solid var(--color-rule); border-left:4px solid #0f766e; border-radius:8px; background:#fff; color:var(--color-ink); min-width:0; cursor:pointer; }
+.de-scenario-btn:hover { background:#f0fdfa; border-color:#0f766e; color:var(--color-ink); }
+.de-scenario-btn[aria-pressed="true"] { background:#e6f7f5; border-color:#0f766e; box-shadow:inset 0 0 0 1px #0f766e; color:var(--color-ink); }
 .de-scenario-btn strong { font-size:14px; color:var(--color-ink); }
 .de-scenario-btn small { font-size:12px; color:var(--color-muted); }
-.de-card { padding:14px 16px; display:grid; gap:10px; }
+.de-card { padding:14px 16px; display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; min-width:0; }
 .de-card h3 { margin:0; font-size:16px; }
 .de-station-header { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .de-station-header input[type="search"] { padding:5px 10px; border:1px solid var(--color-rule); border-radius:6px; min-width:210px; }
 .de-preset-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.de-station-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:6px; max-height:175px; overflow:auto; padding:6px; border:1px solid var(--color-rule-2); border-radius:8px; background:#fff; }
+.de-station-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:6px; max-height:175px; overflow:auto; padding:6px; border:1px solid var(--color-rule-2); border-radius:8px; background:#fff; min-width:0; }
 .de-station-item { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:5px 8px; border:1px solid var(--color-rule-2); border-radius:6px; cursor:pointer; font-size:13px; }
 .de-station-item.is-checked { border-color:#0f766e; background:#f0fdfa; }
 .de-station-item input { grid-row:1 / span 2; }
@@ -17,11 +19,14 @@
 .de-station-item small { color:var(--color-muted); font-size:11.5px; }
 .de-export-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
 .de-xlsx-btn { padding:7px 14px; border:1px solid #166534; border-radius:6px; background:#166534; color:#fff; cursor:pointer; font-weight:600; }
+.de-xlsx-btn:hover { background:#14532d; color:#fff; }
 .de-col-toggles { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding-top:4px; border-top:1px solid var(--color-rule-2); }
-.de-col-check { display:inline-flex; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; }
-.de-table-wrap { max-height:480px; }
+.de-col-check { display:inline-flex; flex-direction:row; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; }
+.de-table-host { min-width:0; max-width:100%; overflow:hidden; }
+.de-table-wrap { max-height:480px; max-width:100%; overflow:auto; }
 .de-pager { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; }
-.de-pager button { padding:6px 12px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; cursor:pointer; font-size:13px; }
+.de-pager button { padding:6px 12px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; color:var(--color-ink); cursor:pointer; font-size:13px; }
+.de-pager button:hover:not(:disabled) { background:#f0fdfa; border-color:#0f766e; color:var(--color-ink); }
 .de-pager button:disabled { opacity:.5; cursor:not-allowed; }
-.de-dict-details { border:1px solid var(--color-rule); border-radius:8px; padding:10px 14px; background:var(--color-light); }
+.de-dict-details { border:1px solid var(--color-rule); border-radius:8px; padding:10px 14px; background:var(--color-light); min-width:0; max-width:100%; overflow:hidden; }
 .de-dict-details summary { cursor:pointer; font-weight:600; color:var(--color-ink-2); }

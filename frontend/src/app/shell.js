@@ -20,6 +20,12 @@ export function initSidebar() {
   apply(store.get('webgis.side') === 'collapsed' || (store.get('webgis.side') === null && window.innerWidth < 1100));
   toggle.addEventListener('click', () => { const next = !app.classList.contains('side-collapsed'); store.set('webgis.side', next ? 'collapsed' : 'open'); apply(next); });
   document.querySelectorAll('#sidebar a').forEach(a => { a.title = a.textContent.trim(); });
+  const syncAppendix = view => {
+    const appendix = document.getElementById('sidebarAppendix');
+    if (appendix && (view === 'hydro' || view === 'data-quality')) appendix.open = true;
+  };
+  syncAppendix((location.hash || '').replace(/^#/, ''));
+  window.addEventListener('workspace:viewchange', event => syncAppendix(event.detail?.view));
 }
 
 /** Segmented tabs that show exactly one of several sections of the current view. */
@@ -84,19 +90,17 @@ export function initObservationsShell() {
   void pills;
   const history = [...document.querySelectorAll('#observations > details.compact-details')].find(d => d.querySelector('#databaseHistoryHost'));
   if (history) { const sum = history.querySelector('summary'); if (sum) sum.textContent = 'Lịch sử quan trắc đã lưu'; document.getElementById('stationDetails')?.append(history); }
-  // station drawer: opens when a station is chosen
+  // station drawer: only opens when user explicitly clicks the button
   const details = document.getElementById('stationDetails');
   const title = document.getElementById('siteTitle');
   if (details && title) {
     details.classList.add('drawer');
-    const close = document.createElement('button'); close.type = 'button'; close.className = 'drawer-close'; close.textContent = 'Đóng'; close.setAttribute('aria-label', 'Đóng chi tiết trạm');
+    details.open = false;
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'drawer-close'; close.textContent = 'Đóng'; close.setAttribute('aria-label', 'Đóng đối chiếu ngưỡng');
     close.addEventListener('click', () => { details.open = false; });
     details.querySelector('summary')?.after(close);
-    const summary = details.querySelector('summary'); if (summary) summary.textContent = 'Chi tiết trạm và đối chiếu ngưỡng';
-    let touched = false;      // the drawer opens only after the user picks something, never on first load
-    document.getElementById('observations').addEventListener('pointerdown', () => { touched = true; }, true);
-    new MutationObserver(() => { if (touched && !/^Chọn một điểm/.test(title.textContent)) details.open = true; }).observe(title, { childList: true, characterData: true, subtree: true });
-    const open = document.createElement('button'); open.type = 'button'; open.id = 'stationDrawerToggle'; open.className = 'layer-toggle'; open.textContent = 'Chi tiết trạm'; open.setAttribute('aria-controls', 'stationDetails');
+    const summary = details.querySelector('summary'); if (summary) summary.textContent = 'Đối chiếu ngưỡng EC nâng cao';
+    const open = document.createElement('button'); open.type = 'button'; open.id = 'stationDrawerToggle'; open.className = 'layer-toggle'; open.textContent = 'Đối chiếu ngưỡng'; open.setAttribute('aria-controls', 'stationDetails');
     open.addEventListener('click', () => { details.open = !details.open; });
     actions.prepend(open);
   }

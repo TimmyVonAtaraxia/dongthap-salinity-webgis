@@ -1,13 +1,17 @@
-.tien-analysis { display:grid; gap:16px; }
-.tien-card { padding:14px 16px; display:grid; gap:10px; }
+.tien-analysis { display:grid; grid-template-columns:minmax(0, 1fr); gap:16px; min-width:0; max-width:100%; }
+.tien-analysis > * { min-width:0; max-width:100%; }
+.tien-card { padding:14px 16px; display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; min-width:0; }
 .tien-card h3 { margin:0; font-size:17px; }
-.tien-check { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; padding:4px 0; }
+.tien-check { display:inline-flex; flex-direction:row; align-items:center; align-self:end; gap:6px; font-size:13px; cursor:pointer; padding:4px 0; }
 .tien-station-pills { display:flex; flex-wrap:wrap; gap:6px; }
 .tien-pill { padding:4px 10px; border:2px solid var(--color-rule); border-radius:999px; background:var(--color-light); cursor:pointer; font-size:12px; color:var(--color-ink-2); }
+.tien-pill:hover { background:#f0fdfa; color:var(--color-ink); }
 .tien-pill[aria-pressed="true"] { background:#fff; font-weight:600; color:var(--color-ink); }
 .tien-month-bar { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-.tien-month-btn, .tien-step-btn { padding:5px 10px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; cursor:pointer; font-size:12.5px; }
+.tien-month-btn, .tien-step-btn { padding:5px 10px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; color:var(--color-ink); cursor:pointer; font-size:12.5px; }
+.tien-month-btn:hover, .tien-step-btn:hover { background:#f0fdfa; border-color:#0f766e; color:var(--color-ink); }
 .tien-month-btn[aria-pressed="true"] { background:#0f766e; color:#fff; border-color:#0f766e; font-weight:700; }
+.tien-month-btn[aria-pressed="true"]:hover { background:#0d5f59; color:#fff; }
 .tien-kpis { display:flex; flex-wrap:wrap; gap:6px; }
-.tien-chart-wrap { position:relative; border:1px solid var(--color-rule); border-radius:8px; background:#fff; padding:8px; }
+.tien-chart-wrap { position:relative; border:1px solid var(--color-rule); border-radius:8px; background:#fff; padding:8px; min-width:0; max-width:100%; overflow:hidden; }
 .tien-svg { width:100%; height:auto; display:block; }

@@ -1,8 +1,6 @@
 // Feature-first controls for the observation map: pick a quantity, a value basis and three layers.
 // Everything technical moves into one drawer that is closed by default; the existing controls are moved, not rebuilt.
 import { node } from '../shared/ui.js';
-import { workspaceAPI } from '../shared/workspace-api.js';
-import { createRequestGate } from '../api.js';
 import { interpolationReading, quantityLabel, quantityUnit } from './map-reading.js';
 
 export const FEATURE_GROUPS = [
@@ -51,15 +49,13 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   if (!scene || !timeline) return null;
   const bar = node('div', undefined, 'feature-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Đại lượng và lớp bản đồ');
   const chips = node('div', undefined, 'feature-chips');
-  const extraChips = node('div', undefined, 'feature-chips');
-  const panel = node('aside', undefined, 'feature-panel'); panel.hidden = true; panel.setAttribute('aria-live', 'polite');
   const drawer = node('aside', undefined, 'feature-drawer'); drawer.id = 'featureDrawer'; drawer.hidden = true;
   drawer.setAttribute('aria-label', 'Tùy chọn nâng cao');
-  const requests = createRequestGate();
   let active = 'salinity', frame = null, legendExpanded = false;
 
   const buttons = new Map();
   for (const [group, items] of FEATURE_GROUPS) {
+    if (group !== 'Chất lượng nước') continue;
     const box = node('div', undefined, 'feature-group'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', group);
     for (const [key, label] of items) {
       const button = node('button', label); button.type = 'button'; button.dataset.feature = key;
@@ -67,7 +63,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
       button.addEventListener('click', () => select(key));
       buttons.set(key, button); box.append(button);
     }
-    (group === 'Chất lượng nước' ? chips : extraChips).append(box);
+    chips.append(box);
   }
 
   const basis = node('select'); basis.id = 'mapBasis'; basis.setAttribute('aria-label', 'Giá trị hiển thị theo ngày');
@@ -92,7 +88,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
 
   const toggles = node('div', undefined, 'feature-toggles');
   for (const [key, label] of [['stations', 'Trạm'], ['interpolation', 'Nội suy'], ['meteo', 'Khí tượng'], ['wind', 'Gió']]) {
-    const input = node('input'); input.type = 'checkbox'; input.checked = true; input.dataset.toggle = key;
+    const input = node('input'); input.type = 'checkbox'; input.checked = key !== 'wind'; input.dataset.toggle = key;
+    if (key === 'wind') setLayer('wind', false);
     input.addEventListener('change', () => setLayer(key, input.checked));
     const wrap = node('label'); wrap.append(input, doc.createTextNode(` ${label}`)); toggles.append(wrap);
   }
@@ -155,16 +152,16 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   const futureSection = section('Dự báo trực tiếp từ mô hình mới', trainingNote);
   drawer.append(
     familySection, modelSection, futureSection,
-    section('Đại lượng khác', extraChips),
     section('Công trình thủy lợi', gatesWrap, findGate, contribute),
     anchorSection,
-    section('Ngưỡng, đơn vị, hiệu ứng', scene.querySelector('.simulation-hud')),
+    section('Ngưỡng cảnh báo & hiệu ứng', scene.querySelector('.simulation-hud')),
     section('Kênh và danh mục nghiên cứu', scene.querySelector('.map-waterway-picker'), doc.getElementById('researchCatalogToggle')),
   );
   const ecDots = node('input'); ecDots.type = 'checkbox'; ecDots.addEventListener('change', () => setLayer('ecGates', ecDots.checked));
   const ecDotsLabel = node('label'); ecDotsLabel.append(ecDots, doc.createTextNode(' Màu mức EC tại cống (kịch bản tháng)'));
   drawer.lastElementChild.append(ecDotsLabel);
-  scene.append(bar, drawer, panel);
+  drawer.append(node('p', 'Triều FES2022b, lượng mưa, nhiệt độ và gió chi tiết theo từng trạm đã nằm ở panel Chi tiết trạm & Kho dữ liệu phía dưới bản đồ.', 'research-small'));
+  scene.append(bar, drawer);
 
   for (const control of [basis, family, config, horizon]) {
     control.addEventListener('change', () => { syncReading(); timeline.dispatchEvent(new CustomEvent('timeline:settings')); });
@@ -192,52 +189,24 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     const map = doc.getElementById('researchMap'); if (map) map.setAttribute('aria-label', title.textContent);
   }
 
-  async function renderPanel() {
-    const day = panelDate(frame);
-    if (!DRIVER_FEATURES.has(active) || !day) { panel.hidden = true; return; }
-    const request = requests.next();
-    panel.hidden = false;
-    panel.replaceChildren(node('p', 'Đang đọc…'));
-    try {
-      const data = await workspaceAPI(`/station-research/map/feature?${new URLSearchParams({ feature: active, date: day })}`, request);
-      if (!request.isCurrent()) return;
-      const message = { WITHHELD: 'Nguồn chưa cho phép công bố giá trị. Đăng nhập nội bộ để xem.', NO_DATA: 'Không có số liệu cho ngày này.' }[data.status];
-      const head = node('div', undefined, 'feature-panel-head');
-      const closeBtn = node('button', 'Đóng / về Độ mặn', 'feature-panel-close');
-      closeBtn.type = 'button';
-      closeBtn.addEventListener('click', () => select('salinity'));
-      head.append(node('h4', data.title), closeBtn);
-      const sourceBadge = data.meteo_source?.label ? [node('p', `Nguồn dữ liệu: ${data.meteo_source.label}`, 'feature-source-badge')] : [];
-      panel.replaceChildren(head, node('p', `Ngày ${day}${frame?.observation_date ? '' : ' (giữa tháng đang xem)'}`),
-        ...(message ? [node('p', message)] : driverRows(data).map(row => node('p', `${row.text}: ${row.value}`))),
-        ...sourceBadge,
-        node('p', data.note, 'research-small'));
-    } catch (error) { if (request.isCurrent() && error.name !== 'AbortError') panel.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
-  }
-
   function select(key) {
     if (key === 'network') { location.hash = 'hydro'; return; }
-    if (DRIVER_FEATURES.has(key) && active === key) { key = 'salinity'; }
-    if (DRIVER_FEATURES.has(key)) {
-      drawer.hidden = true; more.setAttribute('aria-expanded', 'false');
-      const gp = scene.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
-    }
-    active = key;
-    window.dispatchEvent(new CustomEvent('workspace:map-quantity', { detail: { key } }));
-    for (const [name, button] of buttons) button.setAttribute('aria-pressed', String(name === key));
-    if (key === 'ec' || key === 'salinity') {
-      const radio = doc.querySelector(`input[name="simulationUnit"][value="${key}"]`);
-      if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
-    }
     if (key === 'gates') {
       gatesToggle.checked = true; setLayer('gates', true); onGatesVisible(true);
       window.dispatchEvent(new CustomEvent('workspace:gate-panel'));
+      return;
     }
-    syncReading(); renderPanel();
+    if (key !== 'ec' && key !== 'salinity') return;
+    active = key;
+    window.dispatchEvent(new CustomEvent('workspace:map-quantity', { detail: { key } }));
+    for (const [name, button] of buttons) button.setAttribute('aria-pressed', String(name === key));
+    const radio = doc.querySelector(`input[name="simulationUnit"][value="${key}"]`);
+    if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true })); }
+    syncReading();
   }
 
   window.addEventListener('workspace:simulation-loading', () => { adopt(); frame = null; syncReading(); });
-  window.addEventListener('workspace:simulation-frame', event => { adopt(); frame = event.detail; syncReading(); renderPanel(); });
+  window.addEventListener('workspace:simulation-frame', event => { adopt(); frame = event.detail; syncReading(); });
   syncReading();
   queueMicrotask(() => {
     adopt();

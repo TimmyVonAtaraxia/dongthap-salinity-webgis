@@ -22,6 +22,7 @@ PUBLIC_WATER_READINGS = True
 PUBLIC_DAILY_MODEL_VALUES = True
 PUBLIC_READING_DATASETS = frozenset({
     'tiengiang_dry_bulletins_20261129', 'tiengiang_dry_notices_20261129',
+    'tiengiang_live_2026_27',
     'mrc_raw', 'mrc_inventory_20261129', 'nchmf_salinity_20261129', 'new_data_search_20261029',
 })
 
