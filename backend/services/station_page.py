@@ -30,11 +30,12 @@ SALINITY_ROWS = {'at_07h': ('fixed_time_07h',), 'daily_max': ('tidal_peak_am', '
                  'bulletin_max': ('max_to_morning',),
                  # internal staging supplement (data/derived/staging_supplement_20261210), each its own series
                  'app_daily_max': ('app_daily_max',), 'period_max': ('period_max',), 'campaign_sample': ('campaign_sample',),
-                 'app_instant': ('app_instant',)}
+                 'app_instant': ('app_instant',), 'sampled_daily_max': ('sampled_daily_max',)}
 STATISTICS = tuple(SALINITY_ROWS)
 STATISTIC_LABELS = {'at_07h': 'Lúc 07h', 'daily_max': 'Cực đại ngày (đỉnh triều)', 'bulletin_max': 'Cực đại theo bản tin',
                     'app_daily_max': 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', 'period_max': 'Cực đại kỳ theo bản tin',
-                    'campaign_sample': 'Mẫu đợt khảo sát', 'app_instant': 'Số đọc tức thời theo app MEKONG (gần 07h nhất trong ngày)'}
+                    'campaign_sample': 'Mẫu đợt khảo sát', 'app_instant': 'Số đọc tức thời theo app MEKONG (gần 07h nhất trong ngày)',
+                    'sampled_daily_max': 'Lớn nhất trong các mốc app MEKONG đã thu thập'}
 # what one plotted value means, so a single sample is never read as a daily max or mean
 STATISTIC_MEANING = {
     'at_07h': 'Một số đo lúc 07h theo bản tin.',
@@ -44,6 +45,7 @@ STATISTIC_MEANING = {
     'period_max': 'Cực đại trong kỳ bản tin (nhiều ngày); ngày hiển thị là ngày cuối kỳ.',
     'campaign_sample': 'Một mẫu đợt khảo sát; chỉ biết ngày lấy mẫu, không biết giờ. Không phải cực đại hay trung bình ngày.',
     'app_instant': 'Một số đọc tức thời của app MEKONG; theo ngày lấy mốc gần 07:00 nhất và ghi giờ đo thực tế.',
+    'sampled_daily_max': 'Lớn nhất trong ít nhất hai mốc thu thập cùng ngày; số mẫu và độ phủ giờ lưu trong kho, không phải cực đại cả ngày.',
 }
 RF_TARGET_BY_STATISTIC = {'at_07h': 'h07', 'daily_max': 'peak2'}   # no RF is trained on the notices' max
 RESTRICTED_REASON = 'Nguồn chưa có quyền công bố; chỉ nhân viên đăng nhập xem được.'

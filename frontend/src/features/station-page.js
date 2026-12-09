@@ -25,8 +25,8 @@ import {
 // Everything shown comes from /station-research/stations/{id}/*; no value is invented on missing days.
 const KIND = { MEASURED: 'đo', DERIVED: 'dẫn xuất', MODEL: 'mô hình', REANALYSIS: 'tái phân tích', GRID: 'ô lưới' };
 const AVAILABILITY = { LIVE: 'Open-Meteo trực tiếp', SNAPSHOT: 'bản lưu nghiên cứu', MODEL_TODAY: 'mô hình hôm nay', NONE: 'chưa có' };
-const STATISTIC = { at_07h: 'lúc 07h', daily_max: 'cực đại ngày', daily_mean: 'trung bình ngày', daily_value: 'giá trị ngày', hourly: 'theo giờ', bulletin_max: 'cực đại theo bản tin', app_daily_max: 'cực đại ngày theo app (chưa xác minh)', period_max: 'cực đại kỳ theo bản tin', campaign_sample: 'mẫu đợt khảo sát', app_instant: 'số đọc tức thời (app MEKONG)' };
-const STAT_LABEL = { at_07h: 'Lúc 07h', daily_max: 'Cực đại ngày (đỉnh triều)', bulletin_max: 'Cực đại theo bản tin', app_daily_max: 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', period_max: 'Cực đại kỳ theo bản tin', campaign_sample: 'Mẫu đợt khảo sát', app_instant: 'Số đọc tức thời theo app MEKONG' };
+const STATISTIC = { at_07h: 'lúc 07h', daily_max: 'cực đại ngày', daily_mean: 'trung bình ngày', daily_value: 'giá trị ngày', hourly: 'theo giờ', bulletin_max: 'cực đại theo bản tin', app_daily_max: 'cực đại ngày theo app (chưa xác minh)', period_max: 'cực đại kỳ theo bản tin', campaign_sample: 'mẫu đợt khảo sát', app_instant: 'số đọc tức thời (app MEKONG)', sampled_daily_max: 'lớn nhất trong các mốc đã thu thập' };
+const STAT_LABEL = { at_07h: 'Lúc 07h', daily_max: 'Cực đại ngày (đỉnh triều)', bulletin_max: 'Cực đại theo bản tin', app_daily_max: 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', period_max: 'Cực đại kỳ theo bản tin', campaign_sample: 'Mẫu đợt khảo sát', app_instant: 'Số đọc tức thời theo app MEKONG', sampled_daily_max: 'Lớn nhất trong các mốc đã thu thập' };
 // statistics the station really has (from the salinity variable), each its own series; never merged across kinds
 function statisticOptions(info) {
   const salinity = (info.groups || []).flatMap(g => g.variables || []).find(v => v.id === 'salinity');
@@ -730,7 +730,7 @@ function explorerSection(info) {
 }
 
 // ---------------------------------------------------------------- Layers 2 + 3 + 4 Unified Panel
-function buildStationPanel(info, latest, catalogStations) {
+function buildStationPanel(info, latest, catalogStations, appEvaluation = null) {
   const shell = node('div', undefined, 'st-panel-shell');
   const anchorToday = requestedDay || latest.today || info.station.last || new Date().toISOString().slice(0, 10);
   const initial = periodRange('day', anchorToday);
@@ -901,7 +901,24 @@ function buildStationPanel(info, latest, catalogStations) {
   continuousPane.append(toolbar, summaryBar, stageBody, paramTabs);
 
   const forecastPane = node('div', undefined, 'st-forecast-pane');
-  if (info.station.supplement) forecastPane.append(node('p', 'Điểm bổ sung nội bộ: chưa có mô hình dự báo, chỉ có số đo.', 'station-small'));
+  if (info.station.supplement) {
+    forecastPane.append(node('p', 'Các mô hình dưới đây chỉ được chấm hồi cứu, chưa dùng để phát dự báo.', 'station-small'));
+    if (appEvaluation?.metrics?.length) {
+      const table = node('table', undefined, 'station-table');
+      const head = node('tr');
+      for (const label of ['Kỳ', 'Phương pháp', 'Số mẫu', 'MAE (g/L)', 'RMSE (g/L)']) head.append(node('th', label));
+      const thead = node('thead'); thead.append(head); table.append(thead);
+      const tbody = node('tbody');
+      for (const metric of appEvaluation.metrics) {
+        const tr = node('tr');
+        for (const value of [`D+${metric.h}`, metric.model, metric.n, fmt(Number(metric.mae)), fmt(Number(metric.rmse))]) tr.append(node('td', String(value)));
+        tbody.append(tr);
+      }
+      table.append(tbody);
+      forecastPane.append(node('h3', 'Đánh giá ngoài tập học (hồi cứu)'), table,
+        node('p', 'Quan trắc app và dự đoán được lưu riêng; bảng này chỉ chấm trên các ngày kiểm tra 04–05/2026.', 'station-small'));
+    }
+  }
   else forecastPane.append(latestCards(latest), modelComparisonSection(info));
   forecastPane.hidden = true;
 
@@ -1033,8 +1050,10 @@ async function boot() {
   try {
     const stationsPromise = mountOptions.stations?.length ? Promise.resolve(mountOptions.stations) : loadCatalogStations();
     const [info, latest, catalogStations] = await Promise.all([api('/page'), api('/latest'), stationsPromise]);
+    const appEvaluation = info.station.supplement && user
+      ? await api('/app-evaluation').catch(() => null) : null;
     if (standalone) document.title = `${info.station.name} · Trang trạm`;
-    main.replaceChildren(buildStationPanel(info, latest, catalogStations));
+    main.replaceChildren(buildStationPanel(info, latest, catalogStations, appEvaluation));
   } catch (error) {
     main.replaceChildren(node('p', `Chưa đọc được trạm này: ${error.message}`));
   }

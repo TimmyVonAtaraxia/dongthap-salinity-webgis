@@ -190,8 +190,11 @@ class SeriesTests(Snapshot):
 
     def test_unknown_series_and_tampering(self):
         self.assertEqual(self.client.get(BASE + '/series/nope').status_code, 404)
-        (self.folder / 'series_open.csv.gz').write_bytes(b'x')
-        research._load.cache_clear()
+        target = self.folder / 'series_open.csv.gz'
+        stamp = target.stat().st_mtime_ns
+        self.assertEqual(self.client.get(BASE + '/series/open').status_code, 200)   # warm every cache
+        target.write_bytes(b'x')
+        os.utime(target, ns=(stamp, stamp))   # same clock tick: cache keys cannot see the change
         self.assertEqual(self.client.get(BASE + '/series/open').status_code, 503)
 
 

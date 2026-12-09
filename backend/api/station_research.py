@@ -37,7 +37,7 @@ def observations(station_id: str, internal: Internal, source: Text = None, param
 
 VarList = Annotated[str, Query(max_length=400)]
 # keep in step with station_page.SALINITY_ROWS (staging-supplement statistics are internal-only series)
-Statistic = Literal['at_07h', 'daily_max', 'bulletin_max', 'app_daily_max', 'period_max', 'campaign_sample', 'app_instant']
+Statistic = Literal['at_07h', 'daily_max', 'bulletin_max', 'app_daily_max', 'period_max', 'campaign_sample', 'app_instant', 'sampled_daily_max']
 TrendStatistic = Literal['at_07h', 'daily_max', 'bulletin_max', 'app_daily_max']   # Sông Tiền analysis
 Resolution = Literal['auto', 'hour', 'day', 'week', 'month']
 
@@ -45,6 +45,11 @@ Resolution = Literal['auto', 'hour', 'day', 'week', 'month']
 @router.get('/stations/{station_id}/page')
 def station_page_info(station_id: str, internal: Internal):
     return station_page.page(station_id, internal)
+
+
+@router.get('/stations/{station_id}/app-evaluation')
+def app_evaluation(station_id: str, internal: Internal):
+    return research.app_evaluation(station_id, internal)
 
 
 @router.get('/stations/{station_id}/latest')

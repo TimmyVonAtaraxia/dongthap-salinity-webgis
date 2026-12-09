@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -33,6 +34,10 @@ class ModelLoadingTests(unittest.TestCase):
                 self.assertEqual(loader.call_count, 2)
                 entry['model_sha256'] = models.sha256(artifact)
                 registry.write_text(json.dumps(dict(models=dict(MYTHO=entry))))
+                # Windows stamps writes from a ~15.6 ms clock; a same-size rewrite in one tick keeps the
+                # (mtime, size) signature. A real registry edit is seconds apart, so move the stamp explicitly.
+                stamp = registry.stat().st_mtime_ns + 1_000_000_000
+                os.utime(registry, ns=(stamp, stamp))
                 models.load_model('MyTho', registry)
                 self.assertNotEqual(loader.call_args_list[0].args[1], loader.call_args_list[2].args[1])
 

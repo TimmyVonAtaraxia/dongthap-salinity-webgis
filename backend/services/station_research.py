@@ -24,7 +24,7 @@ from backend.services.workspace import WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
-DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/staging_supplement_20261210'
+DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
 
 # Short display labels with diacritics for stations whose catalogue name is a long unaccented code; station_id stays the key.
 # Full names and source spellings are kept in `source_name`. Check list: owner-supplied table of 10/12/2026.
@@ -101,13 +101,15 @@ def _supplement_dir():
         return None   # explicitly disabled
     if value:
         return Path(value)
-    # a custom snapshot (tests, other builds) gets no supplement unless one is named explicitly
-    return None if os.environ.get('WEBGIS_STATION_RESEARCH_DIR') else DEFAULT_SUPPLEMENT_DIR
+    # A custom snapshot (tests, other builds) gets no supplement unless named;
+    # an explicit path to the default snapshot still reads the canonical warehouse.
+    configured = os.environ.get('WEBGIS_STATION_RESEARCH_DIR')
+    return None if configured and Path(configured).resolve() != DEFAULT_DIR.resolve() else DEFAULT_SUPPLEMENT_DIR
 
 
 @lru_cache(maxsize=4)
 def _load_supplement(folder, mtime):
-    """Internal-only staging supplement (app ĐBSCL V2 daily max, XMAN Bến Tre/Vĩnh Long, Nam Măng Thít). Checksummed.
+    """Internal-only new observations from the canonical native-unit warehouse. Checksummed.
 
     Rows keep their own source_dataset and statistic, carry `supplement='1'`, and are never interpolation anchors.
     A missing folder means no supplement; a checksum mismatch is an error (no silent partial load).
@@ -120,7 +122,19 @@ def _load_supplement(folder, mtime):
         if hashlib.sha256(data).hexdigest() != digest:
             raise WorkspaceError(503, dict(code='STAGING_SUPPLEMENT_CHECKSUM', fallback='NONE', message=name))
         raw[name] = data
-    rows = list(csv.DictReader(raw['observations.csv'].decode('utf-8').splitlines()))
+    if manifest.get('version') == 'ec_unified_20261210':
+        rows = [r for r in csv.DictReader(raw['ec_unified.csv'].decode('utf-8').splitlines())
+                if r['record_origin'] != 'base_snapshot']
+        # Preserve non-salinity app context (water level and pH) from the existing
+        # checksummed sidecar. The canonical warehouse itself contains salinity/EC only.
+        legacy = ROOT / 'data/derived/staging_supplement_20261210'
+        legacy_manifest = json.loads((legacy / 'manifest.json').read_text(encoding='utf-8'))
+        payload = (legacy / 'observations.csv').read_bytes()
+        if hashlib.sha256(payload).hexdigest() != legacy_manifest['files']['observations.csv']:
+            raise WorkspaceError(503, dict(code='STAGING_SUPPLEMENT_CHECKSUM', fallback='NONE'))
+        rows.extend(r for r in csv.DictReader(payload.decode('utf-8').splitlines()) if r['parameter'] != 'salinity')
+    else:  # custom legacy supplement used by existing research snapshots and tests
+        rows = list(csv.DictReader(raw['observations.csv'].decode('utf-8').splitlines()))
     for row in rows:
         row['supplement'] = '1'
         row['rights_class'] = 'INTERNAL'
@@ -234,9 +248,10 @@ def history(station_id, internal, source=None, parameter=None, statistic=None, d
                   'region_scope', 'mapping_status', 'duplicate_class', 'comparable_statistics', 'comparable_value', 'value_note')
     for item, r in zip(items, allowed[offset:offset + limit]):
         # EC column: measured EC or EC converted from salinity g/L (÷ 0.0064); never shown as the same thing
-        item['ec_kind'] = 'MEASURED_EC' if r['parameter'] == 'EC' else 'CONVERTED_FROM_SALINITY' if r['parameter'] == 'salinity' else None
+        item['ec_kind'] = r.get('ec_kind') or ('MEASURED_EC' if r['parameter'] == 'EC' else 'CONVERTED_FROM_SALINITY' if r['parameter'] == 'salinity' else None)
         if r.get('supplement'):   # staging supplement keeps its app/bulletin provenance on every row
-            item.update({k: r.get(k) or None for k in provenance}, supplement=True)
+            item.update({k: r.get(k) or None for k in (*provenance, 'source_references', 'sample_count', 'coverage_hours')},
+                        ec_mS_m=_number(r.get('ec_mS_m')), salinity_g_L=_number(r.get('salinity_g_L')), supplement=True)
     facets = {name: sorted({r[column] for r in (rows if internal else [x for x in rows if publication.observation_is_public(x)])})
               for name, column in (('sources', 'source_dataset'), ('statistics', 'statistic'), ('parameters', 'parameter'), ('qualities', 'quality_flag'))}
     return dict(station_id=station_id, total=len(allowed), offset=offset, items=items, withheld_rows=len(matches) - len(allowed),
@@ -272,6 +287,27 @@ def benchmark():
     return snapshot()['benchmark']
 
 
+def app_evaluation(station_id, internal):
+    """Historical out-of-training predictions; never observations or serving forecasts."""
+    if not internal:
+        raise WorkspaceError(403, 'Chỉ nhân viên được xem đánh giá từ dữ liệu app nội bộ.')
+    folder = ROOT / 'outputs/daily_research/app_salinity_20261210'
+    try:
+        manifest = json.loads((folder / 'manifest.json').read_text(encoding='utf-8'))
+        for name in ('predictions.csv', 'metrics.csv', 'selection.json'):
+            if hashlib.sha256((folder / name).read_bytes()).hexdigest() != manifest['files'][name]:
+                raise ValueError('checksum mismatch: ' + name)
+        with (folder / 'predictions.csv').open(encoding='utf-8', newline='') as stream:
+            predictions = [r for r in csv.DictReader(stream) if r['station'] == station_id]
+        with (folder / 'metrics.csv').open(encoding='utf-8', newline='') as stream:
+            metrics = [r for r in csv.DictReader(stream) if r['station'] == station_id and r['split'] == 'test']
+    except (OSError, ValueError, KeyError) as exc:
+        raise WorkspaceError(503, dict(code='APP_EVALUATION_UNAVAILABLE', fallback='NONE')) from exc
+    return dict(station_id=station_id, predictions=predictions, metrics=metrics,
+                kind='HISTORICAL_PREDICTION', evaluation_scope='OUT_OF_TRAINING_TEST',
+                note='Dự đoán hồi cứu ngoài tập học; observed là quan trắc app riêng, không phải giá trị mô hình.')
+
+
 # ------------------------------------------------------------------ time series (Son Doc drivers and representative points)
 def series_catalog(internal):
     items = [dict({k: v for k, v in s.items() if k != 'file'}, accessible=internal or s['rights_class'] == 'PUBLIC') for s in snapshot().get('series', [])]
@@ -286,8 +322,13 @@ def series_data(series_id, internal, date_from=None, date_to=None, max_points=60
     head = {k: v for k, v in meta.items() if k != 'file'}
     if meta['rights_class'] != 'PUBLIC' and not internal:
         return dict(head, points=[], withheld=True, reason='Nguồn chưa có quyền công bố; chỉ xem trong phạm vi nghiên cứu nội bộ.')
-    # the file is covered by the manifest checksum verified in _load
-    text = gzip.decompress((_dir() / meta['file']).read_bytes()).decode('utf-8').splitlines()[1:]
+    # Re-check the bytes actually read: the snapshot cache is keyed by mtime, and a rewrite inside one
+    # file-clock tick (~15.6 ms on Windows) keeps the old key, so the check in _load alone is not enough.
+    raw = (_dir() / meta['file']).read_bytes()
+    digest = data.get('manifest', {}).get('files', {}).get(meta['file'])
+    if digest is None or hashlib.sha256(raw).hexdigest() != digest:
+        raise WorkspaceError(503, dict(code='STATION_RESEARCH_SERIES_CHECKSUM', fallback='NONE', message=series_id))
+    text = gzip.decompress(raw).decode('utf-8').splitlines()[1:]
     points = []
     for line in text:
         stamp, value = line.split(',')
