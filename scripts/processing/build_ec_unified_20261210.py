@@ -11,11 +11,14 @@ import gzip
 import hashlib
 import json
 import re
+import sys
 import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 OUT = ROOT / "data/derived/ec_unified_20261210"
 BASE = ROOT / "data/derived/station_research_v2_20261204/observations.csv.gz"
 OLDER = ROOT / "data/derived/ec_unified_20261130/ec_unified.csv"
@@ -29,6 +32,8 @@ OPERATOR_GAP = [ROOT / "data/external/tiengiang_gap_notices_20261210/observed_sa
                 ROOT / "data/external/tiengiang_gap_bulletins_20261210/observed_salinity.csv"]
 OPERATOR_STATISTIC = {"tidal_peak_sáng": "tidal_peak_am", "tidal_peak_chiều": "tidal_peak_pm",
                       "spot_07h": "fixed_time_07h", "reported_max_to_morning": "max_to_morning"}
+# stems the 29/11 normalizer folds any containing name into
+TG_FOLDED = {"VAM_KENH", "RACH_MUONG", "VAM_GIONG", "HOA_DINH", "XUAN_HOA", "TAN_MY_CHANH", "LONG_HAI"}
 CLOCK = re.compile(r"(\d{1,2})\s*(?:h|giờ)\s*(\d{1,2})?")
 NEW_OLDER = {"bulletins_2016_2020_20261129", "nchmf_ocr_20261129"}
 FIELDS = ("unit", "day", "observation_date", "observation_time_local", "period_start", "period_end",
@@ -40,7 +45,7 @@ FIELDS = ("unit", "day", "observation_date", "observation_time_local", "period_s
           "comparable_value", "comparable_statistics", "linked_station_has_day", "value_note",
           "ec_mS_m", "salinity_g_L", "ec_kind",
           "record_origin", "source_references", "sample_count", "coverage_hours",
-          "source_unit", "canonical_station", "station_mapping")
+          "source_unit", "canonical_station", "station_mapping", "review_flag")
 
 
 def sha(path):
@@ -93,10 +98,37 @@ def identity(r):
             r["observation_time_local"], r["period_start"], r["period_end"], r["depth_m"])
 
 
+def clean_name(name):
+    # non-breaking spaces and doubled blanks made one bulletin label look like two names
+    return re.sub(r"\s+", " ", (name or "").replace("\xa0", " ")).strip()
+
+
 def slug(name):
     plain = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
     plain = "".join(c for c in plain if not unicodedata.combining(c))
     return re.sub(r"[^A-Z0-9]+", "_", plain.upper()).strip("_")
+
+
+def tiengiang_key(source_id, name):
+    """Snapshot 29/11 coding of a Tiền Giang station name (normalizer slug, then station_key).
+
+    The normalizer folds any name containing a known stem into that stem; that sent
+    "Vàm kênh Nguyễn Tấn Thành" (Châu Thành) to Cống Vàm Kênh (Gò Công Đông), an
+    estuary gate 20 g/L saltier. The canal mouth has its own catalogue station."""
+    from scripts.processing.build_enrichment_metadata_20261129 import station_key
+    if "NGUYEN_TAN_THANH" in slug(name or ""):
+        return "VAM_NGUYEN_TAN_THANH"
+    # The same folding sent "An Định (Cống Xuân Hòa)" to Xuân Hòa. Accept a fold only when
+    # the label before any bracket, minus a structure word, is the station name itself.
+    stem = source_id.removeprefix("TG_")
+    if stem in TG_FOLDED:
+        label = slug((name or "").split("(")[0])
+        for prefix in ("CONG_", "BEN_DO_", "VAM_", "CUA_"):
+            if label.startswith(prefix) and label != stem:
+                label = label.removeprefix(prefix)
+        if label != stem:
+            return station_key("TG_" + slug(name))
+    return station_key(source_id)
 
 
 def operator_gap_rows():
@@ -105,9 +137,6 @@ def operator_gap_rows():
     The station key rule is the one that built the research snapshot; clocks are copied as
     printed (the snapshot does not shift after-midnight clocks either). Peaks whose tide
     is not stated are skipped."""
-    import sys
-    sys.path.insert(0, str(ROOT))
-    from scripts.processing.build_enrichment_metadata_20261129 import station_key
     rows = []
     for path in OPERATOR_GAP:
         if not path.is_file():
@@ -124,13 +153,13 @@ def operator_gap_rows():
                 match = CLOCK.search(row["source_time_text"] or "")
                 if match and int(match[1]) < 24 and int(match[2] or 0) < 60:
                     clock = f"{int(match[1]):02}:{int(match[2] or 0):02}"
-            item = normalized(dict(unit=station_key(row["station_id"]), day=row["observation_time"][:10],
+            item = normalized(dict(unit=tiengiang_key(row["station_id"], row["station_name"]), day=row["observation_time"][:10],
                                    observation_date=row["observation_time"][:10], observation_time_local=clock,
                                    observation_class="OBSERVATION", statistic=statistic,
                                    parameter_family="SALINITY_REPORTED", parameter="salinity",
                                    value_native=row["value"], unit_native=row["unit"],
                                    source_dataset=dataset, source_station_id=row["station_id"],
-                                   station_name_vi=row["station_name"], quality_flag=row["quality_flag"],
+                                   station_name_vi=clean_name(row["station_name"]), quality_flag=row["quality_flag"],
                                    rights_class="INTERNAL", rights_status="public operator report; redistribution terms unknown",
                                    source_file=str(path.relative_to(ROOT)).replace("\\", "/"), source_row=str(line),
                                    source_ref=row["source_url"], captured_at_local=row["available_at"],
@@ -138,6 +167,38 @@ def operator_gap_rows():
             if item:
                 rows.append(item)
     return rows
+
+
+def flag_for_review(rows):
+    """Mark, never drop or edit, values an analysis must not take at face value.
+
+    - PM_CLOCK_AFTER_MIDNIGHT: a tidal_peak_pm printed with a clock before noon; the
+      bulletin dates it to the evening tide of D, the clock says early D+1.
+    - REPEATS_NEXT_DAY_AM: such a PM peak equals the AM peak of D+1 at the same clock;
+      counting both double-counts one tide.
+    - AM_CLOCK_AFTER_NOON: a tidal_peak_am printed with an afternoon clock; the label is
+      the bulletin's tide order, not the time of day.
+    - SALINITY_ABOVE_SEAWATER: above 35 g/L; check against the source bulletin."""
+    from datetime import date, timedelta
+    am = {(r["canonical_station"], r["day"], r["observation_time_local"], r["salinity_g_L"])
+          for r in rows if r["statistic"] == "tidal_peak_am"}
+    counts = Counter()
+    for r in rows:
+        flags = []
+        clock = r["observation_time_local"]
+        hour = int(clock[:2]) if clock[:2].isdigit() else None
+        if r["statistic"] == "tidal_peak_pm" and hour is not None and hour < 12:
+            flags.append("PM_CLOCK_AFTER_MIDNIGHT")
+            nxt = (date.fromisoformat(r["day"]) + timedelta(days=1)).isoformat()
+            if (r["canonical_station"], nxt, clock, r["salinity_g_L"]) in am:
+                flags.append("REPEATS_NEXT_DAY_AM")
+        if r["statistic"] == "tidal_peak_am" and hour is not None and hour >= 12:
+            flags.append("AM_CLOCK_AFTER_NOON")
+        if r["salinity_g_L"] != "" and float(r["salinity_g_L"]) > 35:
+            flags.append("SALINITY_ABOVE_SEAWATER")
+        r["review_flag"] = ";".join(flags)
+        counts.update(flags)
+    return counts
 
 
 def resolve_stations(rows, catalog):
@@ -237,6 +298,9 @@ def build(out=OUT):
         name = row["station_name_raw"]
         possible = names.get(slug(name), set())
         unit = next(iter(possible)) if len(possible) == 1 else slug(name)
+        if len(possible) != 1 and row["source_id"].startswith("TG_"):
+            from scripts.normalize_tiengiang_dry_bulletins_20261129 import slug as tg_slug
+            unit = tiengiang_key(tg_slug(name), name)
         day = row["peak_date_local"] or row["window_end_local"][:10]
         item = normalized(dict(unit=unit, day=day, observation_date=day,
                                observation_time_local=row["peak_time_local"],
@@ -307,6 +371,7 @@ def build(out=OUT):
                                   other_source=row["source_dataset"], other_value=row["value_native"],
                                   reason="source priority: research snapshot, older release, staging; review required"))
     rows = sorted(kept.values(), key=lambda r: (r["unit"], r["day"], r["statistic"], r["observation_time_local"], r["source_dataset"]))
+    review_counts = flag_for_review(rows)
     def write(name, data, fields):
         with (out / name).open("w", encoding="utf-8", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
@@ -347,6 +412,7 @@ def build(out=OUT):
     manifest = dict(version="ec_unified_20261210", timezone="Asia/Ho_Chi_Minh", rows=len(rows),
                     input_rows=len(candidates), duplicate_rows=len(duplicates), conflicting_rows=len(conflicts),
                     station_mapping=dict(sorted(mapping_counts.items())),
+                    review_flags=dict(sorted(review_counts.items())),
                     source_sha256={str(p.relative_to(ROOT)): sha(p) for p in
                                    (BASE, OLDER, SUPPLEMENT, SUPPLEMENT_STATIONS, PUBLIC_CSV, PUBLIC_HTTP, ALIASES, *OPERATOR_GAP,
                                     *sorted((PUBLIC_HTTP.parent / 'raw').glob('*.html')))},

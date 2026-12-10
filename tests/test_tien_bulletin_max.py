@@ -13,9 +13,10 @@ from backend.services import tien_river_analysis as tien
 from scripts.normalize_tiengiang_dry_bulletins_20261129 import reporting_date, stated_window
 
 EXPECTED_2024 = {'CAU_TRUONG_CHINH_TRI': 110, 'CHOLACH': 50, 'HOADINH': 74, 'LONG_HAI': 37, 'TAN_MY_CHANH': 132, 'VAM_GIONG': 84}
-# 2025 now includes the operator notices fetched 10/12/2026 (Jan-Apr 2025) besides the two 29/11 notices
+# 2025 now includes the operator notices fetched 10/12/2026 (Jan-Apr 2025) besides the two 29/11 notices;
+# the 17 'Vàm kênh Nguyễn Tấn Thành' days once filed under VAM_KENH belong to VAM_NGUYEN_TAN_THANH
 EXPECTED_2025 = {'CAU_TRUONG_CHINH_TRI': 48, 'CHOLACH': 2, 'HOADINH': 112, 'LONG_HAI': 7, 'TAN_MY_CHANH': 98,
-                 'VAM_GIONG': 112, 'VAM_KENH': 17}
+                 'VAM_GIONG': 112}
 URL = '/api/v1/workspace/station-research/tien-analysis/monthly-trends'
 
 

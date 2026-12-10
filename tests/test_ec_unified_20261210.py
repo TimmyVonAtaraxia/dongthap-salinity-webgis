@@ -1,4 +1,5 @@
 import csv
+from collections import Counter
 import json
 import unittest
 from pathlib import Path
@@ -44,7 +45,9 @@ class NativeWarehouseTests(unittest.TestCase):
             rows = list(csv.DictReader(stream))
         moved = {(r['source_unit'], r['unit'], r['station_mapping']) for r in rows if r['source_unit'] != r['unit']}
         self.assertIn(('SON_DOC', 'SONDOC', 'CATALOG_SOURCE_CODE'), moved)
-        self.assertIn(('CONG_XUAN_HOA_XA_XUAN_DONG_HUYEN_CHO_GAO', 'XUAN_HOA', 'ALIAS_TABLE'), moved)
+        # Tiền Giang PCTT names now take the snapshot station rule before resolution
+        self.assertTrue([r for r in rows if r['record_origin'] == 'user_csv' and r['unit'] == 'XUAN_HOA'
+                         and r['source_station_id'].startswith('Cống Xuân Hoà (xã Xuân Đông')])
         self.assertIn(('GIAO_HOA', 'XMAN_GIAO_HOA', 'UNIQUE_NAME'), moved)
         units = {r['unit'] for r in rows}
         # different places keep their own code; candidates without evidence are not merged
@@ -67,6 +70,26 @@ class NativeWarehouseTests(unittest.TestCase):
         units = {r['unit'] for r in rows}
         self.assertIn('CONG_GIA_THUAN_XA_GIA_THUAN_HUYEN_GO_CONG_DONG', units)  # candidate, not merged
         self.assertTrue({r['day'][:4] for r in rows} >= {'2022', '2023', '2025', '2026'})
+
+    def test_audit_fixes_10_12(self):
+        with (OUT / 'ec_unified.csv').open(encoding='utf-8', newline='') as stream:
+            rows = list(csv.DictReader(stream))
+        # Nguyễn Tấn Thành canal mouth is not the Vàm Kênh estuary gate
+        self.assertFalse([r for r in rows if r['unit'] == 'VAM_KENH' and 'Tấn Thành' in r['station_name_vi']])
+        self.assertTrue([r for r in rows if r['unit'] == 'VAM_NGUYEN_TAN_THANH' and 'Tấn Thành' in r['station_name_vi']])
+        self.assertFalse([r for r in rows if ' ' in r['station_name_vi']])
+        # one Cống số 1: notice code kept, analysis key shared with the bulletin code
+        self.assertEqual({r['canonical_station'] for r in rows if r['unit'] == 'CONG_SO_1_XA_BINH_PHUC_NHUT_HUYEN_CHO_GAO'},
+                         {'CONG_SO_1_ST'})
+        # Tiền Giang PCTT transcriptions use the snapshot station rule, not one-off codes
+        units = {r['unit'] for r in rows}
+        self.assertNotIn('CAU_CHO_GAO_THI_TRAN_CHO_GAO_HUYEN_CHO_GAO', units)
+        flags = Counter(f for r in rows for f in r['review_flag'].split(';') if f)
+        self.assertEqual(flags['REPEATS_NEXT_DAY_AM'], 227)
+        self.assertEqual(flags['PM_CLOCK_AFTER_MIDNIGHT'] + flags['AM_CLOCK_AFTER_NOON'], 1336)
+        self.assertEqual(flags['SALINITY_ABOVE_SEAWATER'], 4)
+        # flags never change a value
+        self.assertEqual(len(rows), 47238)
 
     def test_internal_history_and_rights(self):
         rows = station_research.history('APP_MYTHO', True, statistic='app_daily_max', limit=2)
