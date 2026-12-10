@@ -12,6 +12,7 @@ import { seriesChart, splitSeries, stationMatches, mapCounts, CAPABILITY_TEXT, S
 import { LABEL_TEXT, resultLine } from './research-public.js';
 import { compareChart } from './compare-chart.js';
 import { ecWarningLevel } from './gated-waterways.js';
+import { streakPieces, STREAK_LEGEND } from './station-streaks.js';
 
 // Research station catalogue on the observation map: positions, rights-checked history, survey, gauge and model points.
 // Marker shapes never mix: circle = salinity station, diamond = survey campaign point, triangle = gauge, square = model cell.
@@ -30,13 +31,15 @@ const LAYER_STYLES = {
   MODEL: shape(4, Math.PI / 4, 'rgba(255,255,255,.7)', '#475569', 6),
 };
 const greyStyle = () => new Style({ image: new Circle({ radius: 4.5, fill: new Fill({ color: '#94a3b8' }), stroke: new Stroke({ color: '#fff', width: 1.5 }) }) });
+const DAY_COLORS = { safe: '#10b981', caution: '#f59e0b', risk: '#ef4444', unknown: '#94a3b8' };
+const rgba = (hex, alpha) => `rgba(${[1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(',')},${alpha})`;
 const vi = (value, digits = 2) => Number(value).toLocaleString('vi-VN', { maximumFractionDigits: digits });
 const option = (value, label) => { const element = node('option', label); element.value = value; return element; };
 
 export function createStationResearch(map, target, externalLayers = {}) {
-  const sources = Object.fromEntries(['stations', 'anchors', 'forecast', 'reach', 'survey', 'gauge', 'model'].map(name => [name, new VectorSource()]));
-  const ORDER = { reach: 20, survey: 22, gauge: 22, model: 22, anchors: 23, stations: 24, forecast: 25 };
-  const layers = Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, new VectorLayer({ source, zIndex: ORDER[name], visible: name === 'stations' })]));
+  const sources = Object.fromEntries(['streaks', 'stations', 'anchors', 'forecast', 'reach', 'survey', 'gauge', 'model'].map(name => [name, new VectorSource()]));
+  const ORDER = { streaks: 19, reach: 20, survey: 22, gauge: 22, model: 22, anchors: 23, stations: 24, forecast: 25 };
+  const layers = Object.fromEntries(Object.entries(sources).map(([name, source]) => [name, new VectorLayer({ source, zIndex: ORDER[name], visible: name === 'stations' || name === 'streaks' })]));
   Object.values(layers).forEach(layer => map.addLayer(layer));
   const host = target?.parentElement;
   const doc = target?.ownerDocument;
@@ -194,11 +197,27 @@ export function createStationResearch(map, target, externalLayers = {}) {
     return catalog.stations.filter(s => stationMatches(s, { scope: scope.value, branch: branch.value, text: search.value }));
   }
 
+  // Streaks follow the day's values, not the catalogue filter: the day layer draws those stations whatever the filter is.
+  function renderStreaks() {
+    if (!frame?.observation_date) return;
+    for (const station of catalog.stations) {
+      const reading = frame.daily_station_observations?.find(r => r.station === station.station_id);
+      // only with a value at this station on the chosen day; the colour is that value, never a value between stations
+      if (!station.location || !station.streak || !Number.isFinite(reading?.ec_mS_m) || reading?.value_withheld) continue;
+      const color = DAY_COLORS[ecWarningLevel(reading.ec_mS_m, frame.thresholds)];
+      for (const piece of streakPieces(station.streak.coordinates, station.streak.station_fraction)) {
+        const line = new Feature({ geometry: new LineString(piece.coordinates.map(p => fromLonLat(p))), streakStation: station.station_id });
+        line.setStyle(new Style({ stroke: new Stroke({ color: rgba(color, piece.alpha), width: 5, lineCap: 'butt', lineDash: [10, 4] }) }));
+        sources.streaks.addFeature(line);
+      }
+    }
+  }
+
   function render() {
     if (!catalog) return;
-    if (frame?.observation_date) legend.textContent='Màu trạm theo ngưỡng cảnh báo của ngày đang xem: xanh / vàng / đỏ; xám là chưa có giá trị. Tọa độ và nguồn giữ nguyên trạng thái xác minh trong hồ sơ.';
+    if (frame?.observation_date) legend.textContent=`Màu trạm theo ngưỡng cảnh báo của ngày đang xem: xanh / vàng / đỏ; xám là chưa có giá trị. Tọa độ và nguồn giữ nguyên trạng thái xác minh trong hồ sơ. ${STREAK_LEGEND}`;
     const items = filtered().sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-    sources.stations.clear(); sources.anchors.clear();
+    sources.stations.clear(); sources.anchors.clear(); sources.streaks.clear();
     const anchorIds = new Set(Object.values(catalog.systems).flatMap(s => s.anchors));
     for (const station of items) {
       if (!station.location && station.display_location) {
@@ -219,12 +238,13 @@ export function createStationResearch(map, target, externalLayers = {}) {
       // in day mode a station without a value that day is grey; observed and model markers are drawn on top by the day layer
       const missing = frame?.observation_date && !frame.daily_station_observations?.some(r => r.station === station.station_id);
       const reading=frame?.daily_station_observations?.find(r=>r.station===station.station_id);
-      const color={safe:'#10b981',caution:'#f59e0b',risk:'#ef4444',unknown:'#94a3b8'}[ecWarningLevel(reading?.ec_mS_m,frame?.thresholds)];
+      const color=DAY_COLORS[ecWarningLevel(reading?.ec_mS_m,frame?.thresholds)];
       const style = frame?.observation_date ? new Style({image:new Circle({radius:5.5,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:1.5})})}) : stationStyle(station.location.coordinate_quality);
       if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -14, font: '600 12px "Be Vietnam Pro", sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: '#fff', width: 3 }) }));
       feature.setStyle(style);
       sources.stations.addFeature(feature);
     }
+    renderStreaks();
     const placed = items.filter(s => s.location).length;
     const displayOnly = items.filter(s => !s.location && s.display_location).length;
     renderForecastMarkers();
@@ -381,7 +401,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
     stationAt(event) { return map.forEachFeatureAtPixel(event.pixel, f => f.get('researchStation') || f.get('forecastStation') || null,
       { layerFilter: layer => [layers.stations, layers.anchors, layers.forecast].includes(layer), hitTolerance: 8 }); },
     setFrame(value) { frame = value; render(); updateCounter(); },
-    setStationsVisible(visible) { layers.stations.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
+    setStationsVisible(visible) { layers.stations.setVisible(visible); layers.streaks.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
     showStation(id) { const station = catalog?.stations.find(s => s.station_id === id); if (station) show(station); },
     async showStationHistory(id) {
       if (!catalog) {

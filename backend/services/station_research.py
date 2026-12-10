@@ -28,6 +28,8 @@ DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
 # Owner-approved coordinates for catalogue stations the locked snapshot has none for (APPROXIMATE, 10/12/2026).
 # Rows still PENDING_OWNER_REVIEW in these files are ignored.
 COORDINATE_OVERLAY_DIR = ROOT / 'data/metadata/stations/station_coordinate_candidates_20261210'
+# Display-only streaks along the nearest OSM waterway for stations off the Tiền chainage (scripts/spatial/build_station_streaks.py).
+STATION_STREAKS = ROOT / 'data/spatial/river_network/station_streaks_20261210/streaks.geojson'
 DEFAULT_COORDINATE_OVERLAYS = tuple(COORDINATE_OVERLAY_DIR / name for name in ('candidates.csv', 'candidates_batch2.csv', 'candidates_batch3.csv'))
 
 # Short display labels with diacritics for stations whose catalogue name is a long unaccented code; station_id stays the key.
@@ -259,11 +261,26 @@ def snapshot():
 
 
 # ------------------------------------------------------------------ catalogue and history
+@lru_cache(maxsize=2)
+def _streaks(path=STATION_STREAKS):
+    if not path.is_file():
+        return {}
+    features = json.loads(path.read_text(encoding='utf-8'))['features']
+    return {f['properties']['station']: dict(coordinates=f['geometry']['coordinates'], station_fraction=f['properties']['station_fraction'],
+                                             waterway=f['properties']['waterway'], waterway_name=f['properties']['name'])
+            for f in features}
+
+
 def catalog(internal):
     data = snapshot()
     stations = []
+    streaks = _streaks()
     for s in data['stations'].values():
         item = dict(s)
+        # A streak is drawn only around a station with an approved `location` and no Tiền chainage, coloured with that
+        # station's own value; it never carries a value between stations.
+        if item.get('location') and item.get('chainage_km') is None and item['station_id'] in streaks:
+            item['streak'] = streaks[item['station_id']]
         item['history_access'] = 'PUBLIC' if s['public_rows'] == s['rows'] else ('PARTLY_PUBLIC' if s['public_rows'] else 'INTERNAL')
         stations.append(item)
     systems = {k: dict(label=v['label'], anchors=v['anchors']) for k, v in data['systems'].items()}
