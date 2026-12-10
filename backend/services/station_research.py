@@ -191,23 +191,29 @@ def _apply_coordinate_overlay(data, paths):
     Only rows with review_state OWNER_APPROVED are used, and a snapshot coordinate is never replaced. The point is for
     the catalogue and the station markers only: interpolation anchors, chainage and Expanded eligibility come from the
     locked snapshot (base_snapshot) and do not change.
+
+    DISPLAY_ONLY points (a market, commune centre or office, not the measuring point) go to `display_location`, never
+    to `location`, so every distance, chainage, nearest-cell or "has a position" computation that reads `location`
+    leaves them out. Only the map draws them, with their own marker.
     """
     rows = [r for path in paths for r in csv.DictReader(Path(path).read_text(encoding='utf-8').splitlines())]
     stations = dict(data['stations'])
     applied = []
     for r in rows:
         station = stations.get(r['station_id'])
-        if r['review_state'] != 'OWNER_APPROVED' or station is None or station.get('location'):
+        if r['review_state'] != 'OWNER_APPROVED' or station is None or station.get('location') or station.get('display_location'):
             continue
         station = dict(station)
-        station['location'] = dict(candidate_id=r['candidate_id'], lat=float(r['lat']), lon=float(r['lon']),
+        key = 'display_location' if r['coordinate_quality'] == 'DISPLAY_ONLY' else 'location'
+        station[key] = dict(candidate_id=r['candidate_id'], lat=float(r['lat']), lon=float(r['lon']),
                                    coordinate_quality=r['coordinate_quality'], location_kind=r['evidence'],
                                    original_review_state=r['review_state'], link_status='NONE', source=r['source'],
-                                   basis='tọa độ ứng viên chủ dự án duyệt 10/12/2026; không phải mốc nội suy',
+                                   basis=('vị trí chỉ để hiển thị (chợ, tâm xã hoặc văn phòng), không phải điểm đo; không dùng tính khoảng cách' if key == 'display_location'
+                                          else 'tọa độ ứng viên chủ dự án duyệt 10/12/2026; không phải mốc nội suy'),
                                    province=r['province'], boundary_km=float(r['boundary_km']), overlay=True)
         expanded = dict(station.get('expanded') or {})
         reasons = [x for x in expanded.get('reasons', []) if x != 'NO_COORDINATE']
-        expanded.update(eligible=False, reasons=reasons + ['COORDINATE_NOT_IN_SNAPSHOT'])
+        expanded.update(eligible=False, reasons=reasons + ['DISPLAY_ONLY_POSITION' if key == 'display_location' else 'COORDINATE_NOT_IN_SNAPSHOT'])
         station['expanded'] = expanded
         stations[r['station_id']] = station
         applied.append(r['station_id'])

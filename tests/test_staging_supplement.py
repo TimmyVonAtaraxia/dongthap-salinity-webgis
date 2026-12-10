@@ -101,7 +101,9 @@ class StagingSupplementTests(unittest.TestCase):
     def test_supplement_latest_has_no_rf_tide_and_hides_values_from_anonymous(self):
         staff = self.P.latest('MEKONG_CONG_XUAN_HOA_CG_TG', True)
         items = [i for g in staff['groups'] for i in g['items']]
-        self.assertFalse({i['variable'] for i in items} & {'rf_today', 'tide_max', 'tide_range', 'meteo_temp'})
+        # Weather now joins: the buoy has an owner-approved APPROXIMATE position since 10/12/2026 (alias of Cống Xuân Hòa).
+        # Model (RF) and tide items still never appear for a supplement station.
+        self.assertFalse({i['variable'] for i in items} & {'rf_today', 'tide_max', 'tide_range'})
         self.assertIsNone(staff['near_realtime_summary']['rf_today_g_l'])
         for sid in ('MEKONG_CONG_XUAN_HOA_CG_TG', 'APP_MYTHO', 'NMT_MT3'):
             anon = self.P.latest(sid, False)

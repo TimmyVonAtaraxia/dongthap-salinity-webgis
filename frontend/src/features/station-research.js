@@ -16,6 +16,9 @@ import { ecWarningLevel } from './gated-waterways.js';
 // Research station catalogue on the observation map: positions, rights-checked history, survey, gauge and model points.
 // Marker shapes never mix: circle = salinity station, diamond = survey campaign point, triangle = gauge, square = model cell.
 const QUALITY = { VERIFIED: ['#0f4c5c', '#fff'], APPROXIMATE: ['#0d9488', '#fff'], PENDING: ['#fff', '#b45309'] };
+// DISPLAY_ONLY: owner-approved display position (market, commune centre, office), never the measuring point.
+// Hollow grey dashed ring; drawn from `display_location`, which no distance, chainage or interpolation code reads.
+const displayOnlyStyle = () => new Style({ image: new Circle({ radius: 5.5, fill: new Fill({ color: 'rgba(255,255,255,0.15)' }), stroke: new Stroke({ color: '#64748b', width: 2, lineDash: [2, 3] }) }) });
 const stationStyle = quality => {
   const [fill, stroke] = QUALITY[quality] || QUALITY.PENDING;
   return new Style({ image: new Circle({ radius: 5.5, fill: new Fill({ color: fill }), stroke: new Stroke({ color: stroke, width: 2, lineDash: quality === 'PENDING' ? [3, 2] : undefined }) }) });
@@ -77,7 +80,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
   const count = node('p', '', 'research-count');
   const list = node('ul', undefined, 'research-list');
   const detail = node('div', undefined, 'research-detail');
-  const legend = node('p', 'Màu trạm theo chất lượng tọa độ: đậm = đã xác minh · xanh = gần đúng · viền cam đứt = chờ xác minh. Duyệt cho nghiên cứu không phải xác minh.', 'research-legend');
+  const legend = node('p', 'Màu trạm theo chất lượng tọa độ: đậm = đã xác minh · xanh = gần đúng · viền cam đứt = chờ xác minh · vòng xám rỗng đứt = vị trí chỉ để hiển thị (chợ, tâm xã, văn phòng; không dùng tính khoảng cách, lý trình, nội suy). Duyệt cho nghiên cứu không phải xác minh.', 'research-legend');
   const close = node('button', 'Đóng'); close.type = 'button';
   const benchmarkBox = node('details'); benchmarkBox.append(node('summary', 'Kết quả kiểm định nội suy (bỏ một trạm)'));
   const benchmarkBody = node('div'); benchmarkBox.append(benchmarkBody);
@@ -198,6 +201,14 @@ export function createStationResearch(map, target, externalLayers = {}) {
     sources.stations.clear(); sources.anchors.clear();
     const anchorIds = new Set(Object.values(catalog.systems).flatMap(s => s.anchors));
     for (const station of items) {
+      if (!station.location && station.display_location) {
+        const shown = new Feature({ geometry: new Point(fromLonLat([station.display_location.lon, station.display_location.lat])), researchStation: station });
+        const style = displayOnlyStyle();
+        if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -14, font: '600 12px "Be Vietnam Pro", sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: '#fff', width: 3 }) }));
+        shown.setStyle(style);
+        sources.stations.addFeature(shown);
+        continue;
+      }
       if (!station.location) continue;
       if (anchorIds.has(station.station_id)) {
         const ring = new Feature({ geometry: new Point(fromLonLat([station.location.lon, station.location.lat])), researchStation: station });
@@ -215,11 +226,12 @@ export function createStationResearch(map, target, externalLayers = {}) {
       sources.stations.addFeature(feature);
     }
     const placed = items.filter(s => s.location).length;
+    const displayOnly = items.filter(s => !s.location && s.display_location).length;
     renderForecastMarkers();
-    count.textContent = `${items.length} trạm · ${placed} có vị trí trên bản đồ · ${items.length - placed} chưa có tọa độ (vẫn tra cứu được) · ${items.filter(s => s.capabilities.E).length} có thể làm neo`;
+    count.textContent = `${items.length} trạm · ${placed} có vị trí trên bản đồ · ${displayOnly} vị trí chỉ để hiển thị · ${items.length - placed - displayOnly} chưa có tọa độ (vẫn tra cứu được) · ${items.filter(s => s.capabilities.E).length} có thể làm neo`;
     updateCounter();
     list.replaceChildren(...items.map(station => {
-      const button = node('button', `${station.name} · ${station.branch || 'chưa rõ nhánh'} · ${vi(station.days, 0)} ngày${station.location ? '' : ' · chưa có tọa độ'}`);
+      const button = node('button', `${station.name} · ${station.branch || 'chưa rõ nhánh'} · ${vi(station.days, 0)} ngày${station.location ? '' : station.display_location ? ' · vị trí chỉ để hiển thị' : ' · chưa có tọa độ'}`);
       button.type = 'button'; button.setAttribute('aria-pressed', String(selected === station.station_id));
       button.addEventListener('click', () => show(station, true));
       const item = node('li'); item.append(button); return item;

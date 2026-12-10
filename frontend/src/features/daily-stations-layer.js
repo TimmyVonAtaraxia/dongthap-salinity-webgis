@@ -20,6 +20,7 @@ const EXCLUSION_TEXT = {
   NOT_ON_ANY_ROUTE: 'không nằm trên tuyến nào (khác phân lưu)',
   COINCIDENT_ANCHOR_POSITION: 'trùng vị trí với neo khác trên tuyến',
   NO_COORDINATE: 'chưa có tọa độ',
+  DISPLAY_ONLY_POSITION: 'vị trí chỉ để hiển thị, không phải điểm đo',
   COORDINATE_NOT_IN_SNAPSHOT: 'tọa độ gần đúng mới duyệt, chưa đưa vào mạng sông nội suy',
   COMMUNE_REFERENCE_ONLY: 'chỉ có tọa độ cấp xã',
   FAR_FROM_RIVER_NETWORK: 'cách mạng sông trên 2 km',

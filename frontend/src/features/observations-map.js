@@ -326,7 +326,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được số liệu tổng hợp: ${error.message}`; });
     }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
-    if (move && station.location) map.getView().animate({ center: fromLonLat([station.location.lon, station.location.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
+    const place = station.location || station.display_location;
+    if (move && place) map.getView().animate({ center: fromLonLat([place.lon, place.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
     const picker = document.getElementById('mapStationPicker');

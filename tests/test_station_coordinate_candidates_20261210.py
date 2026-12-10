@@ -39,20 +39,41 @@ class CoordinateCandidatesTests(unittest.TestCase):
         base = station_research.base_snapshot()['stations']
         self.assertTrue(all(base[sid]['location'] is None for sid in IDS))
 
-    def test_batch2_only_owner_decisions_are_applied(self):
+    def test_batch2_owner_decisions(self):
         rows = list(csv.DictReader(BATCH2.open(encoding='utf-8')))
         self.assertEqual(len(rows), 55)
-        approved = {r['station_id'] for r in rows if r['review_state'] == 'OWNER_APPROVED'}
-        self.assertEqual(approved, {'APP_MYTHO'})
         stations = {s['station_id']: s for s in station_research.catalog(True)['stations']}
         app, mrc = stations['APP_MYTHO']['location'], stations['MYTHO']['location']
         self.assertEqual((app['lat'], app['lon']), (mrc['lat'], mrc['lon']))
-        self.assertEqual(app['coordinate_quality'], 'APPROXIMATE')
         self.assertEqual(mrc['coordinate_quality'], 'VERIFIED')
         for r in rows:
-            if r['review_state'] != 'OWNER_APPROVED':
-                self.assertIsNone(stations[r['station_id']]['location'], r['station_id'])
+            s = stations[r['station_id']]
+            if r['tier'] in ('A', 'B', 'ALIAS') or r['station_id'] == 'APP_MYTHO':
+                self.assertEqual((r['review_state'], r['coordinate_quality']), ('OWNER_APPROVED', 'APPROXIMATE'))
+                self.assertEqual(s['location']['coordinate_quality'], 'APPROXIMATE', r['station_id'])
+                self.assertNotIn('display_location', s)
+            elif r['tier'] == 'C':
+                self.assertEqual((r['review_state'], r['coordinate_quality']), ('OWNER_APPROVED', 'DISPLAY_ONLY'))
+                # never a `location`: distance, chainage, nearest-cell and interpolation code read only `location`
+                self.assertIsNone(s['location'], r['station_id'])
+                self.assertEqual(s['display_location']['coordinate_quality'], 'DISPLAY_ONLY')
+                self.assertFalse(s['expanded']['eligible'])
+                self.assertIn('DISPLAY_ONLY_POSITION', s['expanded']['reasons'])
+                self.assertIsNone(s.get('chainage_km'))
+            else:
+                self.assertEqual(r['review_state'], 'NO_CANDIDATE')
+                self.assertIsNone(s['location'], r['station_id'])
+                self.assertNotIn('display_location', s)
+        self.assertEqual(sum(r['tier'] == 'C' for r in rows), 9)
+        self.assertEqual(sum(r['review_state'] == 'NO_CANDIDATE' for r in rows), 13)
 
+    def test_display_only_points_stay_out_of_the_snapshot(self):
+        base = station_research.base_snapshot()['stations']
+        rows = [r for r in csv.DictReader(BATCH2.open(encoding='utf-8')) if r['coordinate_quality'] == 'DISPLAY_ONLY']
+        for r in rows:   # MEKONG app buoys are supplement-only stations, absent from the locked snapshot
+            station = base.get(r['station_id'], {})
+            self.assertIsNone(station.get('location'))
+            self.assertNotIn('display_location', station)
 
 if __name__ == '__main__':
     unittest.main()
