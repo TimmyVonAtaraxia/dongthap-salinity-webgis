@@ -68,7 +68,9 @@ class StagingSupplementTests(unittest.TestCase):
         ids = {v['id'] for g in page['groups'] for v in g['variables'] if v['first']}
         self.assertEqual(ids, {'salinity', 'ec', 'app_salinity_marks', 'app_ph', 'app_water_level'})
         data = self.P.continuous_dataset('MEKONG_TAN_NHUAN_DONG_CT_DT', True, '2026-12-01', '2026-12-10', 'day', 'app_instant')
-        self.assertEqual((data['summary']['tide_buckets'], data['summary']['meteo_days']), (0, 0))
+        self.assertEqual(data['summary']['tide_buckets'], 0)
+        # the buoy has an owner-approved APPROXIMATE location since batch 3 (10/12/2026), so the nearest weather cell joins
+        self.assertGreater(data['summary']['meteo_days'], 0)   # count depends on which weather days the cache holds
 
     def test_mekong_batch2_marks_integrated_once_with_right_units(self):
         xh = [r for r in self.rows if r['unit'] == 'MEKONG_CONG_XUAN_HOA_CG_TG']

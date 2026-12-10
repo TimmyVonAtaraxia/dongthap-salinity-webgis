@@ -28,7 +28,7 @@ DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
 # Owner-approved coordinates for catalogue stations the locked snapshot has none for (APPROXIMATE, 10/12/2026).
 # Rows still PENDING_OWNER_REVIEW in these files are ignored.
 COORDINATE_OVERLAY_DIR = ROOT / 'data/metadata/stations/station_coordinate_candidates_20261210'
-DEFAULT_COORDINATE_OVERLAYS = (COORDINATE_OVERLAY_DIR / 'candidates.csv', COORDINATE_OVERLAY_DIR / 'candidates_batch2.csv')
+DEFAULT_COORDINATE_OVERLAYS = tuple(COORDINATE_OVERLAY_DIR / name for name in ('candidates.csv', 'candidates_batch2.csv', 'candidates_batch3.csv'))
 
 # Short display labels with diacritics for stations whose catalogue name is a long unaccented code; station_id stays the key.
 # Full names and source spellings are kept in `source_name`. Check list: owner-supplied table of 10/12/2026.
