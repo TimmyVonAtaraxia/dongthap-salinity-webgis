@@ -3,6 +3,7 @@ import csv
 import json
 import os
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,10 +68,11 @@ class StagingSupplementTests(unittest.TestCase):
         page = self.P.page('MEKONG_TAN_NHUAN_DONG_CT_DT', True)
         ids = {v['id'] for g in page['groups'] for v in g['variables'] if v['first']}
         self.assertEqual(ids, {'salinity', 'ec', 'app_salinity_marks', 'app_ph', 'app_water_level'})
-        data = self.P.continuous_dataset('MEKONG_TAN_NHUAN_DONG_CT_DT', True, '2026-12-01', '2026-12-10', 'day', 'app_instant')
+        with patch.dict(os.environ, WEBGIS_RESEARCH_MODE='snapshot'):   # archive CSV only; the live DB grows every day
+            data = self.P.continuous_dataset('MEKONG_TAN_NHUAN_DONG_CT_DT', True, '2026-12-01', '2026-12-10', 'day', 'app_instant')
         self.assertEqual(data['summary']['tide_buckets'], 0)
         # the buoy has an owner-approved APPROXIMATE location since batch 3 (10/12/2026), so the nearest weather cell joins
-        self.assertGreater(data['summary']['meteo_days'], 0)   # count depends on which weather days the cache holds
+        self.assertEqual(data['summary']['meteo_days'], 6)   # archive CSV ends 2026-12-06
 
     def test_mekong_batch2_marks_integrated_once_with_right_units(self):
         xh = [r for r in self.rows if r['unit'] == 'MEKONG_CONG_XUAN_HOA_CG_TG']

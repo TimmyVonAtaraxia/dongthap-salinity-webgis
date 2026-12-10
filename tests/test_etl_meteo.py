@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+import os
 import unittest
+from unittest import mock
 import uuid
 
 import pandas as pd
@@ -155,7 +157,9 @@ class TestTransformAndFeatures(unittest.TestCase):
 class TestPostgresLoaderRolledBack(unittest.TestCase):
     def test_idempotent_upsert_and_append_only_snapshot(self):
         try:
-            conn = connect_pg()
+            # connect_pg loads .env into os.environ; keep that out of later tests in the same process
+            with mock.patch.dict(os.environ):
+                conn = connect_pg()
         except Exception as exc:
             self.skipTest(f"PostgreSQL unavailable: {exc}")
             return
