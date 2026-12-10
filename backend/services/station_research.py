@@ -25,6 +25,8 @@ from backend.services.workspace import WorkspaceError
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
 DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
+# Owner-approved coordinates for catalogue stations the locked snapshot has none for (APPROXIMATE, 10/12/2026).
+DEFAULT_COORDINATE_OVERLAY = ROOT / 'data/metadata/stations/station_coordinate_candidates_20261210/candidates.csv'
 
 # Short display labels with diacritics for stations whose catalogue name is a long unaccented code; station_id stays the key.
 # Full names and source spellings are kept in `source_name`. Check list: owner-supplied table of 10/12/2026.
@@ -171,12 +173,51 @@ def _merge_supplement(base, supplement):
     return out
 
 
+def _overlay_path():
+    value = os.environ.get('WEBGIS_COORDINATE_OVERLAY')
+    if value == '':
+        return None   # explicitly disabled
+    if value:
+        return Path(value)
+    configured = os.environ.get('WEBGIS_STATION_RESEARCH_DIR')
+    return None if configured and Path(configured).resolve() != DEFAULT_DIR.resolve() else DEFAULT_COORDINATE_OVERLAY
+
+
+def _apply_coordinate_overlay(data, path):
+    """Place catalogue stations that have no snapshot coordinate at an owner-approved point.
+
+    Only rows with review_state OWNER_APPROVED are used, and a snapshot coordinate is never replaced. The point is for
+    the catalogue and the station markers only: interpolation anchors, chainage and Expanded eligibility come from the
+    locked snapshot (base_snapshot) and do not change.
+    """
+    rows = list(csv.DictReader(Path(path).read_text(encoding='utf-8').splitlines()))
+    stations = dict(data['stations'])
+    applied = []
+    for r in rows:
+        station = stations.get(r['station_id'])
+        if r['review_state'] != 'OWNER_APPROVED' or station is None or station.get('location'):
+            continue
+        station = dict(station)
+        station['location'] = dict(candidate_id=r['candidate_id'], lat=float(r['lat']), lon=float(r['lon']),
+                                   coordinate_quality=r['coordinate_quality'], location_kind=r['evidence'],
+                                   original_review_state=r['review_state'], link_status='NONE', source=r['source'],
+                                   basis='tọa độ ứng viên chủ dự án duyệt 10/12/2026; không phải mốc nội suy',
+                                   province=r['province'], boundary_km=float(r['boundary_km']), overlay=True)
+        expanded = dict(station.get('expanded') or {})
+        reasons = [x for x in expanded.get('reasons', []) if x != 'NO_COORDINATE']
+        expanded.update(eligible=False, reasons=reasons + ['COORDINATE_NOT_IN_SNAPSHOT'])
+        station['expanded'] = expanded
+        stations[r['station_id']] = station
+        applied.append(r['station_id'])
+    return dict(data, stations=stations, coordinate_overlay=dict(path=Path(path).name, stations=sorted(applied)))
+
+
 @lru_cache(maxsize=4)
-def _combined(folder, mtime, supplement_folder, supplement_mtime):
-    base = _load(folder, mtime)
-    if not supplement_folder:
-        return base
-    return _merge_supplement(base, _load_supplement(supplement_folder, supplement_mtime))
+def _combined(folder, mtime, supplement_folder, supplement_mtime, overlay='', overlay_mtime=0):
+    data = _load(folder, mtime)
+    if supplement_folder:
+        data = _merge_supplement(data, _load_supplement(supplement_folder, supplement_mtime))
+    return _apply_coordinate_overlay(data, overlay) if overlay else data
 
 
 def _base_key():
@@ -203,7 +244,10 @@ def snapshot():
         sup_mtime = max(p.stat().st_mtime_ns for p in sup.iterdir())
     else:
         sup = None
-    return _combined(str(folder), mtime, str(sup) if sup else '', sup_mtime)
+    overlay = _overlay_path()
+    overlay_mtime = overlay.stat().st_mtime_ns if overlay is not None and overlay.is_file() else 0
+    return _combined(str(folder), mtime, str(sup) if sup else '', sup_mtime,
+                     str(overlay) if overlay_mtime else '', overlay_mtime)
 
 
 # ------------------------------------------------------------------ catalogue and history
