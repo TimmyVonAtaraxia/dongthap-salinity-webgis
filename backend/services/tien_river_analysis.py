@@ -40,11 +40,15 @@ RF_STATUS = {
     'app_daily_max': ('NOT_TRAINED', 'Chưa có mô hình RF cho cực đại ngày theo app (cảm biến liên tục); chỉ hiển thị số đọc từ app.'),
 }
 NOTICES_DATASET = 'tiengiang_dry_notices_20261129'
+# same operator notices fetched 10/12/2026 for 2022, 2023, 2025 and 2026 (internal only)
+NOTICE_DATASETS = frozenset({NOTICES_DATASET, 'tiengiang_gap_notices_20261210'})
 NOTICE_WINDOWS_FILE = ROOT / 'data/derived/tiengiang_notice_windows_20261210/notice_windows.csv'
 SOURCE_LABELS = {
     NOTICES_DATASET: 'Thông báo mặn – Cty KTCTTL Tiền Giang',
     'tiengiang_dry_bulletins_20261129': 'Bản tin mặn – Cty KTCTTL Tiền Giang',
     'tiengiang_live_2026_27': 'Bản tin mặn – Cty KTCTTL Tiền Giang (thu thập 2026–27)',
+    'tiengiang_gap_notices_20261210': 'Thông báo mặn – Cty KTCTTL Tiền Giang (bổ sung 10/12/2026)',
+    'tiengiang_gap_bulletins_20261210': 'Bản tin mặn – Cty KTCTTL Tiền Giang (bổ sung 10/12/2026)',
     'app_dbscl_v2_hist_20261208': 'App Thủy Lợi ĐBSCL V2 (SIWRR) – đọc tooltip biểu đồ',
     'app_dbscl_v2_batch2_20261208': 'App Thủy Lợi ĐBSCL V2 (SIWRR) – đọc lại tooltip (đợt 2)',
 }
@@ -88,7 +92,7 @@ def _provenance(station_id: str, day: str | None, dataset: str | None) -> dict:
     if not day:
         return empty
     out = dict(empty, obs_max_day=day, obs_max_source=SOURCE_LABELS.get(dataset, dataset))
-    if dataset == NOTICES_DATASET:
+    if dataset in NOTICE_DATASETS:
         status, label = notice_window_label(day)
         out.update(obs_max_window=label, obs_max_window_status=status)
     elif dataset and dataset.startswith('app_dbscl_v2_'):

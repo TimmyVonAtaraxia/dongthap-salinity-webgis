@@ -13,7 +13,9 @@ from backend.services import tien_river_analysis as tien
 from scripts.normalize_tiengiang_dry_bulletins_20261129 import reporting_date, stated_window
 
 EXPECTED_2024 = {'CAU_TRUONG_CHINH_TRI': 110, 'CHOLACH': 50, 'HOADINH': 74, 'LONG_HAI': 37, 'TAN_MY_CHANH': 132, 'VAM_GIONG': 84}
-EXPECTED_2025 = {'CAU_TRUONG_CHINH_TRI': 2, 'HOADINH': 2, 'TAN_MY_CHANH': 2, 'VAM_GIONG': 2}
+# 2025 now includes the operator notices fetched 10/12/2026 (Jan-Apr 2025) besides the two 29/11 notices
+EXPECTED_2025 = {'CAU_TRUONG_CHINH_TRI': 48, 'CHOLACH': 2, 'HOADINH': 112, 'LONG_HAI': 7, 'TAN_MY_CHANH': 98,
+                 'VAM_GIONG': 112, 'VAM_KENH': 17}
 URL = '/api/v1/workspace/station-research/tien-analysis/monthly-trends'
 
 
@@ -41,10 +43,10 @@ class BulletinMaxSeries(unittest.TestCase):
         # max_to_morning never leaks into the 07h or tidal-peak series
         for stat in ('at_07h', 'daily_max'):
             days, _ = station_page._salinity_days('HOADINH', True, stat, 'value_native')
-            self.assertFalse(any(ds == tien.NOTICES_DATASET for _, ds in days.values()))
+            self.assertFalse(any(ds in tien.NOTICE_DATASETS for _, ds in days.values()))
         days, _ = station_page._salinity_days('HOADINH', True, 'bulletin_max', 'value_native')
         self.assertTrue(days)
-        self.assertEqual({ds for _, ds in days.values()}, {tien.NOTICES_DATASET})
+        self.assertLessEqual({ds for _, ds in days.values()}, set(tien.NOTICE_DATASETS))
 
     def test_no_rf_for_bulletin_max(self):
         data = tien.monthly_trends(True, '2024', 'bulletin_max')

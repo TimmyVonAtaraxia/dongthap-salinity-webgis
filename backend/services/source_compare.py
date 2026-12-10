@@ -38,6 +38,7 @@ SOURCE_LABELS = {
     'app_dbscl_v2_hist_20261208': 'App ĐBSCL V2', 'app_dbscl_v2_batch2_20261208': 'App ĐBSCL V2 (đọc lại)',
     'mekong_rynan_20261208': 'App MEKONG', 'mekong_rynan_batch2_20261208': 'App MEKONG (đợt 2)',
     'tiengiang_dry_bulletins_20261129': 'Bản tin Tiền Giang', 'tiengiang_dry_notices_20261129': 'Thông báo mặn Tiền Giang',
+    'tiengiang_gap_notices_20261210': 'Thông báo mặn Tiền Giang (bổ sung)', 'tiengiang_gap_bulletins_20261210': 'Bản tin Tiền Giang (bổ sung)',
     'new_data_search_20261029': 'Bản tin (tìm bổ sung)', 'odm_salinity_20261129': 'ODM', 'nchmf_salinity_20261129': 'NCHMF',
     'mrc_raw': 'MRC', 'siwrp_nmt_2024_2026': 'SIWRP Nam Măng Thít', 'nammangthit_w03': 'Nam Măng Thít (W03)',
 }

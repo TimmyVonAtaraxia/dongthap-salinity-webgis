@@ -23,8 +23,13 @@ class NativeWarehouseTests(unittest.TestCase):
         expected = json.loads((OUT / 'manifest.json').read_text(encoding='utf-8'))
         actual = build(OUT)
         self.assertEqual(expected['files'], actual['files'])
-        self.assertEqual(actual['duplicate_rows'], 184)
-        self.assertEqual(actual['conflicting_rows'], 0)
+        self.assertEqual(actual['duplicate_rows'], 4273)
+        # one operator peak printed with two values in consecutive reports; kept for review
+        self.assertEqual(actual['conflicting_rows'], 1)
+        with (OUT / 'conflicts.csv').open(encoding='utf-8', newline='') as stream:
+            conflict = next(csv.DictReader(stream))
+        self.assertEqual((conflict['unit'], conflict['day'], conflict['statistic']),
+                         ('RACH_MUONG', '2025-08-15', 'tidal_peak_am'))
         with (OUT / 'ec_unified.csv').open(encoding='utf-8', newline='') as stream:
             rows = list(csv.DictReader(stream))
         self.assertTrue(any(r['unit'] == 'APP_MYTHO' and r['statistic'] == 'app_daily_max' for r in rows))
@@ -47,6 +52,21 @@ class NativeWarehouseTests(unittest.TestCase):
         self.assertFalse([r for r in rows if r['record_origin'] == 'base_snapshot' and r['source_unit'] != r['unit']])
         tan_an = {r['canonical_station'] for r in rows if r['unit'] == 'CAU_TAN_AN_THANH_PHO_TAN_AN'}
         self.assertEqual(tan_an, {'TAN_AN_CAU_TAN_AN_TP_TAN_AN_75KM'})
+
+    def test_operator_gap_rows_keep_station_codes_and_clocks(self):
+        with (OUT / 'ec_unified.csv').open(encoding='utf-8', newline='') as stream:
+            rows = [r for r in csv.DictReader(stream) if r['source_dataset'].startswith('tiengiang_gap_')]
+        self.assertGreater(len(rows), 10000)
+        self.assertEqual({r['statistic'] for r in rows},
+                         {'tidal_peak_am', 'tidal_peak_pm', 'fixed_time_07h', 'max_to_morning'})
+        self.assertTrue(all(r['observation_time_local'] == '07:00' for r in rows if r['statistic'] == 'fixed_time_07h'))
+        self.assertTrue(all(r['salinity_g_L'] and not r['ec_mS_m'] for r in rows))
+        renamed = {(r['source_unit'], r['unit']) for r in rows if r['station_mapping'] == 'ALIAS_TABLE'}
+        self.assertIn(('CONG_VIEN_THU_KHOA_HUAN_PHUONG_MY_THO_CACH_CUA_SONG_46KM',
+                       'CONG_VIEN_THU_KHOA_HUAN_PHUONG_1_THANH_PHO_MY_THO'), renamed)
+        units = {r['unit'] for r in rows}
+        self.assertIn('CONG_GIA_THUAN_XA_GIA_THUAN_HUYEN_GO_CONG_DONG', units)  # candidate, not merged
+        self.assertTrue({r['day'][:4] for r in rows} >= {'2022', '2023', '2025', '2026'})
 
     def test_internal_history_and_rights(self):
         rows = station_research.history('APP_MYTHO', True, statistic='app_daily_max', limit=2)

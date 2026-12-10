@@ -24,6 +24,12 @@ SUPPLEMENT_STATIONS = ROOT / "data/derived/staging_supplement_20261210/stations.
 PUBLIC_CSV = ROOT / "data/staging/public_supplement_20261208_user_csv/do_man_thuc_do_4_ban_tin_2023_2025.csv"
 PUBLIC_HTTP = ROOT / "data/staging/public_supplement_20261208_http/salinity_river_bulletins.csv"
 ALIASES = ROOT / "data/metadata/stations/station_aliases_20261210.csv"
+# Operator reports the 29/11 collections skipped (2021-2023, 2025-2026 notices; 2025/2026 wet season)
+OPERATOR_GAP = [ROOT / "data/external/tiengiang_gap_notices_20261210/observed_salinity.csv",
+                ROOT / "data/external/tiengiang_gap_bulletins_20261210/observed_salinity.csv"]
+OPERATOR_STATISTIC = {"tidal_peak_sáng": "tidal_peak_am", "tidal_peak_chiều": "tidal_peak_pm",
+                      "spot_07h": "fixed_time_07h", "reported_max_to_morning": "max_to_morning"}
+CLOCK = re.compile(r"(\d{1,2})\s*(?:h|giờ)\s*(\d{1,2})?")
 NEW_OLDER = {"bulletins_2016_2020_20261129", "nchmf_ocr_20261129"}
 FIELDS = ("unit", "day", "observation_date", "observation_time_local", "period_start", "period_end",
           "observation_class", "statistic", "parameter_family", "parameter", "value_native", "unit_native",
@@ -91,6 +97,47 @@ def slug(name):
     plain = unicodedata.normalize("NFKD", name.replace("đ", "d").replace("Đ", "D"))
     plain = "".join(c for c in plain if not unicodedata.combining(c))
     return re.sub(r"[^A-Z0-9]+", "_", plain.upper()).strip("_")
+
+
+def operator_gap_rows():
+    """Rows of the 10/12 operator collection, coded like the frozen 29/11 Tiền Giang rows.
+
+    The station key rule is the one that built the research snapshot; clocks are copied as
+    printed (the snapshot does not shift after-midnight clocks either). Peaks whose tide
+    is not stated are skipped."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from scripts.processing.build_enrichment_metadata_20261129 import station_key
+    rows = []
+    for path in OPERATOR_GAP:
+        if not path.is_file():
+            continue
+        dataset = path.parent.name
+        for line, row in enumerate(read(path), 2):
+            statistic = OPERATOR_STATISTIC.get(row["aggregation_type"])
+            if statistic is None or row["parameter"] != "salinity":
+                continue
+            clock = ""
+            if statistic == "fixed_time_07h":
+                clock = "07:00"
+            elif statistic.startswith("tidal_peak"):
+                match = CLOCK.search(row["source_time_text"] or "")
+                if match and int(match[1]) < 24 and int(match[2] or 0) < 60:
+                    clock = f"{int(match[1]):02}:{int(match[2] or 0):02}"
+            item = normalized(dict(unit=station_key(row["station_id"]), day=row["observation_time"][:10],
+                                   observation_date=row["observation_time"][:10], observation_time_local=clock,
+                                   observation_class="OBSERVATION", statistic=statistic,
+                                   parameter_family="SALINITY_REPORTED", parameter="salinity",
+                                   value_native=row["value"], unit_native=row["unit"],
+                                   source_dataset=dataset, source_station_id=row["station_id"],
+                                   station_name_vi=row["station_name"], quality_flag=row["quality_flag"],
+                                   rights_class="INTERNAL", rights_status="public operator report; redistribution terms unknown",
+                                   source_file=str(path.relative_to(ROOT)).replace("\\", "/"), source_row=str(line),
+                                   source_ref=row["source_url"], captured_at_local=row["available_at"],
+                                   time_precision="date from table header; clock as printed, UTC+7"), "public_http")
+            if item:
+                rows.append(item)
+    return rows
 
 
 def resolve_stations(rows, catalog):
@@ -235,6 +282,7 @@ def build(out=OUT):
                                    time_precision='local time from bulletin; UTC+7'), 'public_http')
             if item:
                 candidates.append(item)
+    candidates.extend(operator_gap_rows())
     mapping_counts = resolve_stations(candidates, catalog)
     kept = {}
     duplicates, conflicts = [], []
@@ -300,7 +348,7 @@ def build(out=OUT):
                     input_rows=len(candidates), duplicate_rows=len(duplicates), conflicting_rows=len(conflicts),
                     station_mapping=dict(sorted(mapping_counts.items())),
                     source_sha256={str(p.relative_to(ROOT)): sha(p) for p in
-                                   (BASE, OLDER, SUPPLEMENT, SUPPLEMENT_STATIONS, PUBLIC_CSV, PUBLIC_HTTP, ALIASES,
+                                   (BASE, OLDER, SUPPLEMENT, SUPPLEMENT_STATIONS, PUBLIC_CSV, PUBLIC_HTTP, ALIASES, *OPERATOR_GAP,
                                     *sorted((PUBLIC_HTTP.parent / 'raw').glob('*.html')))},
                     files={name: sha(out / name) for name in ("ec_unified.csv", "duplicates.csv", "conflicts.csv", "stations.json", "inventory.csv")})
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
