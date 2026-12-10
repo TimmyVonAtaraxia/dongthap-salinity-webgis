@@ -2,8 +2,8 @@ import { node } from '../shared/ui.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { monthlyChartSeries, observedTooltipLines, profileChartSeries, rfAllowed, STATION_PALETTE } from './tien-analysis-model.js';
 
-const STAT_OPTIONS = [['at_07h', 'Độ mặn 07h'], ['daily_max', 'Cực đại ngày (đỉnh triều)'], ['bulletin_max', 'Cực đại theo bản tin'],
-  ['app_daily_max', 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)']];
+// two kinds only: the notices' max is part of the two-peak max (backend _trend_days)
+const STAT_OPTIONS = [['at_07h', 'Lúc 07h'], ['daily_max', 'Cực đại 2 đỉnh']];
 
 const NS = 'http://www.w3.org/2000/svg';
 const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toLocaleString('vi-VN', { maximumFractionDigits: d }) : '—');
@@ -309,26 +309,30 @@ export function createTienAnalysis(host) {
     note1.textContent = `${trendsData.statistic_label ? `Kiểu số đo: ${trendsData.statistic_label}. ` : ''}${trendsData.note}`;
   }
 
+  // a slower earlier response must not overwrite the chart for the latest year / kind
+  let trendsRequest = 0, profileRequest = 0;
   async function drawTrends() {
+    const ticket = ++trendsRequest;
     chart1Host.replaceChildren(node('p', 'Đang tải diễn biến theo tháng…', 'station-small'));
     try {
       const data = await workspaceAPI(`/station-research/tien-analysis/monthly-trends?year=${encodeURIComponent(year1.value)}&statistic=${encodeURIComponent(stat1.value)}`);
-      if (destroyed) return;
+      if (destroyed || ticket !== trendsRequest) return;
       trendsData = data;
       if (!selectedStations.size) selectedStations = new Set(data.default_station_ids);
       renderPills();
       drawTrendsChart();
     } catch (error) {
-      if (!destroyed) chart1Host.replaceChildren(node('p', `Lỗi tải dữ liệu tháng: ${error.message}`, 'notice error'));
+      if (!destroyed && ticket === trendsRequest) chart1Host.replaceChildren(node('p', `Lỗi tải dữ liệu tháng: ${error.message}`, 'notice error'));
     }
   }
 
   async function drawProfile() {
+    const ticket = ++profileRequest;
     chart2Host.replaceChildren(node('p', 'Đang tải mặt cắt dọc Sông Tiền…', 'station-small'));
     try {
       const q = new URLSearchParams({ year: year2.value, month: String(activeMonth), metric: metric2.value, statistic: stat2.value });
       const data = await workspaceAPI(`/station-research/tien-analysis/longitudinal-profile?${q}`);
-      if (destroyed) return;
+      if (destroyed || ticket !== profileRequest) return;
       const sum = data.summary || {};
       const km4 = data.intrusion_km?.threshold_4gl_km;
       const km1 = data.intrusion_km?.threshold_1gl_km;
@@ -367,7 +371,7 @@ export function createTienAnalysis(host) {
       tbl.append(tbody); tblWrap.append(tbl);
       table2Host.replaceChildren(tblWrap);
     } catch (error) {
-      if (!destroyed) chart2Host.replaceChildren(node('p', `Lỗi tải mặt cắt dọc: ${error.message}`, 'notice error'));
+      if (!destroyed && ticket === profileRequest) chart2Host.replaceChildren(node('p', `Lỗi tải mặt cắt dọc: ${error.message}`, 'notice error'));
     }
   }
 

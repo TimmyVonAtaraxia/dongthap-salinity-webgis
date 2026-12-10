@@ -68,6 +68,18 @@ class BulletinMaxSeries(unittest.TestCase):
         self.assertIn('Khoảng đo chưa xác minh', mar['obs_max_window'])
         self.assertIn('Thông báo mặn', mar['obs_max_source'])
 
+    def test_two_peak_max_includes_notice_max(self):
+        # owner decision 11/12/2026: the menu has 07h and two-peak max; the notices' max sits inside the two-peak max
+        self.assertEqual([s['id'] for s in tien.monthly_trends(True, '2024', 'daily_max')['available_statistics']], ['at_07h', 'daily_max'])
+        notices, _ = station_page._salinity_days('HOADINH', True, 'bulletin_max', 'value_native')
+        peaks, _ = station_page._salinity_days('HOADINH', True, 'daily_max', 'value_native')
+        merged, _ = tien._trend_days('HOADINH', True, 'daily_max')
+        self.assertEqual(set(merged), set(notices) | set(peaks))
+        for day, (value, _) in merged.items():
+            self.assertEqual(value, max(v[0] for v in (notices.get(day), peaks.get(day)) if v))
+        hoadinh_2024 = next(s for s in tien.monthly_trends(True, '2024', 'daily_max')['stations'] if s['station_id'] == 'HOADINH')
+        self.assertEqual(sum(m['obs_days'] for m in hoadinh_2024['months']), EXPECTED_2024['HOADINH'])
+
     def test_api_accepts_bulletin_max(self):
         client = TestClient(app)
         self.assertEqual(client.get(URL, params={'year': '2024', 'statistic': 'bulletin_max'}).status_code, 200)

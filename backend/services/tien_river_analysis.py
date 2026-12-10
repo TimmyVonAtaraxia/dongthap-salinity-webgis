@@ -23,9 +23,11 @@ DEFAULT_TREND_STATIONS = (
 )
 AVAILABLE_YEARS = ('all', '2026', '2025', '2024', '2023', '2022', '2021')
 TREND_STATISTICS = ('at_07h', 'daily_max', 'bulletin_max', 'app_daily_max')
+# the page offers two kinds only; the notices' max is folded into the two-peak max (owner decision 11/12/2026)
+TREND_MENU = ('at_07h', 'daily_max')
 STATISTIC_LABELS = {
     'at_07h': 'Độ mặn 07h',
-    'daily_max': 'Cực đại ngày (đỉnh triều sáng/chiều)',
+    'daily_max': 'Cực đại 2 đỉnh (gồm cực đại theo bản tin)',
     'bulletin_max': 'Cực đại theo bản tin',
     'app_daily_max': 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)',
 }
@@ -123,6 +125,19 @@ def _agg_values(vals: list[float]) -> tuple[float | None, float | None, int]:
     return round(max(vals), 3), round(sum(vals) / len(vals), 3), len(vals)
 
 
+def _trend_days(station_id: str, internal: bool, statistic: str):
+    """Observed days for the Tiền charts; for daily_max the notices' max joins the two tidal peaks, highest value per day."""
+    days, held = station_page._salinity_days(station_id, internal, statistic, 'value_native')
+    if statistic != 'daily_max':
+        return days, held
+    notice_days, notice_held = station_page._salinity_days(station_id, internal, 'bulletin_max', 'value_native')
+    merged = dict(days)
+    for day, (value, source) in notice_days.items():
+        if day not in merged or value > merged[day][0]:
+            merged[day] = (value, source)
+    return merged, {d for d in held | notice_held if d not in merged}
+
+
 def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h') -> dict:
     """Monthly salinity dynamics (T1..T12) across Sông Tiền stations with 1 g/L and 4 g/L thresholds."""
     if year not in AVAILABLE_YEARS:
@@ -133,7 +148,7 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
     stations_out = []
     for st in _tien_stations():
         sid = st['station_id']
-        obs_all, held_all = station_page._salinity_days(sid, internal, statistic, 'value_native')
+        obs_all, held_all = _trend_days(sid, internal, statistic)
         obs = _filter_year(obs_all, year)
         rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
         held = {d for d in held_all if year == 'all' or d.startswith(f'{year}-')}
@@ -195,7 +210,7 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
         'statistic': statistic,
         'statistic_label': STATISTIC_LABELS[statistic],
         'month_aggregate_label': MONTH_AGG_LABEL.get(statistic, 'Cực đại tháng'),
-        'available_statistics': [{'id': s, 'label': STATISTIC_LABELS[s]} for s in TREND_STATISTICS],
+        'available_statistics': [{'id': s, 'label': STATISTIC_LABELS[s]} for s in TREND_MENU],
         'rf_status': {'status': RF_STATUS[statistic][0], 'note': RF_STATUS[statistic][1],
                       'target': station_page.RF_TARGET_BY_STATISTIC.get(statistic)},
         'thresholds_g_l': list(THRESHOLDS_G_L),
@@ -280,7 +295,7 @@ def longitudinal_profile(
     for st in _tien_stations():
         sid = st['station_id']
         km = round(float(st['chainage_km']), 2)
-        obs = _filter_year(station_page._salinity_days(sid, internal, statistic, 'value_native')[0], year)
+        obs = _filter_year(_trend_days(sid, internal, statistic)[0], year)
         rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
 
         obs_vals = [val for day, (val, _) in obs.items() if int(day[5:7]) == month]
