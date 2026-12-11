@@ -21,7 +21,7 @@ class CanonicalConsolidationTests(unittest.TestCase):
         active = reg['active_canonical']
         self.assertEqual(active['warehouse']['version'], 'ec_unified_20261210')
         self.assertEqual(active['station_snapshot']['version'], 'STATION_RESEARCH_CANONICAL_20261210')
-        for key in ('warehouse', 'station_snapshot', 'daily_model_pointer', 'station_streaks', 'gate_daily_p90_reference'):
+        for key in ('warehouse', 'station_snapshot', 'daily_model_pointer', 'openmeteo_historical_forecast_20261211', 'station_streaks', 'gate_daily_p90_reference'):
             rel = active[key]['path']
             self.assertTrue((ROOT / rel).exists(), f'Missing canonical asset {key}: {rel}')
 
@@ -72,6 +72,8 @@ class CanonicalConsolidationTests(unittest.TestCase):
         settings = bundle['manifest']['settings']
         self.assertEqual(settings.get('warehouse_version'), 'STATION_RESEARCH_CANONICAL_20261210')
         self.assertTrue(str(settings.get('target_form', '')).startswith('residual'))
+        self.assertEqual(settings.get('meteo_source'), 'openmeteo_historical_forecast_20261211')
+        self.assertTrue(settings.get('meteo_features'))
         for kind in ('h07', 'peak2', 'morning'):
             for family in ('RF', 'MLP'):
                 vals, meta = trained_daily.reference_values('2026-01-30', '2026-01-23', kind, family)

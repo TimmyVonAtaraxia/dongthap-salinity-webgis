@@ -413,12 +413,26 @@ def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple
     return out
 
 
-def _meta(spec, station, internal):
+def _active_direct_v2_meteo_ids() -> set[str]:
+    try:
+        from backend.services import trained_daily
+        data = trained_daily.bundle()
+        if data and data['manifest'].get('settings', {}).get('meteo_features'):
+            return {'meteo_precip', 'meteo_temp', 'meteo_wind_speed', 'meteo_onshore_wind', 'meteo_et0', 'msl'}
+    except Exception:
+        pass
+    return set()
+
+
+def _meta(spec, station, internal, active_meteo_ids: set[str] | None = None):
     mouth_key, mouth_label, _ = _mouth(station)
     cell, _, _ = resolve_meteo_cell(station)
+    active_meteo = spec['loader'] == 'meteo_station' and spec['id'] in (active_meteo_ids or set())
+    is_v2_input = bool(spec['direct_daily_v2_input'] or active_meteo)
+    sci_group = 'DIRECT_DAILY_V2_INPUT' if active_meteo else spec['scientific_group']
     item = dict(id=spec['id'], group=spec['group'], label=spec['label'], unit=spec['unit'], kind=spec['kind'], source=spec['source'],
                 licence=spec['licence'], resolution=spec['native'], model_key=spec['model_key'], public=spec['public'],
-                direct_daily_v2_input=spec['direct_daily_v2_input'], scientific_group=spec['scientific_group'])
+                direct_daily_v2_input=is_v2_input, scientific_group=sci_group)
     if spec['id'] in CHART_HIDDEN:
         item['chart_hidden'] = CHART_HIDDEN[spec['id']]
     first = last = None
@@ -498,18 +512,29 @@ def model_inputs(items, configs):
     return rows
 
 
-def _direct_daily_v2_meta(station):
-    return {
-        'version': DIRECT_V2_MODEL_VERSION,
-        'family': 'RF',
-        'inputs': [
-            {'key': 'latest / lag1 / lag3 / lag7 / mean14', 'label': 'Độ mặn thực đo lịch sử tại trạm & tuổi số đo', 'group': 'SALINITY'},
-            {'key': 'sea_value / land_value', 'label': 'Độ mặn trạm lân cận phía biển và thượng lưu cùng tuyến', 'group': 'SALINITY'},
-            {'key': 'chainage', 'label': f"Khoảng cách dọc sông từ cửa ({station.get('chainage_km') if station.get('chainage_km') is not None else '—'} km)", 'group': 'SPATIAL'},
-            {'key': 'tide_max / tide_range', 'label': 'Triều thiên văn FES2022b (đỉnh triều & biên độ ngày)', 'group': 'HYDRO_TIDE'},
-            {'key': 'sin_doy / cos_doy', 'label': 'Chu kỳ mùa vụ theo ngày trong năm', 'group': 'CALENDAR'},
-        ],
-        'meteo_reference_only': [
+def _direct_daily_v2_meta(station, active_meteo_ids: set[str] | None = None):
+    has_meteo = bool(active_meteo_ids)
+    inputs = [
+        {'key': 'latest / lag1 / lag3 / lag7 / mean14', 'label': 'Độ mặn thực đo lịch sử tại trạm & tuổi số đo', 'group': 'SALINITY'},
+        {'key': 'sea_value / land_value', 'label': 'Độ mặn trạm lân cận phía biển và thượng lưu cùng tuyến', 'group': 'SALINITY'},
+        {'key': 'chainage', 'label': f"Khoảng cách dọc sông từ cửa ({station.get('chainage_km') if station.get('chainage_km') is not None else '—'} km)", 'group': 'SPATIAL'},
+        {'key': 'tide_max / tide_range', 'label': 'Triều thiên văn FES2022b (đỉnh triều & biên độ ngày)', 'group': 'HYDRO_TIDE'},
+        {'key': 'sin_doy / cos_doy', 'label': 'Chu kỳ mùa vụ theo ngày trong năm', 'group': 'CALENDAR'},
+    ]
+    if has_meteo:
+        inputs.extend([
+            {'key': 'meteo_wind_max / meteo_onshore_mean / meteo_onshore_3d / meteo_msl', 'label': 'Gió cực đại, gió vào bờ (1 ngày & TB 3 ngày) và khí áp mực biển (Open-Meteo tại cửa sông)', 'group': 'METEO'},
+            {'key': 'meteo_rain_7d / meteo_temp_mean / meteo_et0_7d', 'label': 'Tổng mưa 7 ngày, nhiệt độ TB và bốc hơi ET0 7 ngày (Open-Meteo theo tọa độ trạm)', 'group': 'METEO'},
+        ])
+        ref_only = [
+            {'id': 'meteo_rh', 'label': 'Độ ẩm tương đối (Open-Meteo)', 'unit': '%'},
+            {'id': 'meteo_wind_dir', 'label': 'Hướng gió thô theo độ (Open-Meteo)', 'unit': '°'},
+        ]
+        note = ('Mô hình dự báo độ mặn sử dụng chuỗi độ mặn thực đo, thủy triều, khoảng cách tới cửa sông và khí tượng Open-Meteo '
+                '(huấn luyện trên Historical Forecast ≤ ngày phát, vận hành đồng bộ bằng Open-Meteo Forecast API để không bị trễ ERA5 5 ngày). '
+                'Độ ẩm tương đối, hướng gió theo độ và các chuỗi tái phân tích ERA5 chỉ giữ để đối chiếu thêm.')
+    else:
+        ref_only = [
             {'id': 'meteo_precip', 'label': 'Lượng mưa ngày (Open-Meteo)', 'unit': 'mm'},
             {'id': 'meteo_temp', 'label': 'Nhiệt độ TB ngày (Open-Meteo)', 'unit': '°C'},
             {'id': 'meteo_rh', 'label': 'Độ ẩm tương đối (Open-Meteo)', 'unit': '%'},
@@ -517,21 +542,29 @@ def _direct_daily_v2_meta(station):
             {'id': 'meteo_wind_dir', 'label': 'Hướng gió (Open-Meteo)', 'unit': '°'},
             {'id': 'meteo_onshore_wind', 'label': 'Gió hướng vào bờ (Open-Meteo)', 'unit': 'm/s'},
             {'id': 'meteo_et0', 'label': 'Bốc hơi tham chiếu ET0 (Open-Meteo)', 'unit': 'mm'},
-        ],
-        'note': 'Nhóm khí tượng Open-Meteo kéo theo tọa độ (lat, lon) chỉ dùng để đối chiếu, phân tích và nghiên cứu mở rộng; KHÔNG nằm trong tập đặc trưng đầu vào của mô hình RF DIRECT_DAILY_V2.',
+        ]
+        note = 'Nhóm khí tượng Open-Meteo kéo theo tọa độ (lat, lon) chỉ dùng để đối chiếu, phân tích và nghiên cứu mở rộng; KHÔNG nằm trong tập đặc trưng đầu vào của mô hình RF DIRECT_DAILY_V2.'
+    return {
+        'version': DIRECT_V2_MODEL_VERSION,
+        'family': 'RF',
+        'inputs': inputs,
+        'meteo_reference_only': ref_only,
+        'note': note,
     }
 
 
 def page(station_id, internal):
     station = _station(station_id)
+    active_meteo_ids = _active_direct_v2_meteo_ids()
     specs = [s for s in SPECS if s['loader'] in ('salinity', 'supplement')] if station.get('supplement') else \
         [s for s in SPECS if s['loader'] != 'supplement']
-    items = [m for m in (_meta(spec, station, internal) for spec in specs) if m]
+    items = [m for m in (_meta(spec, station, internal, active_meteo_ids) for spec in specs) if m]
     configs = map_factors._drivers()[1]
     location = station.get('location') or {}
     _, live_last = live_station_meta(station_id)
     effective_last = max((d for d in (station.get('last'), live_last) if d), default=None)
     groups = [dict(key=key, label=label, variables=[i for i in items if i['group'] == key]) for key, label in GROUPS]
+    v2_meta = _direct_daily_v2_meta(station, active_meteo_ids)
     return dict(
         station=dict(station_id=station_id, name=station['name'], branch=station.get('branch'), river_system=station.get('river_system'),
                      chainage_km=station.get('chainage_km'), lat=location.get('lat'), lon=location.get('lon'),
@@ -545,8 +578,8 @@ def page(station_id, internal):
         mapping=mapping(station), groups=groups, internal_access=internal,
         model_inputs=dict(primary=PRIMARY_CONFIG, compare=COMPARE_CONFIG, baseline='persistence', target='h07',
                           rows=model_inputs(items, configs),
-                          direct_daily_v2=_direct_daily_v2_meta(station),
-                          note='Tách bạch biến đầu vào RF DIRECT_DAILY_V2 (độ mặn lịch sử, chainage, triều FES2022b) với nhóm khí tượng tham khảo (Open-Meteo). Tương quan không chứng minh nhân quả.'))
+                          direct_daily_v2=v2_meta,
+                          note=v2_meta['note']))
 
 
 # ------------------------------------------------------------------ values
@@ -851,15 +884,18 @@ def _meteo_latest(station, internal, today):
         ('meteo_et0', 'Bốc hơi tham chiếu ET0', 'mm', 'et0_mm', 'et0_sum_mm'),
         ('msl', 'Khí áp mực biển', 'hPa', 'pressure_hpa', 'msl_pressure_mean_hpa'),
     )
+    active_meteo_ids = _active_direct_v2_meteo_ids()
     items = []
     for var_id, label, unit, api_key, col in fields:
+        is_v2_input = var_id in active_meteo_ids
+        sci_group = 'DIRECT_DAILY_V2_INPUT' if is_v2_input else 'METEO_REFERENCE'
         live_val = _finite((live_api or {}).get(api_key))
         if live_val is not None:
             items.append(_item(
                 var_id, label, unit, round(live_val, 3),
                 live_api.get('current_time') or live_api.get('today_date') or today.isoformat(),
                 live_api['source'], 'GRID', 'AVAILABLE', 'LIVE',
-                direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+                direct_daily_v2_input=is_v2_input, scientific_group=sci_group,
             ))
             continue
 
@@ -871,7 +907,7 @@ def _meteo_latest(station, internal, today):
                 items.append(_item(
                     var_id, label, unit, round(_finite(pg_rows[day][col]), 3), day, source,
                     'GRID', 'AVAILABLE', 'SNAPSHOT',
-                    direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+                    direct_daily_v2_input=is_v2_input, scientific_group=sci_group,
                 ))
                 continue
 
@@ -881,13 +917,13 @@ def _meteo_latest(station, internal, today):
             items.append(_item(
                 var_id, label, unit, round(_finite(archive[arch_day][col]), 3), arch_day,
                 f'Open-Meteo Archive CSV ({cell})', 'GRID', 'AVAILABLE', 'SNAPSHOT',
-                direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+                direct_daily_v2_input=is_v2_input, scientific_group=sci_group,
             ))
             continue
 
         items.append(_item(
             var_id, label, unit, None, None, None, 'GRID', 'NO_DATA', 'NONE',
-            direct_daily_v2_input=False, scientific_group='METEO_REFERENCE',
+            direct_daily_v2_input=is_v2_input, scientific_group=sci_group,
         ))
     return items
 

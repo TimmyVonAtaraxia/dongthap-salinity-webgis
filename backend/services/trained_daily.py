@@ -5,13 +5,21 @@ import gzip
 import hashlib
 import json
 import math
+import os
+import time
+import urllib.parse
+import urllib.request
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from backend.services import research_forecast
+from backend.services import openmeteo_live, research_forecast
 from backend.services.workspace import WorkspaceError
+
+_LIVE_METEO_TTL_OK = 900.0
+_LIVE_METEO_TTL_ERR = 60.0
+_LIVE_METEO_CACHE: dict[str, tuple[float, dict | None]] = {}
 
 
 def _parse_csv_rows(text):
@@ -157,7 +165,7 @@ def _verified(run, name, checksum):
 
 
 @lru_cache(maxsize=2)
-def _context(run, input_hash):
+def _context(run, input_hash, meteo_hash=''):
     import io
     import pandas as pd
     from scripts.research import train_daily_delivery as training
@@ -168,7 +176,96 @@ def _context(run, input_hash):
     # runs before 10/12/2026 stored no station_ids: their one-hot order is the research catalogue of that time,
     # i.e. every station except the staging-supplement ones
     legacy=sorted(sid for sid,s in stations.items() if not s.get('supplement'))
-    return training,table,stations,legacy,training.load_tides()
+    meteo=None
+    if meteo_hash:
+        meteo_raw = training.METEO_CSV.read_bytes()
+        if hashlib.sha256(meteo_raw).hexdigest() != meteo_hash:
+            raise ValueError('Meteo archive checksum mismatch')
+        meteo = training.load_meteo(training.METEO_CSV)
+    return training,table,stations,legacy,training.load_tides(),meteo
+
+
+def _fetch_live_meteo_window():
+    if os.getenv('WEBGIS_OPENMETEO_LIVE', '1').lower() in ('0', 'false', 'no'):
+        return None
+    cache_key = today().isoformat()
+    now = time.monotonic()
+    cached = _LIVE_METEO_CACHE.get(cache_key)
+    if cached is not None and now < cached[0]:
+        return cached[1]
+    from scripts.etl_meteo.config import DEFAULT_STATIONS
+
+    lats = ','.join(f'{st.lat:.6f}' for st in DEFAULT_STATIONS)
+    lons = ','.join(f'{st.lon:.6f}' for st in DEFAULT_STATIONS)
+    params = urllib.parse.urlencode({
+        'latitude': lats,
+        'longitude': lons,
+        'past_days': '7',
+        'forecast_days': '1',
+        'timezone': 'Asia/Ho_Chi_Minh',
+        'wind_speed_unit': 'ms',
+        'daily': 'precipitation_sum,temperature_2m_mean,pressure_msl_mean,wind_speed_10m_max,wind_speed_10m_mean,wind_direction_10m_dominant,et0_fao_evapotranspiration',
+    })
+    req = urllib.request.Request(
+        f'https://api.open-meteo.com/v1/forecast?{params}',
+        headers={'User-Agent': 'webgis-dongthap/1.0'},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=3.0) as resp:
+            payload = json.loads(resp.read().decode('utf-8'))
+    except (OSError, ValueError, KeyError):
+        _LIVE_METEO_CACHE[cache_key] = (now + _LIVE_METEO_TTL_ERR, None)
+        return None
+
+    items = payload if isinstance(payload, list) else [payload]
+    if len(items) != len(DEFAULT_STATIONS):
+        _LIVE_METEO_CACHE[cache_key] = (now + _LIVE_METEO_TTL_ERR, None)
+        return None
+
+    def _val(daily, key, idx):
+        arr = daily.get(key) or []
+        return openmeteo_live._finite(arr[idx]) if idx < len(arr) else None
+
+    overlay = {}
+    for st, entry in zip(DEFAULT_STATIONS, items):
+        daily = (entry or {}).get('daily') or {}
+        times = daily.get('time') or []
+        st_map = overlay.setdefault(st.station_code, {})
+        for idx, day_str in enumerate(times):
+            try:
+                ord_day = date.fromisoformat(day_str).toordinal()
+            except ValueError:
+                continue
+            w_mean = _val(daily, 'wind_speed_10m_mean', idx)
+            w_dir = _val(daily, 'wind_direction_10m_dominant', idx)
+            st_map[ord_day] = {
+                'precip': _val(daily, 'precipitation_sum', idx),
+                'temp': _val(daily, 'temperature_2m_mean', idx),
+                'msl': _val(daily, 'pressure_msl_mean', idx),
+                'wind_max': _val(daily, 'wind_speed_10m_max', idx),
+                'onshore': openmeteo_live.project_onshore(w_mean, w_dir, axis_deg=st.onshore_axis_deg),
+                'et0': _val(daily, 'et0_fao_evapotranspiration', idx),
+            }
+    _LIVE_METEO_CACHE[cache_key] = (now + _LIVE_METEO_TTL_OK, overlay)
+    return overlay
+
+
+def _meteo_for_origin(meteo, origin_iso):
+    if meteo is None:
+        return None
+    max_date = (meteo.get('__meta__') or {}).get('max_date')
+    if not max_date or origin_iso <= max_date:
+        return meteo
+    overlay = _fetch_live_meteo_window()
+    if not overlay:
+        return meteo
+    merged = {k: (dict(v) if isinstance(v, dict) and k != '__meta__' else v) for k, v in meteo.items()}
+    for code, days_map in overlay.items():
+        slot = merged.setdefault(code, {})
+        for ord_day, row in days_map.items():
+            if row.get('wind_max') is not None and row.get('onshore') is not None and row.get('msl') is not None:
+                slot.setdefault(ord_day, row)
+    return merged
 
 
 @lru_cache(maxsize=12)
@@ -183,18 +280,23 @@ def _artifact(run, name, checksum):
 def _infer(run, manifest_json, origin, kind, family, phase):
     import pandas as pd
     manifest=json.loads(manifest_json)
-    training,table,stations,legacy,tides=_context(run,manifest['files']['input_targets.csv.gz'])
+    meteo_hash=manifest.get('settings',{}).get('meteo_sha256') or ''
+    training,table,stations,legacy,tides,meteo=_context(run,manifest['files']['input_targets.csv.gz'],meteo_hash)
     own=table[table.target_type==kind]
     index=training.series_index(own)
     name=f'{phase}_{kind}_{family}.joblib'
     artifact=_artifact(run,name,manifest['files'][name])
     ids=artifact.get('station_ids') or legacy
-    columns=training.CORE+[f'station_{i}' for i in range(len(ids))]
+    use_meteo=bool(artifact.get('meteo_features'))
+    if use_meteo and list(artifact['meteo_features'])!=list(training.METEO_FEATURES):
+        raise ValueError('Meteo feature schema mismatch')
+    columns=training.CORE+(training.METEO_FEATURES if use_meteo else [])+[f'station_{i}' for i in range(len(ids))]
     if artifact['columns']!=columns: raise ValueError('Station feature schema mismatch')
+    meteo_ctx=_meteo_for_origin(meteo,origin) if use_meteo else None
     rows=[]
     for unit in sorted(own.station_id.unique()):
         for lead in range(1,8):
-            rows.append(dict(station_id=unit,**training.features(unit,pd.Timestamp(origin),lead,index,stations,ids,tides,kind=kind)))
+            rows.append(dict(station_id=unit,**training.features(unit,pd.Timestamp(origin),lead,index,stations,ids,tides,kind=kind,meteo=meteo_ctx)))
     frame=pd.DataFrame(rows)
     pred=training.predict(artifact,frame,columns)
     if not all(math.isfinite(float(p)) and float(p)>=0 for p in pred):

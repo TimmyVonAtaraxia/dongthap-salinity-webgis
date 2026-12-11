@@ -583,7 +583,7 @@ function mappingAndModelDetails(info) {
   right.append(ul2);
   cols.append(left, right);
 
-  const plainNote = 'Mô hình dự báo độ mặn hiện tại tính toán dựa trên chuỗi độ mặn thực đo, thủy triều và nước thượng nguồn. Các thông số thời tiết (mưa, gió, nhiệt độ, độ ẩm) chỉ hiển thị kèm để hỗ trợ theo dõi thực tế, không trộn vào đầu vào mô hình.';
+  const plainNote = v2.note || 'Mô hình dự báo độ mặn hiện tại tính toán dựa trên chuỗi độ mặn thực đo, thủy triều và nước thượng nguồn. Các thông số thời tiết (mưa, gió, nhiệt độ, độ ẩm) chỉ hiển thị kèm để hỗ trợ theo dõi thực tế.';
   details.append(...lines.map(l => node('p', l, 'station-small')), mapList, node('p', plainNote, 'station-small'), cols);
   return details;
 }

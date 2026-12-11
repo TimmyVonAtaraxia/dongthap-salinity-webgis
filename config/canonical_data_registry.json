@@ -16,8 +16,18 @@
     },
     "daily_model_pointer": {
       "version": "DIRECT_DAILY_V2",
+      "active_run_id": "20261211T151151878486Z",
+      "meteo_features": true,
+      "meteo_source": "openmeteo_historical_forecast_20261211",
       "path": "outputs/integration_delivery_20261204/latest_trained_daily.json",
       "role": "Active served RF/MLP direct calendar-horizon (D+1..D+7) model bundle pointer."
+    },
+    "openmeteo_historical_forecast_20261211": {
+      "version": "openmeteo_historical_forecast_20261211",
+      "path": "data/external/openmeteo_historical_forecast_20261211/daily.csv",
+      "rows": 16254,
+      "stations": 9,
+      "role": "Same-source causal <= origin Open-Meteo Historical Forecast meteorology (2022-01-01..2026-12-11) matching live Forecast API serving."
     },
     "station_streaks": {
       "version": "station_streaks_20261210",

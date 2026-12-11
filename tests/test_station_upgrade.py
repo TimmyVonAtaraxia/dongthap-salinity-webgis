@@ -67,12 +67,19 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertEqual(v2['version'], 'DIRECT_DAILY_V2')
         self.assertEqual(v2['family'], 'RF')
         self.assertTrue(any('tide_max' in i['key'] for i in v2['inputs']))
-        self.assertTrue(any(m['id'] == 'meteo_et0' for m in v2['meteo_reference_only']))
+        self.assertTrue(any('meteo_et0_7d' in i['key'] for i in v2['inputs']))
+        self.assertTrue(any(m['id'] == 'meteo_rh' for m in v2['meteo_reference_only']))
         rows = {r['id']: r for r in data['model_inputs']['rows']}
         self.assertTrue(rows['salinity']['direct_daily_v2_input'])
         self.assertTrue(rows['tide_max']['direct_daily_v2_input'])
-        self.assertFalse(rows['meteo_precip']['direct_daily_v2_input'])
-        self.assertEqual(rows['meteo_precip']['scientific_group'], 'METEO_REFERENCE')
+        self.assertTrue(rows['meteo_onshore_wind']['direct_daily_v2_input'])
+        self.assertEqual(rows['meteo_onshore_wind']['scientific_group'], 'DIRECT_DAILY_V2_INPUT')
+        self.assertTrue(rows['meteo_precip']['direct_daily_v2_input'])
+        self.assertTrue(rows['meteo_et0']['direct_daily_v2_input'])
+        self.assertFalse(rows['meteo_rh']['direct_daily_v2_input'])
+        self.assertEqual(rows['meteo_rh']['scientific_group'], 'METEO_REFERENCE')
+        self.assertFalse(rows['meteo_wind_dir']['direct_daily_v2_input'])
+        self.assertEqual(rows['meteo_wind_dir']['scientific_group'], 'METEO_REFERENCE')
 
     def test_latest_contains_near_realtime_summary_rf_and_meteo_fallback(self):
         with patch.dict(os.environ, {'WEBGIS_OPENMETEO_LIVE': '0'}):

@@ -34,6 +34,41 @@ class TrainingInputTests(unittest.TestCase):
         self.assertEqual(f['sea_value'],3)
         self.assertEqual(f['land_missing'],1)
 
+    def test_future_meteo_values_cannot_change_inputs(self):
+        day_ord=self.day.date().toordinal()
+        meteo={
+            'CUA_TIEU_OFFSHORE':{
+                day_ord:dict(wind_max=6.5,onshore=2.0,msl=1012.0,precip=0.0,temp=27.0,et0=4.0),
+                day_ord-1:dict(wind_max=5.5,onshore=1.0,msl=1011.5,precip=0.0,temp=26.5,et0=3.8),
+                day_ord+1:dict(wind_max=99.0,onshore=99.0,msl=900.0,precip=999.0,temp=50.0,et0=50.0),
+            },
+            'MY_THO':{
+                day_ord:dict(wind_max=4.0,onshore=1.0,msl=1012.0,precip=2.5,temp=28.0,et0=4.2),
+                day_ord-2:dict(wind_max=3.5,onshore=0.8,msl=1012.0,precip=1.5,temp=27.5,et0=3.8),
+                day_ord+3:dict(wind_max=99.0,onshore=99.0,msl=900.0,precip=500.0,temp=50.0,et0=50.0),
+            },
+            '__meta__':{'max_date':'2026-01-13'},
+        }
+        one=training.features('A',self.day,7,training.series_index(self.table),self.meta,['A','B'],{},meteo=meteo)
+        meteo_future_wiped={
+            'CUA_TIEU_OFFSHORE':{k:v for k,v in meteo['CUA_TIEU_OFFSHORE'].items() if k<=day_ord},
+            'MY_THO':{k:v for k,v in meteo['MY_THO'].items() if k<=day_ord},
+            '__meta__':{'max_date':'2026-01-10'},
+        }
+        two=training.features('A',self.day,7,training.series_index(self.table),self.meta,['A','B'],{},meteo=meteo_future_wiped)
+        self.assertEqual(one,two)
+        self.assertEqual(one['meteo_missing'],0)
+        self.assertAlmostEqual(one['meteo_wind_max'],6.5)
+        self.assertAlmostEqual(one['meteo_onshore_3d'],1.5)
+        self.assertAlmostEqual(one['meteo_rain_7d'],4.0)
+        self.assertAlmostEqual(one['meteo_et0_7d'],8.0)
+
+    def test_meteo_features_and_missing_state(self):
+        f=training.features('A',self.day,7,training.series_index(self.table),self.meta,['A','B'],{},meteo={'CUA_TIEU_OFFSHORE':{},'MY_THO':{}})
+        self.assertEqual(f['meteo_missing'],1)
+        for key in training.METEO_FEATURES[:-1]:
+            self.assertEqual(f[key],0.0)
+
     def test_chronological_split_purges_the_boundary_and_excludes_old_transfer_targets(self):
         f=pd.DataFrame([dict(station_id=u,target_date=pd.Timestamp(t),origin=pd.Timestamp(o)) for u,t,o in [
             ('A','2025-03-31','2025-03-24'),('A','2025-04-02','2025-03-26'),
