@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 from typing import Any
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -11,6 +13,7 @@ from backend.auth.current_user import read_optional_user
 from fastapi import Depends
 
 router = APIRouter(tags=['Gate screening'])
+DAILY_P90_REFERENCE = Path(__file__).resolve().parents[2] / 'data/models/gate_alert_reference_daily_20261210.json'
 
 
 class ScreeningRequest(BaseModel):
@@ -20,6 +23,16 @@ class ScreeningRequest(BaseModel):
     forecast_context: dict[str, Any] | None = None
     # Accepted for older clients, but never trusted for freshness checks.
     now_iso: str | None = Field(default=None, max_length=40)
+
+
+@router.get('/gate-screening/reference-p90')
+def gate_screening_reference_p90():
+    if not DAILY_P90_REFERENCE.is_file():
+        raise HTTPException(503, 'Chưa có tệp tham chiếu P90 chuỗi ngày.')
+    try:
+        return json.loads(DAILY_P90_REFERENCE.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(503, 'Không đọc được tệp tham chiếu P90 chuỗi ngày.') from exc
 
 
 @router.post('/gate-screening/evaluate')

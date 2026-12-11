@@ -87,14 +87,30 @@ function pairsBlock(result) {
   const out = node('div', undefined, 'source-compare-pairs');
   if (!result.pairs.length) return out;
   out.append(node('strong', 'Đối chiếu giữa các chuỗi'));
-  const ul = node('ul');
-  for (const p of result.pairs) {
-    const text = p.comparable && p.n
+  const formatPair = p => (
+    p.comparable && p.n
       ? `${names[p.a]} ↔ ${names[p.b]}: ${p.n} mốc trùng, MAE ${fmt(p.MAE, 3)} g/L, lệch TB ${fmt(p.bias_b_minus_a, 3)} g/L (${p.exact} mốc bằng nhau).`
-      : `${names[p.a]} ↔ ${names[p.b]}: ${p.note}`;
-    ul.append(node('li', text));
+      : `${names[p.a]} ↔ ${names[p.b]}: ${p.note}`
+  );
+  const matched = result.pairs.filter(p => p.comparable && p.n > 0);
+  const unmatched = result.pairs.filter(p => !p.comparable || !p.n);
+  if (matched.length) {
+    const ul = node('ul');
+    for (const p of matched) ul.append(node('li', formatPair(p)));
+    out.append(ul);
+  } else {
+    out.append(node('p', 'Không có cặp chuỗi nào cùng loại số đo và trùng mốc thời gian để tính sai số trong khoảng ngày đang chọn.', 'station-small'));
   }
-  out.append(ul);
+  if (unmatched.length) {
+    const diffStat = unmatched.filter(p => !p.comparable).length;
+    const noOverlap = unmatched.length - diffStat;
+    const details = node('details', undefined, 'source-compare-unmatched');
+    details.append(node('summary', `Xem ${unmatched.length} cặp không tính sai số (${diffStat} khác loại số đo, ${noOverlap} chưa trùng mốc thời gian)`));
+    const ul = node('ul');
+    for (const p of unmatched) ul.append(node('li', formatPair(p)));
+    details.append(ul);
+    out.append(details);
+  }
   return out;
 }
 

@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "description": "Single Source of Truth registry separating active canonical serving assets from frozen audit/legacy snapshots.",
+  "active_canonical": {
+    "warehouse": {
+      "version": "ec_unified_20261210",
+      "path": "data/derived/ec_unified_20261210",
+      "rows": 47238,
+      "stations": 143,
+      "role": "Native-unit unified salinity and EC warehouse (270 source station codes)."
+    },
+    "station_snapshot": {
+      "version": "STATION_RESEARCH_CANONICAL_20261210",
+      "path": "data/derived/station_research_canonical",
+      "role": "Pre-compiled single-load SHA-256 verified research snapshot serving station catalog, history, charts, and daily training."
+    },
+    "daily_model_pointer": {
+      "version": "DIRECT_DAILY_V2",
+      "path": "outputs/integration_delivery_20261204/latest_trained_daily.json",
+      "role": "Active served RF/MLP direct calendar-horizon (D+1..D+7) model bundle pointer."
+    },
+    "station_streaks": {
+      "version": "station_streaks_20261210",
+      "path": "data/spatial/river_network/station_streaks_20261210/streaks.geojson",
+      "role": "Display-only 1 km OSM waterway streaks for off-Tien-chainage stations."
+    },
+    "gate_daily_p90_reference": {
+      "version": "gate_alert_reference_daily_20261210",
+      "path": "data/models/gate_alert_reference_daily_20261210.json",
+      "role": "Empirical daily salinity P90 reference presets from ec_unified_20261210 with 125.0 mS/m safety cap."
+    },
+    "live_store": {
+      "observations_path": "data/live/ec_live_2026_27.csv",
+      "prospective_issue_log": "data/prospective/daily_issue_log.csv",
+      "role": "Append-only live collector and hash-chained prospective forecast ledger."
+    }
+  },
+  "frozen_audit_legacy": [
+    {
+      "name": "ec_unified_20261129",
+      "path": "data/derived/ec_unified_20261129",
+      "reason": "Frozen holdout & acceptance DB input for PROSPECTIVE_DAILY_2026_27_V2 and spatial strict acceptance."
+    },
+    {
+      "name": "ec_unified_20261130",
+      "path": "data/derived/ec_unified_20261130",
+      "reason": "Historical intermediate warehouse kept read-only for reproducibility."
+    },
+    {
+      "name": "station_research_v2_20261204",
+      "path": "data/derived/station_research_v2_20261204",
+      "reason": "Locked 74-station research base snapshot compiled into station_research_canonical; preserved for M1-M5 audit & base_snapshot()."
+    },
+    {
+      "name": "staging_supplement_20261210",
+      "path": "data/derived/staging_supplement_20261210",
+      "reason": "Staging supplement provenance & non-salinity app context compiled into station_research_canonical."
+    },
+    {
+      "name": "multivariate_ec_monthly",
+      "path": "data/models/registry.json",
+      "reason": "Legacy monthly 3-station MRC Random Forest reference models kept as baseline comparison."
+    }
+  ]
+}

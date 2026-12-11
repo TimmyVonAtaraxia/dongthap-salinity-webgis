@@ -31,7 +31,7 @@ import { createGateReviewLayer } from './gate-review-layer.js';
 import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js';
 import { createStationDock } from './station-data-dock.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation } from './map-reading.js';
+import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -227,6 +227,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   readingCard.hidden = true; readingCard.setAttribute('aria-label', 'Giá trị tại trạm đang chọn'); readingCard.setAttribute('aria-live', 'polite');
   scene?.append(readingCard);
   let readingStation = null;
+  let readingRequestId = 0;
   const allCache = new Map();
   let pendingDock = null;
   let stationDock = {
@@ -248,6 +249,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     stationResearch.closePanel?.();
     const sd = document.getElementById('stationDetails'); if (sd) sd.open = false;
     readingStation = station;
+    const reqId = ++readingRequestId;
     readingCard.hidden = false;
     window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: station.station_id } }));
     const r = stationReading(station, frame, displayUnit);
@@ -289,32 +291,31 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const day = frame?.observation_date;
     const authTag = sessionStorage.getItem('webgis.access_token') ? 'in' : 'out';
     if (day && station.station_id) {
-      const key = `${station.station_id}|${day}|${authTag}`;
-      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/series?${new URLSearchParams({ vars: 'all', date_from: day, date_to: day, resolution: 'day', statistic: 'at_07h' })}`, { timeoutMs: 60_000 });
+      const statistic = seriesStatisticForObservationType(frame?.observation_type);
+      const key = `${station.station_id}|${day}|${statistic}|${authTag}`;
+      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/series?${new URLSearchParams({ vars: 'all', date_from: day, date_to: day, resolution: 'day', statistic })}`, { timeoutMs: 60_000 });
       allCache.set(key, loaded);
       loaded.then(result => {
-        if (readingStation !== station) return;
-        const groups = popupGroups(result, r.row?.value_withheld ? null : r.row?.ec_mS_m);
+        if (readingStation !== station || reqId !== readingRequestId) return;
+        const groups = popupGroups(result, r.row?.value_withheld ? null : r.row?.ec_mS_m, { row: r.row, frame, unit: displayUnit, source: r.source });
         if (!groups.length) { box.textContent = 'Chưa có số liệu nào của trạm cho ngày này.'; return; }
         box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.rows.map(row => {
           const line = node('div', undefined, 'map-reading-row'); line.append(node('span', row.label), node('strong', row.text));
           if (row.source) line.title = row.source;
           return line;
         })]));
-      }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được các đại lượng: ${error.message}`; });
+      }).catch(error => { allCache.delete(key); if (readingStation === station && reqId === readingRequestId) box.textContent = `Chưa đọc được các đại lượng: ${error.message}`; });
     } else if (station.station_id) {
       const key = `${station.station_id}|latest|${authTag}`;
       const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/latest`, { timeoutMs: 60_000 });
       allCache.set(key, loaded);
       loaded.then(latest => {
-        if (readingStation !== station) return;
-        const nrt = latest.near_realtime_summary || {};
-        if (nrt.latest_observed_salinity_g_l != null) {
-          valueStrong.textContent = `${Number(nrt.latest_observed_salinity_g_l).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} g/L`;
-          timeLine.textContent = `Đo thực tế gần nhất: ${nrt.latest_observed_salinity_date}${nrt.latest_observed_age_days != null ? ` (cách ${nrt.latest_observed_age_days} ngày)` : ''}`;
-        } else {
-          valueStrong.textContent = nrt.rf_today_g_l != null ? `RF hôm nay: ${Number(nrt.rf_today_g_l).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} g/L` : 'Chưa có độ mặn công khai';
-        }
+        if (readingStation !== station || reqId !== readingRequestId) return;
+        const header = formatMonthlyLatestHeader(latest, displayUnit);
+        valueStrong.textContent = header.value;
+        if (header.time) timeLine.textContent = header.time;
+        valueLine.querySelector('.map-reading-badge')?.remove();
+        if (header.badge) valueLine.append(node('span', header.badge, 'map-reading-badge'));
         const groups = latest.groups || [];
         if (!groups.length) { box.textContent = 'Chưa có số liệu tổng hợp.'; return; }
         box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.items.map(item => {
@@ -323,7 +324,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
           if (item.source || item.time) line.title = `${item.time || ''} · ${item.source || ''}`.trim();
           return line;
         })]));
-      }).catch(error => { allCache.delete(key); if (readingStation === station) box.textContent = `Chưa đọc được số liệu tổng hợp: ${error.message}`; });
+      }).catch(error => { allCache.delete(key); if (readingStation === station && reqId === readingRequestId) box.textContent = `Chưa đọc được số liệu tổng hợp: ${error.message}`; });
     }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
     const place = station.location || station.display_location;

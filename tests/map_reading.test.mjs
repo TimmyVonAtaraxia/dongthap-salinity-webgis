@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation } from '../frontend/src/features/map-reading.js';
+import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, quantityLabel } from '../frontend/src/features/map-reading.js';
 import { dailyProfileData } from '../frontend/src/features/river-profile.js';
 
 const station = { station_id: 'A', name: 'Trạm A' };
@@ -77,4 +77,110 @@ test('resolveCatalogStation maps MRC/meteo aliases to catalog stations and keeps
   assert.equal(resolveCatalogStation('VAMKENH', catalog)?.station_id, 'VAMKENH');
   assert.equal(resolveCatalogStation('RIA2_DT_01', catalog), null);
   assert.equal(resolveCatalogStation('UNKNOWN_SITE', catalog), null);
+});
+
+test('popupGroups never labels model or forecast values as measured salinity and removes duplicate units', () => {
+  const futureFrame = {
+    observation_date: '2026-12-08',
+    observation_type: 'at_07h',
+    value_basis: 'delivery',
+    delivery_kind: 'FUTURE_FORECAST',
+    model: { family: 'RF', horizon: 3 },
+  };
+  const futureGroups = popupGroups(
+    { variables: [{ id: 'salinity', group: 'SALINITY', points: [{ status: 'NO_DATA', value: null }] }] },
+    1000,
+    { row: { value_basis: 'MODEL', ec_mS_m: 1000 }, frame: futureFrame, unit: 'ec', source: 'Mô hình RF' },
+  );
+  assert.equal(futureGroups[0].rows[0].label, 'Dự báo mô hình D+3 (RF) — EC quy đổi (0,0064 g/L = 1 mS/m)');
+  assert.equal(futureGroups[0].rows[0].text, '1.000 mS/m');
+  assert.equal(futureGroups[0].rows[1].label, 'Dự báo mô hình D+3 (RF) — Độ mặn');
+  assert.equal(futureGroups[0].rows[1].text, '6,4 g/L');
+  assert.ok(futureGroups[0].rows.every(r => !r.label.includes('thực đo')));
+
+  const reconFrame = {
+    observation_date: '2025-03-05',
+    observation_type: 'at_07h',
+    value_basis: 'delivery',
+    delivery_kind: 'HISTORICAL_RECONSTRUCTION',
+    forecast: { status: 'POSTHOC_RECONSTRUCTION' },
+    model: { family: 'RF' },
+  };
+  const reconGroups = popupGroups(
+    {
+      variables: [
+        { id: 'salinity', group: 'SALINITY', points: [{ status: 'OK', value: 12.81, source: 'Bản tin Tiền Giang' }] },
+        { id: 'rf_salinity', group: 'SALINITY', points: [{ status: 'OK', value: 11.5, source: 'RF' }] },
+        { id: 'ec', group: 'SALINITY', points: [{ status: 'OK', value: 2001.563, source: 'Bản tin Tiền Giang' }] },
+      ],
+    },
+    1800,
+    { row: { value_basis: 'MODEL', ec_mS_m: 1800 }, frame: reconFrame, unit: 'salinity', source: 'RF DIRECT_DAILY_V2' },
+  );
+  assert.equal(reconGroups[0].rows[0].id, 'map_model_salinity');
+  assert.equal(reconGroups[0].rows[0].label, 'Tái dựng mô hình (RF) — Độ mặn');
+  assert.equal(reconGroups[0].rows[1].id, 'map_model_ec');
+  assert.ok(!reconGroups[0].rows.some(r => r.id === 'rf_salinity'));
+  assert.equal(reconGroups[0].rows[2].label, 'Độ mặn thực đo đối chiếu (lúc 07h)');
+  assert.equal(reconGroups[0].rows[3].label, 'EC quy đổi từ thực đo (đối chiếu)');
+  assert.ok(reconGroups[0].rows.every(r => !r.label.includes('(mS/m) (mS/m)')));
+
+  const withheldGroups = popupGroups(
+    { variables: [{ id: 'salinity', group: 'SALINITY', withheld: true, points: [] }] },
+    null,
+    { row: { value_basis: 'MODEL', value_withheld: true }, frame: reconFrame, unit: 'ec', source: 'RF' },
+  );
+  assert.ok(!withheldGroups[0].rows.some(r => r.id.startsWith('map_model_')));
+  assert.equal(withheldGroups[0].rows[0].text, 'Nội bộ (cần đăng nhập)');
+});
+
+test('seriesStatisticForObservationType maps map observation types to backend statistics', () => {
+  assert.equal(seriesStatisticForObservationType('at_07h'), 'at_07h');
+  assert.equal(seriesStatisticForObservationType('daily_max_2peaks'), 'daily_max');
+  assert.equal(seriesStatisticForObservationType('tidal_peak_am'), 'daily_max');
+  assert.equal(seriesStatisticForObservationType('tidal_peak_pm'), 'daily_max');
+  assert.equal(seriesStatisticForObservationType('max_to_morning'), 'bulletin_max');
+  assert.equal(seriesStatisticForObservationType('period_max'), 'period_max');
+  assert.equal(seriesStatisticForObservationType('unknown'), 'at_07h');
+});
+
+test('formatMonthlyLatestHeader respects selected EC vs salinity unit', () => {
+  const latest = {
+    near_realtime_summary: {
+      latest_observed_salinity_g_l: 1.6,
+      latest_observed_salinity_date: '2026-12-08',
+      latest_observed_age_days: 3,
+    },
+    groups: [{ key: 'SALINITY', items: [{ id: 'ec', status: 'AVAILABLE', value: 250 }] }],
+  };
+  const ecHeader = formatMonthlyLatestHeader(latest, 'ec');
+  assert.equal(ecHeader.value, '250 mS/m');
+  assert.equal(ecHeader.badge, 'Ước tính');
+  assert.match(ecHeader.time, /EC quy đổi từ độ mặn thực đo gần nhất: 2026-12-08 \(cách 3 ngày\)/);
+
+  const salHeader = formatMonthlyLatestHeader(latest, 'salinity');
+  assert.equal(salHeader.value, '1,6 g/L');
+  assert.equal(salHeader.badge, 'Thực đo');
+  assert.match(salHeader.time, /Đo thực tế gần nhất: 2026-12-08/);
+
+  const rfOnly = { near_realtime_summary: { rf_today_g_l: 0.64 } };
+  assert.equal(formatMonthlyLatestHeader(rfOnly, 'ec').value, 'RF hôm nay: 100 mS/m');
+  assert.equal(formatMonthlyLatestHeader(rfOnly, 'ec').badge, 'Dự báo');
+  assert.equal(formatMonthlyLatestHeader(rfOnly, 'salinity').value, 'RF hôm nay: 0,64 g/L');
+
+  assert.equal(formatMonthlyLatestHeader({}, 'ec').value, 'Chưa có giá trị EC công khai');
+  assert.equal(formatMonthlyLatestHeader({}, 'salinity').value, 'Chưa có độ mặn công khai');
+});
+
+test('quantityLabel, interpolationReading and missing model reading reflect active mode and unit', () => {
+  const dailyObserved = { ...frame(), value_basis: 'observed', strict_segments: [] };
+  const dailyRecon = { ...frame(), value_basis: 'delivery', forecast: { status: 'POSTHOC_RECONSTRUCTION' }, strict_segments: [] };
+  const dailyFuture = { ...frame(), value_basis: 'delivery', delivery_kind: 'FUTURE_FORECAST', strict_segments: [] };
+  assert.equal(quantityLabel('salinity', dailyObserved), 'Độ mặn');
+  assert.equal(quantityLabel('salinity', { year_month: '2026-12' }), 'Độ mặn quy đổi');
+  assert.match(interpolationReading(dailyObserved, 'ec').label, /Số đo thực tế/);
+  assert.match(interpolationReading(dailyObserved, 'ec').detail, /chế độ Số đo thực tế/);
+  assert.match(interpolationReading(dailyRecon, 'ec').label, /Tái dựng mô hình/);
+  assert.match(interpolationReading(dailyFuture, 'salinity').label, /Dự báo mô hình/);
+  assert.match(stationReading(station, { ...frame(), value_basis: 'model' }).value, /Chưa có kết quả mô hình/);
 });

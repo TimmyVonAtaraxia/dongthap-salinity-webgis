@@ -183,4 +183,20 @@ def gate_source():
     )
 
 
+@core_router.get('/canonical-registry')
+def canonical_registry():
+    path = workspace.ROOT / 'config/canonical_data_registry.json'
+    if not path.is_file():
+        raise HTTPException(503, 'Chưa có tệp cấu hình nguồn dữ liệu chuẩn.')
+    payload = json.loads(path.read_text(encoding='utf-8'))
+    pointer_rel = payload.get('active_canonical', {}).get('daily_model_pointer', {}).get('path')
+    if pointer_rel:
+        pointer_path = workspace.ROOT / pointer_rel
+        if pointer_path.is_file():
+            pointer = json.loads(pointer_path.read_text(encoding='utf-8'))
+            payload['active_canonical']['daily_model_pointer']['active_run_id'] = pointer.get('run_id')
+            payload['active_canonical']['daily_model_pointer']['manifest_sha256'] = pointer.get('sha256')
+    return payload
+
+
 router.include_router(core_router)

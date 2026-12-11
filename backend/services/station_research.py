@@ -24,6 +24,8 @@ from backend.services.workspace import WorkspaceError
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
+CANONICAL_DIR = ROOT / 'data/derived/station_research_canonical'
+CANONICAL_VERSION = 'STATION_RESEARCH_CANONICAL_20261210'
 DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
 # Owner-approved coordinates for catalogue stations the locked snapshot has none for (APPROXIMATE, 10/12/2026).
 # Rows still PENDING_OWNER_REVIEW in these files are ignored.
@@ -59,7 +61,10 @@ POLICY_LABEL = ('EXPANDED · lớp nghiên cứu: dùng cả tọa độ VERIFIE
 
 
 def _dir():
-    return Path(os.environ.get('WEBGIS_STATION_RESEARCH_DIR') or DEFAULT_DIR)
+    configured = os.environ.get('WEBGIS_STATION_RESEARCH_DIR')
+    if configured:
+        return Path(configured)
+    return CANONICAL_DIR if (CANONICAL_DIR / 'manifest.json').is_file() else DEFAULT_DIR
 
 
 @lru_cache(maxsize=4)
@@ -74,12 +79,14 @@ def _load(folder, mtime):
                 raise ValueError(f'checksum mismatch: {name}')
             raw[name] = data
         out = {name.split('.')[0]: json.loads(raw[name]) for name in raw if name.endswith('.json')}
-        rows = list(csv.DictReader(gzip.decompress(raw['observations.csv.gz']).decode('utf-8').splitlines()))
+        obs_reader = csv.reader(gzip.decompress(raw['observations.csv.gz']).decode('utf-8').splitlines())
+        obs_header = next(obs_reader, None)
+        rows = [dict(zip(obs_header, row)) for row in obs_reader] if obs_header else []
     except (OSError, KeyError, ValueError) as exc:
         raise WorkspaceError(503, dict(code='STATION_RESEARCH_SNAPSHOT_UNAVAILABLE', fallback='NONE', message=type(exc).__name__)) from exc
     by_unit = defaultdict(list)
     for row in rows:
-        if row['source_dataset'] in publication.DATASET_OVERRIDES:
+        if not row.get('supplement') and row['source_dataset'] in publication.DATASET_OVERRIDES:
             row.update(rights_class='PUBLIC', rights_status=publication.DATASET_OVERRIDES[row['source_dataset']])
         by_unit[row['unit']].append(row)
     out['by_unit'] = dict(by_unit)
@@ -92,12 +99,40 @@ def _load(folder, mtime):
         station['public_rows'] = sum(publication.observation_is_public(r) for r in by_unit.get(unit, []))
         for series in station.get('series', []):
             series['display_public']=publication.observation_is_public(series)
-            if series['source_dataset'] in publication.DATASET_OVERRIDES:
+            if not series.get('supplement') and series['source_dataset'] in publication.DATASET_OVERRIDES:
                 series.update(rights_class='PUBLIC', rights_status=publication.DATASET_OVERRIDES[series['source_dataset']])
     for series in out.get('series', []):
         if series['id'] in publication.SERIES_OVERRIDES:
             series.update(rights_class='PUBLIC', rights_status=publication.SERIES_OVERRIDES[series['id']])
     out['manifest'] = manifest
+    if manifest.get('version') == CANONICAL_VERSION:
+        out['supplement_manifest'] = manifest.get('supplement_manifest')
+        if manifest.get('coordinate_overlay') is not None:
+            out['coordinate_overlay'] = manifest['coordinate_overlay']
+        base_meta = out.pop('base_meta', {})
+        base_by_unit = {}
+        for unit, unit_rows in by_unit.items():
+            kept = [r for r in unit_rows if not r.get('supplement')]
+            if kept:
+                base_by_unit[unit] = kept
+        base_stations = {}
+        for sid in base_meta.get('base_station_ids', ()):
+            raw_station = base_meta['base_stations'][sid]
+            s = json.loads(json.dumps(raw_station))
+            if sid in DISPLAY_NAMES:
+                s['source_name'] = s['name']
+                s['name'] = DISPLAY_NAMES[sid]
+            s['public_rows'] = sum(publication.observation_is_public(r) for r in base_by_unit.get(sid, []))
+            for series in s.get('series', []):
+                series['display_public'] = publication.observation_is_public(series)
+                if series['source_dataset'] in publication.DATASET_OVERRIDES:
+                    series.update(rights_class='PUBLIC', rights_status=publication.DATASET_OVERRIDES[series['source_dataset']])
+            base_stations[sid] = s
+        base_catalog = dict(out['catalog'], version=base_meta.get('base_version', out['catalog']['version']),
+                            stations=list(base_stations.values()))
+        base_view = {k: v for k, v in out.items() if k not in ('supplement_manifest', 'coordinate_overlay')}
+        base_view.update(catalog=base_catalog, stations=base_stations, by_unit=base_by_unit)
+        out['_base_view'] = base_view
     return out
 
 
@@ -242,12 +277,23 @@ def _base_key():
 def base_snapshot():
     """Checksummed research snapshot only. Models, interpolation and map layers use this, never the staging supplement."""
     folder, mtime = _base_key()
-    return _load(str(folder), mtime)
+    data = _load(str(folder), mtime)
+    return data.get('_base_view', data)
 
 
 def snapshot():
-    """Research snapshot plus the internal staging supplement: catalogue, history, station pages and charts."""
+    """Canonical pre-compiled research bundle, or legacy base + supplement + overlay when overridden."""
     folder, mtime = _base_key()
+    data = _load(str(folder), mtime)
+    if (
+        data['manifest'].get('version') == CANONICAL_VERSION
+        and os.environ.get('WEBGIS_STAGING_SUPPLEMENT_DIR') is None
+        and os.environ.get('WEBGIS_COORDINATE_OVERLAY') is None
+    ):
+        return data
+    if data['manifest'].get('version') == CANONICAL_VERSION:
+        folder = DEFAULT_DIR
+        mtime = max(p.stat().st_mtime_ns for p in folder.iterdir())
     sup = _supplement_dir()
     sup_mtime = 0
     if sup is not None and (sup / 'manifest.json').is_file():

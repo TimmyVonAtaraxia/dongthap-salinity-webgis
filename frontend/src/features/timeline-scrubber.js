@@ -189,12 +189,13 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
     $('simulationStatus').classList.toggle('is-error', statusError);
   }
   function frameStatus(frame) {
+    const ecConversionNote = state.unit === 'ec' ? ' EC hiển thị được quy đổi tham khảo từ độ mặn (0,0064 g/L = 1 mS/m).' : '';
     if (frame.value_basis === 'delivery' && frame.training?.status === 'TRAINED_AND_EVALUATED') {
       const score = frame.training.scores?.find(s => s.split === 'test' && s.scenario === 'NATURAL');
       const paired = frame.training.paired_test;
-      return `${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo' : 'Ước lượng quá khứ'} từ ${frame.model.family}. Bấm trạm để xem giá trị, nguồn và loại ước lượng. ${frame.forecast.nature}${score ? ` Sai số kiểm tra mô hình: ${num(score.station_macro_MAE)} g/L.` : ''}${paired && paired.model_macro_MAE >= paired.persistence_macro_MAE ? ' Mô hình thử nghiệm chưa vượt mốc giữ số đo gần nhất.' : ''}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
+      return `${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo' : 'Ước lượng quá khứ'} từ ${frame.model.family}. Bấm trạm để xem giá trị, nguồn và loại ước lượng. ${frame.forecast.nature}${score ? ` Sai số kiểm tra mô hình: ${num(score.station_macro_MAE)} g/L.` : ''}${paired && paired.model_macro_MAE >= paired.persistence_macro_MAE ? ' Mô hình thử nghiệm chưa vượt mốc giữ số đo gần nhất.' : ''}${ecConversionNote}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
     }
-    if (frame.value_basis === 'observed' && frame.daily_station_observations?.length) return `Số đo ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}. Bấm trạm để đọc giá trị và nguồn; bật Nội suy để xem đoạn sông đủ điều kiện.${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
+    if (frame.value_basis === 'observed' && frame.daily_station_observations?.length) return `Số đo ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}. Bấm trạm để đọc giá trị và nguồn; bật Nội suy để xem đoạn sông đủ điều kiện.${ecConversionNote}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
     if (frame.observation_date && !frame.daily_station_observations?.length && frame.delivery_kind !== 'FUTURE_FORECAST') return `Ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}: chưa có số đo hoặc ước tính bổ khuyết trong phạm vi mô hình đã kiểm tra. Chọn ngày khác.`;
     if (frame.delivery_kind === 'FUTURE_FORECAST') return frame.model_available
       ? `Dự báo nghiên cứu ngày ${frame.observation_date} (+${frame.forecast.actual_lead_days} ngày) · ${typeLabel(frame.observation_type)} · M1 D+1 lặp, tham chiếu ${frame.forecast.reference_dates.join(', ')}. Quy tắc lặp chưa kiểm định độc lập; tháng 12 ngoài mùa huấn luyện.${frame.values_withheld ? ' Giá trị chỉ dành cho tài khoản nội bộ.' : ''}`
@@ -276,7 +277,18 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
       host.dataset.loading = 'false';
       emit('workspace:simulation-frame', frame);
       status(frameStatus(frame));
-      if (frame.observation_date) { $('simulationRegime').textContent = frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo tương lai · nghiên cứu' : 'Thực đo / ước tính bổ khuyết'; $('simulationWeather').textContent = ''; }
+      if (frame.observation_date) {
+        $('simulationRegime').textContent = frame.delivery_kind === 'FUTURE_FORECAST'
+          ? 'Dự báo tương lai · nghiên cứu'
+          : frame.value_basis === 'observed'
+            ? 'Số đo thực tế theo ngày'
+            : ['delivery', 'model'].includes(frame.value_basis)
+              ? (frame.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame.delivery_kind === 'HISTORICAL_RECONSTRUCTION'
+                  ? 'Tái dựng quá khứ · mô hình'
+                  : 'Ước tính mô hình')
+              : 'Thực đo / ước tính bổ khuyết';
+        $('simulationWeather').textContent = '';
+      }
     },
     onError(error) {
       currentFrame = null;
@@ -351,6 +363,20 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
     const index = Math.max(0, Math.min(dayItems.length - 1, Math.max(0, dayItems.indexOf(selectedDate)) + offset));
     return chooseDay(dayItems[index]);
   }
+  function syncConversionNote() {
+    const note = $('simulationConversionNote');
+    if (!note) return;
+    if (mode === 'day' && state.unit === 'ec') {
+      note.hidden = false;
+      note.textContent = 'EC ngày được quy đổi tham khảo từ độ mặn bản tin/mô hình (g/L ÷ 0,0064); không phải EC đo trực tiếp.';
+    } else if (mode !== 'day' && state.unit === 'salinity') {
+      note.hidden = false;
+      note.textContent = 'Độ mặn chỉ là ước tính quy đổi từ EC (1 mS/m ≈ 0,0064 g/L); màu cảnh báo vẫn theo EC.';
+    } else {
+      note.hidden = true;
+      note.textContent = '';
+    }
+  }
   function renderMode(next) {
     mode = next;
     host.dataset.mode = next;
@@ -363,6 +389,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
     const caption = host.querySelector?.('.timeline-month small'); if (caption) caption.textContent = next === 'day' ? 'Ngày đang xem' : 'Tháng đang xem';
     $('simulationAnchorPolicyControl').hidden = true;
     syncPolicyControls();
+    syncConversionNote();
   }
   function syncPolicyControls() {
     const expanded = $('simulationAnchorPolicy').value === 'EXPANDED';
@@ -564,8 +591,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   for (const input of document.querySelectorAll('input[name="simulationUnit"]')) input.addEventListener('change', () => {
     if (!input.checked) return;
     state.unit = input.value;
-    $('simulationConversionNote').hidden = state.unit !== 'salinity';
-    $('simulationConversionNote').textContent = state.unit === 'salinity' ? 'Độ mặn chỉ là ước tính quy đổi từ EC (1 mS/m ≈ 0,0064 g/L); màu cảnh báo vẫn theo EC.' : '';
+    syncConversionNote();
     const open = currentFrame?.thresholds?.open_below_ec_ms_m ?? state.thresholds?.open_below_ec;
     const close = currentFrame?.thresholds?.close_at_or_above_ec_ms_m ?? state.thresholds?.close_above_ec;
     renderGateThresholds(open, close);

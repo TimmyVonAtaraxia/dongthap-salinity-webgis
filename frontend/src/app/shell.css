@@ -98,9 +98,13 @@ body[data-view="observations"] #observations .station-dock { padding: var(--s-4)
 body[data-view="observations"] #observations .station-dock-pick { display: inline-grid; gap: 2px; font-size: 12px; }
 body[data-view="observations"] #observations .station-dock-pick select { padding: 5px 6px; font: inherit; min-width: 260px; }
 body[data-view="observations"] #observations .station-dock .station-dock-body { max-width: 1100px; margin: 0; padding: 0; }
-body[data-view="observations"] #observations .map-layout { height: 100%; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; gap: 0; }
+body[data-view="observations"] #observations .map-layout { height: 100%; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; margin: 0; gap: 0; overflow: hidden; }
 body[data-view="observations"] #observations .map-layout:not(.stations-collapsed) { grid-template-columns: 280px minmax(0, 1fr); }
-body[data-view="observations"] #observations .station-panel { border-radius: 0; border: 0; border-right: 1px solid var(--line); overflow: auto; }
+body[data-view="observations"] #observations .station-panel { height: 100%; max-height: 100%; min-height: 0; display: flex; flex-direction: column; border-radius: 0; border: 0; border-right: 1px solid var(--line); overflow: hidden; }
+body[data-view="observations"] #observations .station-panel[hidden] { display: none; }
+body[data-view="observations"] #observations .station-panel > label,
+body[data-view="observations"] #observations .station-panel > input { flex: none; }
+body[data-view="observations"] #observations .station-list { flex: 1 1 auto; height: auto; min-height: 0; overflow-y: auto; }
 body[data-view="observations"] #observations .map-panel { height: 100%; border: 0; border-radius: 0; margin: 0; min-height: 0; display: flex; flex-direction: column; }
 body[data-view="observations"] #observations .map-scene { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 body[data-view="observations"] #observations #researchMap { flex: 1; min-height: 0 !important; height: auto !important; }
@@ -129,6 +133,12 @@ body[data-view="observations"] #observations .map-header-actions button { color:
 .hydro-panel-intro { display: none; }
 .hydro-status { font-size: var(--f-13); }
 .hydro-chart .tick { font-size: 12px; } .hydro-chart .axis-title { font-size: 12px; }
+
+@media (max-width: 1000px) {
+  body[data-view="observations"] #observations .map-layout:not(.stations-collapsed) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  body[data-view="observations"] #observations .station-panel { height: auto; max-height: 180px; border-right: 0; border-bottom: 1px solid var(--line); }
+  body[data-view="observations"] #observations .station-list { height: 100px; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 0; }
+}
 
 @media (max-width: 900px) {
   .app { grid-template-columns: var(--side-w-collapsed) minmax(0, 1fr); }

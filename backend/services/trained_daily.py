@@ -14,6 +14,54 @@ from backend.services import research_forecast
 from backend.services.workspace import WorkspaceError
 
 
+def _parse_csv_rows(text):
+    reader = csv.reader(text.splitlines())
+    header = next(reader, None)
+    if not header:
+        return []
+    return [dict(zip(header, row)) for row in reader]
+
+
+@lru_cache(maxsize=12)
+def _paired_for(run, manifest_json, kind, family):
+    manifest = json.loads(manifest_json)
+    name = f'evaluation_{kind}_{family}.csv.gz'
+    checksum = manifest.get('files', {}).get(name)
+    if not checksum:
+        return {}
+    raw = (Path(run) / name).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != checksum:
+        raise ValueError('Evaluation checksum mismatch')
+    reader = csv.reader(gzip.decompress(raw).decode('utf-8').splitlines())
+    header = next(reader, None)
+    if not header:
+        return {}
+    col = {k: i for i, k in enumerate(header)}
+    i_scen, i_pers = col['scenario'], col['persistence']
+    i_h, i_sid, i_pred, i_y = col['h'], col['station_id'], col['pred'], col['y']
+    paired = defaultdict(lambda: defaultdict(lambda: [0, 0., 0.]))
+    for row in reader:
+        if row[i_scen] != 'NATURAL' or not row[i_pers]:
+            continue
+        old = float(row[i_pers])
+        if not math.isfinite(old):
+            continue
+        values = paired[int(row[i_h])][row[i_sid]]
+        y_val = float(row[i_y])
+        values[0] += 1
+        values[1] += abs(float(row[i_pred]) - y_val)
+        values[2] += abs(old - y_val)
+    return {
+        lead: dict(
+            n=sum(v[0] for v in stations.values()),
+            stations=len(stations),
+            model_macro_MAE=sum(v[1] / v[0] for v in stations.values()) / len(stations),
+            persistence_macro_MAE=sum(v[2] / v[0] for v in stations.values()) / len(stations),
+        )
+        for lead, stations in paired.items()
+    }
+
+
 @lru_cache(maxsize=2)
 def _load(folder, mtime):
     folder=Path(folder)
@@ -28,26 +76,16 @@ def _load(folder, mtime):
             raw=(run/name).read_bytes()
             if hashlib.sha256(raw).hexdigest()!=manifest['files'][name]: raise ValueError('Payload checksum mismatch')
             payload[name]=raw
-        historical=list(csv.DictReader(gzip.decompress(payload['historical.csv.gz']).decode('utf-8').splitlines()))
-        metrics=list(csv.DictReader(payload['metrics.csv'].decode('utf-8').splitlines()))
+        historical=_parse_csv_rows(gzip.decompress(payload['historical.csv.gz']).decode('utf-8'))
+        metrics=_parse_csv_rows(payload['metrics.csv'].decode('utf-8'))
         index={}
         for r in historical:
             index.setdefault((r['target_type'],r['family'],int(r['h']),r['target_date']),[]).append(r)
-        paired=defaultdict(lambda:defaultdict(lambda:[0,0.,0.]))
-        for artifact in manifest['artifacts']:
-            name=f"evaluation_{artifact['kind']}_{artifact['family']}.csv.gz"
-            raw=(run/name).read_bytes()
-            if hashlib.sha256(raw).hexdigest()!=manifest['files'][name]: raise ValueError('Evaluation checksum mismatch')
-            for r in csv.DictReader(gzip.decompress(raw).decode('utf-8').splitlines()):
-                if r['scenario']!='NATURAL' or not r['persistence']: continue
-                old=float(r['persistence'])
-                if not math.isfinite(old): continue
-                values=paired[(artifact['kind'],artifact['family'],int(r['h']))][r['station_id']]
-                values[0]+=1; values[1]+=abs(float(r['pred'])-float(r['y'])); values[2]+=abs(old-float(r['y']))
-        paired_scores={key:dict(n=sum(v[0] for v in stations.values()),stations=len(stations),
-            model_macro_MAE=sum(v[1]/v[0] for v in stations.values())/len(stations),
-            persistence_macro_MAE=sum(v[2]/v[0] for v in stations.values())/len(stations)) for key,stations in paired.items()}
-        return dict(manifest=manifest,run=str(run),future=json.loads(payload['future.json']),index=index,metrics=metrics,paired=paired_scores)
+        future_data=json.loads(payload['future.json'])
+        future_index={}
+        for r in future_data.get('records',[]):
+            future_index.setdefault((r['target_type'],r['family'],r['origin'],r['valid_date'],int(r['h'])),[]).append(r)
+        return dict(manifest=manifest,manifest_json=json.dumps(manifest,sort_keys=True),run=str(run),future=future_data,future_index=future_index,index=index,metrics=metrics)
     except (OSError,ValueError,KeyError) as exc:
         raise WorkspaceError(503,'Không đọc được gói mô hình mới đã huấn luyện và kiểm tra checksum.') from exc
 
@@ -75,10 +113,14 @@ def summary(kind='h07',family='RF',h=7):
                 station_macro_MAE=sum(float(r['MAE']) for r in rows)/len(rows),
                 persistence_macro_MAE=sum(float(r['persistence_MAE']) for r in paired)/len(paired) if paired else None,
                 missed_4=sum(int(r['missed_4']) for r in rows),false_4=sum(int(r['false_4']) for r in rows)))
+    try:
+        paired_test=_paired_for(data['run'],data['manifest_json'],kind,family).get(h)
+    except (OSError,ValueError,KeyError) as exc:
+        raise WorkspaceError(503,'Không đọc được kết quả đánh giá mô hình đã kiểm checksum.') from exc
     return dict(status='TRAINED_AND_EVALUATED',version=data['manifest']['version'],kind=kind,family=family,h=h,
         created_at=data['manifest']['settings']['created_at'],scores=scores,
         artifact=next((dict(kind=a['kind'],family=a['family'],fit_rows=a['fit_rows']) for a in data['manifest']['artifacts'] if a['kind']==kind and a['family']==family),None),
-        paired_test=data['paired'].get((kind,family,h)),
+        paired_test=paired_test,
         operational_use=False,publication_status='INTERNAL',
         message='RF/MLP đã huấn luyện mới, tách thời gian để thử nghiệm; quá khứ dùng mô hình đánh giá, tương lai dùng mô hình huấn luyện lại với dữ liệu hiện có. Thiếu lịch sử đã được học và thử riêng.')
 
@@ -173,11 +215,17 @@ def reference_values(day, reference_date, kind='h07', family='RF'):
     # Evaluation fit predates these origins. Earlier dates require a clearly disclosed post-hoc reconstruction.
     retrospective=origin<date.fromisoformat(manifest['settings']['train_end'][kind])
     phase='deployment' if origin==today() or retrospective else 'evaluation'
-    try:
-        all_rows=_infer(data['run'],json.dumps(manifest,sort_keys=True),origin.isoformat(),kind,family,phase)
-    except (OSError,ValueError,KeyError) as exc:
-        raise WorkspaceError(503,'Không đọc được artifact hoặc đầu vào mô hình đã kiểm checksum.') from exc
-    rows=[r for r in all_rows if r['h']==lead]
+    rows=None
+    if phase=='deployment' and not retrospective and data['future'].get('issue_date')==origin.isoformat():
+        cached=data['future_index'].get((kind,family,origin.isoformat(),day,lead))
+        if cached and all(math.isfinite(float(r['pred'])) and float(r['pred'])>=0 for r in cached):
+            rows=[dict(station_id=r['station_id'],pred=float(r['pred']),own_history_missing=bool(r.get('own_history_missing'))) for r in cached]
+    if rows is None:
+        try:
+            all_rows=_infer(data['run'],data['manifest_json'],origin.isoformat(),kind,family,phase)
+        except (OSError,ValueError,KeyError) as exc:
+            raise WorkspaceError(503,'Không đọc được artifact hoặc đầu vào mô hình đã kiểm checksum.') from exc
+        rows=[r for r in all_rows if r['h']==lead]
     nature=('Tái dựng quá khứ bằng mô hình học dữ liệu về sau; không phải dự báo độc lập tại thời điểm đó.' if retrospective else
             'Ước lượng hồi cứu; đầu vào số đo dừng ở ngày tham chiếu, mô hình đánh giá đã được học trước ngày đó.' if phase=='evaluation' else
             'Dự báo tương lai trực tiếp bằng mô hình đã học dữ liệu hiện có; đầu vào số đo dừng ở ngày tham chiếu.')

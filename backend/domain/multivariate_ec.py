@@ -124,12 +124,28 @@ def warmup_models():
     return failures
 
 
-def ensemble_distribution(model, features):
-    """Uncalibrated tree dispersion, not a forecast uncertainty guarantee."""
+def _forest_tree_predictions(model, features):
+    """Extract individual estimator predictions once, avoiding repeated sklearn input validation overhead."""
     import numpy as np
     forest = model.steps[-1][1] if hasattr(model, 'steps') else model
     transformed = model[:-1].transform(features) if hasattr(model, 'steps') and len(model.steps) > 1 else features
-    predictions = np.asarray([tree.predict(transformed)[0] for tree in forest.estimators_], dtype=float)
+    estimators = getattr(forest, 'estimators_', ()) or ()
+    if estimators and all(hasattr(tree, 'tree_') for tree in estimators):
+        arr = np.asarray(transformed, dtype=np.float32)
+        if arr.ndim != 2 or arr.shape[0] < 1 or not np.isfinite(arr).all():
+            raise ValueError('Invalid transformed feature array.')
+        if hasattr(forest, 'n_features_in_') and arr.shape[1] != forest.n_features_in_:
+            raise ValueError('Feature count mismatch for forest estimator.')
+        predictions = np.asarray([tree.tree_.predict(arr)[0, 0] for tree in estimators], dtype=float)
+        return predictions, True
+    predictions = np.asarray([tree.predict(transformed)[0] for tree in estimators], dtype=float)
+    return predictions, False
+
+
+def ensemble_distribution(model, features, _predictions=None):
+    """Uncalibrated tree dispersion, not a forecast uncertainty guarantee."""
+    import numpy as np
+    predictions = _predictions if _predictions is not None else _forest_tree_predictions(model, features)[0]
     if not len(predictions) or not np.isfinite(predictions).all() or (predictions < 0).any():
         raise ValueError('Model produced invalid tree EC.')
     quantiles = np.quantile(predictions, [.1, .25, .5, .75, .9])
@@ -218,8 +234,9 @@ def predict_month(station, target_month, weather_features, registry_path=None):
                 raise ValueError('Hydrology inputs must be finite monthly values: ' + key)
             values[key] = float(value)
     features = pd.DataFrame([values], columns=manifest['feature_order'])
-    prediction = float(model.predict(features)[0])
-    distribution = ensemble_distribution(model, features)
+    tree_preds, is_real_forest = _forest_tree_predictions(model, features)
+    prediction = float(tree_preds.mean()) if is_real_forest else float(model.predict(features)[0])
+    distribution = ensemble_distribution(model, features, _predictions=tree_preds)
     if not math.isfinite(prediction) or prediction < 0:
         raise ValueError('Model produced invalid EC.')
     return dict(station=STATIONS[normalize_station(station)][0], target_month=target.date().isoformat(),

@@ -10,6 +10,7 @@ import { createGateIntakeEvaluationDetails } from './gate-intake-evaluation-deta
 
 export function createGateIntakeScreening(host, { now = () => new Date().toISOString(), schedule = setTimeout, cancel = clearTimeout,
   serverEvaluate = payload => requestJSON('/gate-screening/evaluate', { method: 'POST', body: payload }),
+  loadDailyP90 = () => requestJSON('/gate-screening/reference-p90'),
   eventTarget = globalThis.window, documentTarget = globalThis.document, role = 'INSPECTOR' } = {}) {
   if (!host) return { setGate() {}, setSpatialFrame() {}, destroy() {} };
   let gate = null, baseFrame = null, forecast = activeForecastContext, result = null, expiryTimer = null, disposed = false, evaluationSerial = 0;
@@ -37,7 +38,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     return control;
   };
   createGateIntakeMeasurementForm(form, controls, addControl);
-  const profileEditor = staff ? createGateRuleProfileEditor(addControl) : null;
+  const profileEditor = staff ? createGateRuleProfileEditor(addControl, { loadDailyP90, onChange: () => edited() }) : null;
   const evaluationDetails = staff ? createGateIntakeEvaluationDetails() : null;
   const actions = node('div', undefined, 'wide draft-actions');
   const submit = node('button', 'Kiểm tra điều kiện xem xét lấy nước'); submit.type = 'submit'; submit.disabled = true;

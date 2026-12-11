@@ -133,13 +133,13 @@ def _anchor(frame):
     return np.where(frame.own_missing.to_numpy()==0, frame.latest.to_numpy(float), 0.)
 
 
-def fit(family, train, columns, residual=False):
+def fit(family, train, columns, residual=False, n_jobs=1):
     a=train[columns].to_numpy(float); y=train.y.to_numpy(float)
     if residual: y=y-_anchor(train)
     sizes=train.groupby(['station_id','h','scenario']).y.transform('size').to_numpy()
     weights=1/sizes; weights/=weights.mean()
     if family=='RF':
-        model=RandomForestRegressor(n_estimators=500,max_depth=10,min_samples_leaf=5,max_features=1/3,random_state=42,n_jobs=1)
+        model=RandomForestRegressor(n_estimators=500,max_depth=10,min_samples_leaf=5,max_features=1/3,random_state=42,n_jobs=n_jobs)
         model.fit(a,y,sample_weight=weights)
         return dict(models=[model],scaler=None,y_scaler=None,residual=residual)
     scaler=StandardScaler().fit(a); a=scaler.transform(a)
@@ -204,11 +204,15 @@ def main():
     parser.add_argument('--kinds',nargs='+',default=['h07','peak2','morning'],choices=sorted(SPLITS))
     parser.add_argument('--families',nargs='+',default=['RF','MLP'],choices=['RF','MLP'])
     parser.add_argument('--residual',action='store_true',help='learn the change from the latest own value (y - latest) when it is usable')
+    parser.add_argument('--n-jobs',type=int,default=1,help='worker count for RandomForest fitting')
     parser.add_argument('--no-publish',action='store_true',help='write the run but leave latest_trained_daily.json (served map bundle) unchanged')
     args=parser.parse_args()
     captured=datetime.now(timezone.utc); today=pd.Timestamp(captured.astimezone(live.VN).date()).as_unit('ns')
     run_id=captured.strftime('%Y%m%dT%H%M%S%fZ'); out=DEST/'trained_daily'/run_id; out.mkdir(parents=True,exist_ok=False)
+    snapshot=research.snapshot(); stations=snapshot['stations']   # canonical pre-compiled warehouse snapshot
     settings=dict(version='DIRECT_DAILY_V2',created_at=captured.isoformat(),horizons=list(range(1,8)),
+        warehouse_version=snapshot['manifest'].get('version'),
+        warehouse_observations_sha256=snapshot['manifest']['files'].get('observations.csv.gz'),
         inputs='Own observed history with age and missing flags; same-river neighbours <= issue; station ID; season; astronomical tide. No future weather substitution.',
         evaluation='Chronological train/validation/test with horizon purge. Masked-own-history is evaluated separately. Son Doc after 2009 excluded.',
         kinds=args.kinds,labels={k:audit.LABELS[k] for k in args.kinds},
@@ -217,7 +221,6 @@ def main():
         RF=dict(trees=500,max_depth=10,min_leaf=5,max_features=1/3,seed=42),
         MLP=dict(hidden=[16,8],alpha=.01,max_iter=250,seeds=SEEDS),operational_use=False)
     (out/'settings.json').write_text(json.dumps(settings,indent=2),encoding='utf-8')
-    snapshot=research.snapshot(); stations=snapshot['stations']   # research catalogue + staging supplement stations
     table=pd.concat([audit.targets(),live.live_targets(captured)],ignore_index=True)
     table=table[table.date<=today].drop_duplicates(['station_id','target_type','date'],keep='last')
     table=table[~((table.station_id=='SONDOC')&(table.date>'2009-12-31'))]
@@ -237,7 +240,7 @@ def main():
         if min(len(train),len(validation),len(test))<30: raise ValueError(f'Insufficient chronological evaluation for {kind}')
         for family in args.families:
             print(json.dumps(dict(stage='FIT_EVALUATION',kind=kind,family=family)),flush=True)
-            evaluation=fit(family,train,columns,args.residual)
+            evaluation=fit(family,train,columns,args.residual,n_jobs=args.n_jobs)
             val_pred=predict(evaluation,validation,columns); test_pred=predict(evaluation,test,columns)
             reports.extend(dict(kind=kind,family=family,split=split,**m) for split,part,p in [('validation',validation,val_pred),('test',test,test_pred)] for m in metrics(part,p))
             test_out=test[['station_id','origin','target_date','h','scenario','y','persistence']].copy(); test_out['pred']=test_pred
@@ -269,7 +272,7 @@ def main():
             map_rows.extend(dict(station_id=r.station_id,target_type=kind,target_date=str(r.target_date.date()),origin=str(r.origin.date()),h=int(r.h),
                 family=family,pred=float(r.pred),nature='HELD_OUT_PREDICTION') for r in natural.itertuples())
             print(json.dumps(dict(stage='FIT_DEPLOYMENT',kind=kind,family=family)),flush=True)
-            deployment=fit(family,f,columns,args.residual)
+            deployment=fit(family,f,columns,args.residual,n_jobs=args.n_jobs)
             artifact=out/f'deployment_{kind}_{family}.joblib'; joblib.dump(dict(**deployment,columns=columns,station_ids=ids),artifact)
             artifacts.append(dict(kind=kind,family=family,file=artifact.name,sha256=sha(artifact),fit_rows=len(f)))
             serving=[]

@@ -73,7 +73,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     option('combined', 'Nghiên cứu cũ (đối chiếu)'),
     option('model', 'Nghiên cứu cũ (mô hình)'),
   );
-  const title = node('strong', 'Độ mặn quy đổi · g/L'); title.id = 'mapReadingTitle';
+  const title = node('strong', 'Độ mặn · g/L'); title.id = 'mapReadingTitle';
   const barToggle = node('button', 'Thu gọn', 'feature-bar-toggle');
   barToggle.id = 'featureBarToggle'; barToggle.type = 'button'; barToggle.setAttribute('aria-expanded', 'true');
   const barHead = node('div', undefined, 'feature-bar-head');
@@ -175,7 +175,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     trainingNote.textContent = frame?.training?.status === 'TRAINED_AND_EVALUATED'
       ? `${frame.model.family} đã huấn luyện mới; ${frame.training.artifact?.fit_rows || 0} mẫu đặc trưng (gồm tình huống thiếu lịch sử). Đã đánh giá riêng trên tập kiểm tra theo thời gian. Ngày tương lai dự báo trực tiếp; ngày quá khứ hiển thị kết quả mô hình, không bị số đo ghi đè.`
       : 'Đang chờ gói mô hình huấn luyện mới hoàn tất; không lấy số đo thay cho dự báo.';
-    modeLabel.hidden = stationLabel.hidden = !water;
+    modeLabel.hidden = !water || Boolean(frame && !frame.observation_date);
+    stationLabel.hidden = !water;
     toggles.hidden = !water;
     const reading = interpolationReading(frame, unit, toggles.querySelector('[data-toggle="interpolation"]').checked);
     legend.hidden = !water;
@@ -184,8 +185,9 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     legend.title = reading.detail;
     scaleTitle.textContent = unit === 'salinity' ? 'Đường sông: Độ mặn (g/L)' : 'Đường sông: EC (mS/m)';
     scaleTicks.textContent = unit === 'salinity' ? '0 · 1 · 4 · 6 · ≥8' : '0 · 156 · 625 · 938 · ≥1250';
-    title.textContent = water ? `${quantityLabel(unit)} · ${quantityUnit(unit)} · ${basis.options[basis.selectedIndex]?.textContent || ''}` : buttons.get(active)?.textContent;
-    const mapTitle = doc.getElementById('mapQuantityHeading'); if (mapTitle) mapTitle.textContent = water ? `${quantityLabel(unit)} tại trạm và dọc sông` : title.textContent;
+    const modeSuffix = frame && !frame.observation_date ? 'Bối cảnh tháng' : (basis.options[basis.selectedIndex]?.textContent || '');
+    title.textContent = water ? `${quantityLabel(unit, frame)} · ${quantityUnit(unit)}${modeSuffix ? ` · ${modeSuffix}` : ''}` : buttons.get(active)?.textContent;
+    const mapTitle = doc.getElementById('mapQuantityHeading'); if (mapTitle) mapTitle.textContent = water ? `${quantityLabel(unit, frame)} tại trạm và dọc sông` : title.textContent;
     const map = doc.getElementById('researchMap'); if (map) map.setAttribute('aria-label', title.textContent);
   }
 

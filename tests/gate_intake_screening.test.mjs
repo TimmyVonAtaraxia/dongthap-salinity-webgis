@@ -17,7 +17,7 @@ function harness(t, serverEvaluate = payload => Promise.resolve(evaluateGateInta
   payload.measurement, payload.profile, payload.forecast_context, payload.now_iso)).then(result => ({
     status: result.status, criteriaChecks: result.criteriaChecks,
     effectiveMaxSampleAgeHours: result.forecastAdvisory.effectiveMaxSampleAgeHours,
-  })), role = 'INSPECTOR') {
+  })), role = 'INSPECTOR', extraOptions = {}) {
   const previous = globalThis.document;
   const doc = new EventTarget(); doc.hidden = false; doc.createElement = tag => new Element(tag);
   globalThis.document = doc;
@@ -25,7 +25,7 @@ function harness(t, serverEvaluate = payload => Promise.resolve(evaluateGateInta
   let clock = '2026-11-01T10:00:00Z', timerId = 0;
   const app = createGateIntakeScreening(host, { now: () => clock, eventTarget: events, documentTarget: doc,
     serverEvaluate, role,
-    schedule: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; }, cancel: id => timers.delete(id) });
+    schedule: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; }, cancel: id => timers.delete(id), ...extraOptions });
   t.after(() => { app.destroy(); globalThis.document = previous; });
   const all = (root = host) => [root, ...root.children.flatMap(child => all(child))];
   const find = predicate => all().find(predicate);
@@ -184,4 +184,41 @@ test('guest can evaluate measurements without profile editor, criteria or JSON e
   assert.equal(h.all().some(item => item.textContent === 'Tải bảng kiểm tra JSON ↓'), false);
   assert.equal(h.all().some(item => item.textContent.includes('RuleProfile · Xem')), false);
   assert.match(h.id('gateIntakeServerStatus').textContent, /đối chiếu kết luận/);
+});
+
+test('RuleProfile loads daily P90 reference lazily on toggle, updates p90Threshold and evaluates with custom profile', async t => {
+  let calls = 0;
+  const h = harness(t, undefined, 'INSPECTOR', {
+    loadDailyP90: async () => {
+      calls += 1;
+      return {
+        safety_cap_mS_m: 125,
+        safety_rationale: 'Trần an toàn 125 mS/m.',
+        stations: [
+          { station_id: 'APP_MYTHO', name: 'Mỹ Tho', chainage_km: null, n: 172, p90_mS_m: 109.37, conservative_capped_p90_mS_m: 109.37, capped_by_safety_limit: false },
+          { station_id: 'CUARACHBAODINH', name: 'Cửa rạch Bảo Định', chainage_km: 45.984, n: 524, p90_mS_m: 159.38, conservative_capped_p90_mS_m: 125, capped_by_safety_limit: true },
+        ],
+      };
+    },
+  });
+  h.select(); h.fill();
+  h.app.setForecastContext({ mythoEc: 80, sourceModel: 'RF_compact' });
+  assert.equal(calls, 0);
+  const details = h.all().find(item => item.tagName === 'details');
+  details.open = true;
+  details.dispatchEvent(new Event('toggle'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1);
+  const select = h.id('gateDailyP90Preset');
+  assert.equal(select.children.length, 3);
+  select.value = 'APP_MYTHO';
+  select.dispatchEvent(new Event('change'));
+  assert.equal(h.control('p90ReferenceEcMsM').value, '109.37');
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /P90 109,37 mS\/m/);
+  const evaluated = h.app.evaluate();
+  assert.equal(evaluated.ruleProfile.ruleVersion, 'TECH_SCREENING_RULE_V1.0+CUSTOM');
+  assert.equal(evaluated.forecastAdvisory.p90Threshold, 109.37);
+  assert.equal(evaluated.forecastAdvisory.isHighVigilance, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.id('gateIntakeServerStatus').textContent, /cùng kết quả/);
 });

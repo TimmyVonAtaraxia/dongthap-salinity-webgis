@@ -175,15 +175,24 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertGreater(t12['obs_days'], 0)
 
     def test_future_rf_d1_through_d7_included_in_continuous_dataset(self):
+        from datetime import date, timedelta
+        from backend.services import trained_daily
+
+        bundle = trained_daily.bundle()
+        self.assertIsNotNone(bundle)
+        issue_iso = bundle['future']['issue_date']
+        issue = date.fromisoformat(issue_iso)
+        expected_dates = [(issue + timedelta(days=h)).isoformat() for h in range(1, 8)]
+
         res = station_page.continuous_dataset(
-            'HOADINH', internal=False, date_from='2026-12-05', date_to='2026-12-12',
+            'HOADINH', internal=False, date_from=issue_iso, date_to=expected_dates[-1],
             resolution='day', statistic='at_07h',
         )
-        rf_rows = [r for r in res['rows'] if r['salinity_rf_avg_g_l'] is not None]
-        self.assertEqual([r['bucket_date'] for r in rf_rows], [
-            '2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09',
-            '2026-12-10', '2026-12-11', '2026-12-12',
-        ])
+        rf_rows = [
+            r for r in res['rows']
+            if r['salinity_rf_avg_g_l'] is not None and r['bucket_date'] > issue_iso
+        ]
+        self.assertEqual([r['bucket_date'] for r in rf_rows], expected_dates)
         self.assertEqual(rf_rows[0]['rf_model_flag'], 'DIRECT_DAILY_V2_RF_D+1')
         self.assertEqual(rf_rows[-1]['rf_model_flag'], 'DIRECT_DAILY_V2_RF_D+7')
 

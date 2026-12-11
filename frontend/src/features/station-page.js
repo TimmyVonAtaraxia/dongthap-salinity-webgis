@@ -24,7 +24,7 @@ import {
 // Station data panel & standalone page: 4-layer RYNAN-inspired layout + Continuous Data Explorer.
 // Everything shown comes from /station-research/stations/{id}/*; no value is invented on missing days.
 const KIND = { MEASURED: 'đo', DERIVED: 'dẫn xuất', MODEL: 'mô hình', REANALYSIS: 'tái phân tích', GRID: 'ô lưới' };
-const AVAILABILITY = { LIVE: 'Open-Meteo trực tiếp', SNAPSHOT: 'bản lưu nghiên cứu', MODEL_TODAY: 'mô hình hôm nay', NONE: 'chưa có' };
+const AVAILABILITY = { LIVE: 'cập nhật trực tiếp', SNAPSHOT: 'bản lưu nghiên cứu', MODEL_TODAY: 'mô hình hôm nay', NONE: 'chưa có' };
 const STATISTIC = { at_07h: 'lúc 07h', daily_max: 'cực đại ngày', daily_mean: 'trung bình ngày', daily_value: 'giá trị ngày', hourly: 'theo giờ', bulletin_max: 'cực đại theo bản tin', app_daily_max: 'cực đại ngày theo app (chưa xác minh)', period_max: 'cực đại kỳ theo bản tin', campaign_sample: 'mẫu đợt khảo sát', app_instant: 'số đọc tức thời (app MEKONG)', sampled_daily_max: 'lớn nhất trong các mốc đã thu thập' };
 const STAT_LABEL = { at_07h: 'Lúc 07h', daily_max: 'Cực đại ngày (đỉnh triều)', bulletin_max: 'Cực đại theo bản tin', app_daily_max: 'Cực đại ngày theo app ĐBSCL V2 (chưa xác minh)', period_max: 'Cực đại kỳ theo bản tin', campaign_sample: 'Mẫu đợt khảo sát', app_instant: 'Số đọc tức thời theo app MEKONG', sampled_daily_max: 'Lớn nhất trong các mốc đã thu thập' };
 // statistics the station really has (from the salinity variable), each its own series; never merged across kinds
@@ -45,11 +45,11 @@ const SOURCE_FLAG_LABELS = {
   NO_SALINITY_DATA: ['Thiếu bản tin mặn', 'muted'],
 };
 const PARAM_TABS = [
-  ['salinity', 'Độ mặn (Đo & RF)', 'Thực đo & Dự báo RF DIRECT_DAILY_V2', 'input'],
-  ['tide', 'Triều FES2022b', 'Đầu vào RF DIRECT_DAILY_V2', 'input'],
-  ['rain', 'Lượng mưa', 'Khí tượng Open-Meteo tham khảo', 'ref'],
-  ['temp', 'Nhiệt độ', 'Khí tượng Open-Meteo tham khảo', 'ref'],
-  ['wind', 'Gió', 'Khí tượng Open-Meteo tham khảo', 'ref'],
+  ['salinity', 'Độ mặn', 'Thực đo & Dự báo', 'input', 'Mô hình Random Forest DIRECT_DAILY_V2'],
+  ['tide', 'Thủy triều', 'Triều thiên văn tham chiếu', 'input', 'Mô hình triều thiên văn FES2022b (đầu vào mô hình dự báo)'],
+  ['rain', 'Lượng mưa', 'Dữ liệu khí tượng tham khảo', 'ref', 'Nguồn khí tượng Open-Meteo'],
+  ['temp', 'Nhiệt độ', 'Dữ liệu khí tượng tham khảo', 'ref', 'Nguồn khí tượng Open-Meteo'],
+  ['wind', 'Gió', 'Dữ liệu khí tượng tham khảo', 'ref', 'Nguồn khí tượng Open-Meteo'],
 ];
 
 let stationId = '', requestedDay = null, main = null, standalone = false, mountOptions = {};
@@ -84,9 +84,9 @@ function badge(text, tone = 'muted') {
   return node('span', text, `st-badge st-badge-${tone}`);
 }
 function roleTag(item) {
-  if (item.direct_daily_v2_input) return badge('Đầu vào RF DIRECT_DAILY_V2', 'input');
-  if (item.scientific_group === 'MODEL_OUTPUT') return badge('Dự báo RF DIRECT_DAILY_V2', 'model');
-  if (item.scientific_group === 'METEO_REFERENCE') return badge('Khí tượng tham khảo (Open-Meteo)', 'ref');
+  if (item.direct_daily_v2_input) return Object.assign(badge('Đầu vào mô hình', 'input'), { title: 'Đầu vào mô hình RF DIRECT_DAILY_V2' });
+  if (item.scientific_group === 'MODEL_OUTPUT') return Object.assign(badge('Dự báo mô hình', 'model'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' });
+  if (item.scientific_group === 'METEO_REFERENCE') return Object.assign(badge('Khí tượng tham khảo', 'ref'), { title: 'Nguồn khí tượng Open-Meteo' });
   return badge('Thủy văn tham khảo', 'muted');
 }
 function formatLatestValue(item) {
@@ -127,7 +127,7 @@ function kpiHeader(info, latest) {
     ? `${(STAT_LABEL[nr.latest_observed_statistic] || 'Độ mặn').toUpperCase()} GẦN NHẤT (${nr.latest_observed_salinity_date}${supClock})`
     : hasObs
     ? `ĐỘ MẶN ĐO THỰC TẾ GẦN NHẤT (${nr.latest_observed_salinity_date || '—'})`
-    : (hasRf ? `DỰ BÁO RF HÔM NAY (${latest.today})` : `CHƯA CÓ SỐ LIỆU ĐỘ MẶN (${latest.today})`);
+    : (hasRf ? `DỰ BÁO HÔM NAY (${latest.today})` : `CHƯA CÓ SỐ LIỆU ĐỘ MẶN (${latest.today})`);
 
   const header = node('section', undefined, 'st-kpi-header');
   const left = node('div', undefined, 'st-kpi-main');
@@ -152,8 +152,8 @@ function kpiHeader(info, latest) {
   const pillRow = node('div', undefined, 'station-nrt-pills');
   if (sup) pillRow.append(badge('Điểm bổ sung nội bộ · không có mô hình RF', 'muted'));
   else pillRow.append(
-    badge(`Dự báo RF hôm nay (${latest.today}): ${hasRf ? `${fmt(nr.rf_today_g_l, 2)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'),
-    badge(nr.weather_availability === 'LIVE' ? 'Open-Meteo: Trực tiếp theo tọa độ' : 'Open-Meteo: PG/Archive', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'),
+    Object.assign(badge(`Dự báo hôm nay (${latest.today}): ${hasRf ? `${fmt(nr.rf_today_g_l, 2)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' }),
+    Object.assign(badge(nr.weather_availability === 'LIVE' ? 'Thời tiết: Cập nhật trực tiếp' : 'Thời tiết: Kho lưu trữ', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'), { title: 'Nguồn khí tượng Open-Meteo' }),
   );
   left.append(metaRow, node('div', primaryCaption, 'st-kpi-caption'), readoutRow, node('p', sup ? nr.honesty_note : honestyText, 'st-kpi-sub'), pillRow);
   if (sup) {   // own readings only: no borrowed weather or FES tide tiles
@@ -186,10 +186,10 @@ function kpiHeader(info, latest) {
   };
   const right = node('div', undefined, 'st-kpi-metrics');
   right.append(
-    tile('Nhiệt độ', tempIt ? `${fmt(tempIt.value, 1)} °C` : '--', tempIt ? 'Open-Meteo' : 'Chưa có'),
-    tile('Mưa 24h', rainIt ? `${fmt(rainIt.value, 1)} mm` : '--', rainIt ? 'Open-Meteo' : 'Chưa có'),
-    tile('Gió', windText, windIt ? 'Open-Meteo' : 'Chưa có'),
-    tile('Đỉnh triều FES2022b', tideIt ? `${fmt(tideIt.value, 1)} cm` : '--', tideIt ? 'Đầu vào RF V2' : 'Chưa có'),
+    tile('Nhiệt độ', tempIt ? `${fmt(tempIt.value, 1)} °C` : '--', tempIt ? 'Khí tượng' : 'Chưa có'),
+    tile('Mưa 24h', rainIt ? `${fmt(rainIt.value, 1)} mm` : '--', rainIt ? 'Khí tượng' : 'Chưa có'),
+    tile('Gió', windText, windIt ? 'Khí tượng' : 'Chưa có'),
+    tile('Đỉnh triều dự tính', tideIt ? `${fmt(tideIt.value, 1)} cm` : '--', tideIt ? 'Triều thiên văn' : 'Chưa có'),
   );
 
   header.append(left, right);
@@ -280,7 +280,7 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
   const wrap = node('div', undefined, 'st-chart-wrap');
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'st-svg'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Biểu đồ độ mặn thực đo và dự báo RF DIRECT_DAILY_V2');
+  svg.setAttribute('aria-label', 'Biểu đồ độ mặn thực đo và dự báo mô hình');
   const add = buildSvgHelper(svg);
 
   const values = rows.flatMap(r => [r.salinity_obs_max_g_l, r.salinity_obs_avg_g_l, r.salinity_rf_avg_g_l]).filter(Number.isFinite);
@@ -337,7 +337,7 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
     tip.replaceChildren(
       node('strong', r.bucket_date),
       node('span', `Thực đo: ${obsTxt}`),
-      node('span', `Dự báo RF: ${rfTxt}`),
+      node('span', `Dự báo: ${rfTxt}`),
       node('span', `Triều Max: ${fmt(r.tide_max_peak_cm, 1)} cm · Mưa: ${fmt(r.precip_total_mm, 1)} mm · Nhiệt: ${fmt(r.temp_avg_c, 1)} °C`),
     );
     tip.hidden = false;
@@ -349,7 +349,7 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
   legend.append(
     badge(`Thực đo (${resolution === 'day' ? 'Ngày' : 'TB'})`, 'input'),
     ...(resolution !== 'day' ? [badge('Thực đo (Đỉnh Max)', 'bad')] : []),
-    badge('Dự báo RF DIRECT_DAILY_V2 (nét đứt)', 'model'),
+    Object.assign(badge('Dự báo mô hình (nét đứt)', 'model'), { title: 'Mô hình Random Forest DIRECT_DAILY_V2' }),
     badge(`Tổng hợp: ${bucketValueLabel(resolution)}`, 'muted'),
   );
   wrap.append(legend, svg, tip);
@@ -461,7 +461,7 @@ function continuousTable(rows, resolution, page, pageSize, onPageChange) {
   const headers = [
     'Mốc thời gian',
     resolution === 'day' ? 'Thực đo (g/L)' : 'Thực đo TB / Max (g/L)',
-    resolution === 'day' ? 'Dự báo RF (g/L)' : 'RF TB / Max (g/L)',
+    resolution === 'day' ? 'Dự báo (g/L)' : 'Dự báo TB / Max (g/L)',
     'Cờ nguồn',
     'Triều Max (cm)',
     'Biên độ triều (cm)',
@@ -593,7 +593,7 @@ const horizonText = h => `D + ${h}`;
 function modelComparisonSection(info) {
   const mi = info.model_inputs;
   const section = node('section', undefined, 'station-model');
-  section.append(node('h3', 'Đối chiếu thực đo và mô hình RF theo kỳ dự báo'));
+  section.append(node('h3', 'Đối chiếu thực đo và dự báo hồi cứu theo tầm ngày'));
   const horizon = select(HORIZONS.map(h => [String(h), horizonText(h)]), '1', 'Kỳ dự báo');
   const slot = node('div');
   const load = async () => {
@@ -602,9 +602,15 @@ function modelComparisonSection(info) {
     try {
       const data = await workspaceAPI(`/station-research/map/compare?${query}`, { timeoutMs: 60_000 });
       const chart = compareChart(document, data);
+      const summaryLine = node(
+        'p',
+        `Tầm dự báo ${horizonText(data.horizon)} · ${data.first} đến ${data.last} · ${data.counts.observed} ngày thực đo`,
+        'station-small',
+      );
+      summaryLine.title = `Cấu hình nghiên cứu ${data.config} · ${data.model}`;
       slot.replaceChildren(
-        node('p', `${data.config} RF ${horizonText(data.horizon)} · ${data.counts.observed} ngày thực đo`, 'station-small'),
-        ...(chart ? [chart, node('p', '● thực đo · — mô hình ngày có đo · ○ tái dựng ngày thiếu đo', 'station-small')] : [node('p', 'Không có chuỗi được phép hiển thị.')]),
+        summaryLine,
+        ...(chart ? [chart] : [node('p', 'Không có chuỗi được phép hiển thị.')]),
         node('p', data.note, 'station-small'),
       );
     } catch (error) { slot.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
@@ -940,7 +946,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     const headNote = node('div', undefined, 'st-param-head');
     headNote.append(
       node('strong', meta ? meta[1] : ''),
-      meta ? badge(meta[2], meta[3]) : document.createTextNode(''),
+      meta ? Object.assign(badge(meta[2], meta[3]), meta[4] ? { title: meta[4] } : {}) : document.createTextNode(''),
     );
     const chartEl = state.paramTab === 'salinity'
       ? continuousSalinityChart(rows, state.last.resolution, state.showThresholds)
@@ -996,10 +1002,12 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
       summaryBar.replaceChildren(
         badge(`${sum.buckets} mốc (${RESOLUTION[data.resolution]})`, 'info'),
         badge(`${sum.observed_salinity_days} ngày thực đo mặn`, 'input'),
-        badge(`${sum.rf_forecast_days} ngày dự báo RF`, 'model'),
-        badge(`${sum.meteo_days} ngày khí tượng Open-Meteo`, 'ref'),
-        badge(data.aggregation_engine === 'POSTGRES_DATE_TRUNC' ? 'PostgreSQL DATE_TRUNC' : 'Archive fallback', 'ok'),
+        Object.assign(badge(`${sum.rf_forecast_days} ngày có dự báo`, 'model'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' }),
+        Object.assign(badge(`${sum.meteo_days} ngày thời tiết`, 'ref'), { title: 'Nguồn khí tượng Open-Meteo' }),
       );
+      csvBtn.title = data.aggregation_engine === 'POSTGRES_DATE_TRUNC'
+        ? 'Tổng hợp bằng PostgreSQL (DATE_TRUNC)'
+        : 'Tổng hợp từ kho lưu trữ dự phòng';
       renderStageBody();
     } catch (error) {
       if (mine === reqId) stageBody.replaceChildren(node('p', `Chưa đọc được chuỗi liên tục: ${error.message}`));
