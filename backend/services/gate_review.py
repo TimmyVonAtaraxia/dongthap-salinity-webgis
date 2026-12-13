@@ -86,6 +86,11 @@ def catalogue(internal=False):
                     'owner. Vị trí đã duyệt không chứng minh liên thông thủy lực hay trạng thái đóng mở.'}
 
 
+def gate_name(gate_id):
+    data, _ = _load()
+    return next((g['name'] for g in data['gates'] if g['gate_id'] == gate_id), None)
+
+
 def check_decision_file(content, manifest):
     """Validate an owner-filled CSV against the package it was generated from. Returns (accepted, errors)."""
     rows = list(csv.DictReader(io.StringIO(content.lstrip('﻿'))))

@@ -7,28 +7,29 @@ import { createGateIntakeMeasurementForm } from './gate-intake-measurement-form.
 import { createGateRuleProfileEditor } from './gate-rule-profile-editor.js';
 import { renderGateIntakeConclusion } from './gate-intake-conclusion-summary.js';
 import { createGateIntakeEvaluationDetails } from './gate-intake-evaluation-details.js';
+import { convertInput, salinityText, toEcMsM } from './gate-salinity-unit.js';
 
 export function createGateIntakeScreening(host, { now = () => new Date().toISOString(), schedule = setTimeout, cancel = clearTimeout,
   serverEvaluate = payload => requestJSON('/gate-screening/evaluate', { method: 'POST', body: payload }),
   loadDailyP90 = () => requestJSON('/gate-screening/reference-p90'),
-  eventTarget = globalThis.window, documentTarget = globalThis.document, role = 'INSPECTOR' } = {}) {
+  eventTarget = globalThis.window, documentTarget = globalThis.document, role = 'INSPECTOR', defaultUnit = 'gl' } = {}) {
   if (!host) return { setGate() {}, setSpatialFrame() {}, destroy() {} };
-  let gate = null, baseFrame = null, forecast = activeForecastContext, result = null, expiryTimer = null, disposed = false, evaluationSerial = 0;
+  let gate = null, baseFrame = null, forecast = activeForecastContext, result = null, expiryTimer = null, disposed = false, evaluationSerial = 0, unit = defaultUnit;
   const staff = role !== 'PUBLIC';
   const controls = new Map();
   const panel = node('section', undefined, 'panel gate-intake-screening');
-  panel.append(node('span', 'KIỂM TRA KỸ THUẬT · NGƯỜI VẬN HÀNH XEM XÉT', 'tag'), node('h3', DEFAULT_GATE_RULE_PROFILE.ruleName));
+  panel.append(node('h3', DEFAULT_GATE_RULE_PROFILE.ruleName));
   const gateTitle = node('p', 'Chọn cống để kiểm tra điều kiện lấy nước.', 'gate-screening-gate');
   const version = node('p', `${DEFAULT_GATE_RULE_PROFILE.ruleId} · ${DEFAULT_GATE_RULE_PROFILE.ruleVersion}`, 'subtle');
-  panel.append(gateTitle, version, node('p', DEFAULT_GATE_RULE_PROFILE.ruleNatureNotice, 'notice'));
+  const technical = node('details'); technical.append(node('summary', 'Thông tin kỹ thuật'), version);
+  panel.append(gateTitle);
   const contextSection = node('section', undefined, 'gate-screening-forecast');
-  contextSection.append(node('h3', 'Phần A · Ngữ cảnh xu thế từ mô hình dự báo đa biến'));
+  contextSection.append(node('h3', 'Phần A · Xu thế dự báo'));
   const forecastSummary = node('div'); forecastSummary.id = 'gateIntakeForecastSummary';
   forecastSummary.setAttribute('aria-live', 'polite');
   contextSection.append(forecastSummary);
   const fieldSection = node('section');
-  fieldSection.append(node('h3', 'Phần B · Điều kiện hiện trường và kết luận đề xuất'),
-    node('p', 'Nhập một bộ số đo thực tế cùng thời điểm tại cống. Dự báo và EC mô phỏng được giữ ở Phần A; không tự điền vào phiếu đo.', 'subtle'));
+  fieldSection.append(node('h3', 'Phần B · Số đo tại cống (cùng một thời điểm)'));
   const form = node('form', undefined, 'field-grid gate-intake-form');
   form.id = 'gateIntakeForm'; form.noValidate = true;
   const addControl = (name, label, type = 'number', target = controls, parent = form) => {
@@ -37,7 +38,10 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     const wrapper = node('label', label); wrapper.append(control); parent.append(wrapper); target.set(name, control);
     return control;
   };
-  createGateIntakeMeasurementForm(form, controls, addControl);
+  createGateIntakeMeasurementForm(form, controls, addControl, { unit, onUnit: next => {
+    for (const name of ['exteriorEcMsM', 'interiorEcMsM']) controls.get(name).value = convertInput(controls.get(name).value, next);
+    unit = next; edited();
+  } });
   const profileEditor = staff ? createGateRuleProfileEditor(addControl, { loadDailyP90, onChange: () => edited() }) : null;
   const evaluationDetails = staff ? createGateIntakeEvaluationDetails() : null;
   const actions = node('div', undefined, 'wide draft-actions');
@@ -53,7 +57,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
   if (staff) fieldSection.append(evaluationDetails.expiry);
   fieldSection.append(serverStatus);
   if (staff) fieldSection.append(evaluationDetails.wrap);
-  panel.append(contextSection, fieldSection); host.replaceChildren(panel);
+  panel.append(contextSection, fieldSection); if (staff) panel.append(technical); host.replaceChildren(panel);
 
   function readProfile() {
     return profileEditor ? profileEditor.readGateRuleProfile() : DEFAULT_GATE_RULE_PROFILE;
@@ -68,20 +72,24 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
       const heading = node('strong', advisory.isHighVigilance ? 'Cảnh giác cao' : advisory.hasForecastContext ? 'Chưa kích hoạt cảnh giác cao' : 'Chưa có ngữ cảnh dự báo');
       heading.className = advisory.isHighVigilance ? 'gate-vigilance-high' : '';
       forecastSummary.append(heading);
+      const more = node('details'); more.append(node('summary', 'Xem chi tiết'));
+      if (advisory.hasForecastContext) forecastSummary.append(node('p', `Dự báo tại Mỹ Tho: ${salinityText(advisory.stationForecastEc, unit)}.`, 'gate-screening-main'));
+      forecastSummary.append(node('p', advisory.advisoryMessage));
       if (advisory.hasForecastContext) {
         const source = ['MULTIVARIATE_RF_5', 'RF_compact'].includes(advisory.sourceModel) ? forecastModelLabel(advisory.sourceModel) : advisory.sourceModel;
-        forecastSummary.append(node('p', `${source} · tháng mục tiêu ${advisory.targetMonth || 'chưa khai báo'} · Tân Châu ${num(advisory.tanchauEc)} → Mỹ Thuận ${num(advisory.mythuanEc)} → Mỹ Tho ${num(advisory.stationForecastEc)} mS/m.`));
+        more.append(node('p', `${source} · tháng mục tiêu ${advisory.targetMonth || 'chưa khai báo'} · Tân Châu ${num(advisory.tanchauEc)} → Mỹ Thuận ${num(advisory.mythuanEc)} → Mỹ Tho ${num(advisory.stationForecastEc)} mS/m.`));
         const upstreamBasis = advisory.tanchauBasis === 'TIMELINE_BASELINE' ? 'EC Tân Châu lấy từ Timeline nền.'
           : advisory.tanchauBasis === 'ASSUMED_DEFAULT_25' ? 'EC Tân Châu là giá trị giả định 25 mS/m.'
             : advisory.tanchauBasis === 'MODEL_PREDICTION' ? 'EC ba trạm từ mô hình dự báo; nội suy hai chặng qua Mỹ Thuận.' : 'Chưa khai báo nguồn riêng của EC Tân Châu.';
-        forecastSummary.append(node('p', upstreamBasis, 'subtle'));
+        more.append(node('p', upstreamBasis, 'subtle'));
         const projected = gateContext();
-        forecastSummary.append(node('p', advisory.projectionBasis === 'GEOMETRIC_AXIS_INTERPOLATION'
+        more.append(node('p', advisory.projectionBasis === 'GEOMETRIC_AXIS_INTERPOLATION'
           ? `EC dự báo tại vị trí chiếu của cống: ${num(advisory.projectedGateEc)} mS/m · km ${num(projected.projectedChainageKm)}${Number.isFinite(projected.projectionDistanceKm) ? ` · cách trục ${num(projected.projectionDistanceKm)} km` : ''}. Nội suy hình học phục vụ sàng lọc không gian, chưa xác lập kết nối thủy lực.`
           : 'Chưa có vị trí chiếu hợp lệ của cống; dùng EC dự báo Mỹ Tho làm ngữ cảnh thay thế, không coi là EC tại cống.'));
-        forecastSummary.append(node('p', `Cảnh giác cao nếu Mỹ Tho ≥ P90 ${num(advisory.p90Threshold)} mS/m, hoặc EC tại vị trí chiếu ≥ 80% ngưỡng EC ngoài (${num(advisory.gateRatioThresholdEcMsM)} mS/m), hoặc ngữ cảnh mô hình đã bật cảnh giác cao.`, 'subtle'));
+        more.append(node('p', `Cảnh giác cao nếu Mỹ Tho ≥ P90 ${num(advisory.p90Threshold)} mS/m, hoặc EC tại vị trí chiếu ≥ 80% ngưỡng EC ngoài (${num(advisory.gateRatioThresholdEcMsM)} mS/m), hoặc ngữ cảnh mô hình đã bật cảnh giác cao.`, 'subtle'));
       }
-      forecastSummary.append(node('p', advisory.advisoryMessage), node('p', 'Xu thế dự báo chỉ điều chỉnh thời hạn mẫu đo. Kết luận ở Phần B cần số đo hiện trường của cả hai phía cống.', 'subtle'));
+      more.append(node('p', 'Xu thế dự báo chỉ điều chỉnh thời hạn mẫu đo. Kết luận ở Phần B cần số đo hiện trường của cả hai phía cống.', 'subtle'));
+      forecastSummary.append(more);
     } catch (error) { forecastSummary.append(node('p', error.message, 'error')); }
   }
   function invalidate(message = 'Phiếu đã thay đổi. Cần kiểm tra lại điều kiện hiện tại.') {
@@ -93,7 +101,8 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
   function measurementInput() {
     const local = controls.get('measuredAtLocal').value;
     return { gateId: gate.gate_code, gateName: gate.gate_name || gate.gate_code,
-      ...Object.fromEntries(['exteriorEcMsM', 'interiorEcMsM', 'exteriorStageM', 'interiorStageM', 'measuredBy', 'mechanicalStatus'].map(name => [name, controls.get(name).value])),
+      ...Object.fromEntries(['exteriorStageM', 'interiorStageM', 'measuredBy', 'mechanicalStatus'].map(name => [name, controls.get(name).value])),
+      ...Object.fromEntries(['exteriorEcMsM', 'interiorEcMsM'].map(name => [name, toEcMsM(controls.get(name).value, unit)])),
       measuredAtIso: local ? `${local.length === 16 ? local + ':00' : local}+07:00` : null,
       sameElevationDatum: controls.get('sameElevationDatum').checked === true,
       dataKind: 'DECLARED_FIELD_MEASUREMENT',
@@ -124,14 +133,14 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
           if (download) download.disabled = !matches;
           if (matches && remote.evaluatedAtIso) {
             result = { ...compared, measurementInput: measured };
-            renderGateIntakeConclusion(conclusion, result);
-            evaluationDetails?.render(result);
+            renderGateIntakeConclusion(conclusion, result, unit);
+            evaluationDetails?.render(result, unit);
             cancel(expiryTimer);
             const remaining = result.sampleExpiresAtIso
               ? Date.parse(result.sampleExpiresAtIso) - Date.parse(result.evaluatedAtIso) + 1 : 0;
             expiryTimer = remaining > 0 ? schedule(runEvaluation, Math.min(remaining, 2_147_483_647)) : null;
           } else if (matches) {
-            renderGateIntakeConclusion(conclusion, result);
+            renderGateIntakeConclusion(conclusion, result, unit);
           } else if (!matches) {
             cancel(expiryTimer); expiryTimer = null;
             result = null;
@@ -152,10 +161,10 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
           conclusion.dataset.status = 'UNVERIFIED';
           conclusion.textContent = 'Chưa xác nhận được kết luận trên máy chủ. Thử kiểm tra lại.';
         });
-      renderGateIntakeConclusion(conclusion, result);
+      renderGateIntakeConclusion(conclusion, result, unit);
       conclusion.dataset.status = 'PENDING';
       conclusion.append(node('p', 'Kết quả tạm tính; đang chờ máy chủ xác nhận.'));
-      evaluationDetails?.render(result);
+      evaluationDetails?.render(result, unit);
       renderForecast();
       const delay = result.sampleExpiresAtIso ? Date.parse(result.sampleExpiresAtIso) - Date.parse(result.evaluatedAtIso) + 1 : 0;
       if (delay > 0) expiryTimer = schedule(runEvaluation, Math.min(delay, 2_147_483_647));

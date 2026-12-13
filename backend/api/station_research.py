@@ -8,6 +8,7 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user, req
 from backend.auth.roles import Role
 from backend.repositories import salinity_warehouse
 from backend.services import data_explorer, intraday_forecast, map_factors, research_forecast, station_page, tien_river_analysis
+from backend.services import map_drawer, model_vs_observed
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -57,6 +58,25 @@ def app_evaluation(station_id: str, internal: Internal):
 @router.get('/stations/{station_id}/latest')
 def station_page_latest(station_id: str, internal: Internal):
     return station_page.latest(station_id, internal)
+
+
+@router.get('/stations/{station_id}/forecast7')
+def station_forecast7(station_id: str, internal: Internal):
+    return map_drawer.forecast7(station_id, internal)
+
+
+@router.get('/tide-mouths')
+def tide_mouths(internal: Internal):
+    return map_drawer.tide_mouths(internal)
+
+
+@router.get('/stations/{station_id}/model-vs-observed')
+def station_model_vs_observed(station_id: str, internal: Internal, kind: Literal['h07', 'peak2', 'morning'] = 'h07',
+                              h: Annotated[int, Query(ge=1, le=7)] = 1,
+                              date_from: Annotated[Day | None, Query(alias='from')] = None,
+                              date_to: Annotated[Day | None, Query(alias='to')] = None):
+    return model_vs_observed.compare(station_id, kind, h, str(date_from) if date_from else None,
+                                     str(date_to) if date_to else None, internal)
 
 
 @router.get('/stations/{station_id}/intraday-forecast')
@@ -280,8 +300,10 @@ def data_explorer_export_csv(
     resolution: ContinuousResolution = 'day',
     statistic: Statistic = 'at_07h',
     row_filter: RowFilter = 'all',
+    columns: Annotated[str | None, Query(max_length=2000)] = None,
 ):
     payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
+    payload = data_explorer.pick_columns(payload, columns)
     name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.csv"
     salinity_warehouse.audit_access(staff.username, 'EXPORT_CSV', 'dss_reference.salinity_daily_obs', f"explorer:{payload['date_from']}:{payload['date_to']}:{len(payload['station_ids'])}st")
     return Response(
@@ -301,8 +323,10 @@ def data_explorer_export_xlsx(
     resolution: ContinuousResolution = 'day',
     statistic: Statistic = 'at_07h',
     row_filter: RowFilter = 'all',
+    columns: Annotated[str | None, Query(max_length=2000)] = None,
 ):
     payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
+    payload = data_explorer.pick_columns(payload, columns)
     name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.xlsx"
     salinity_warehouse.audit_access(staff.username, 'EXPORT_XLSX', 'dss_reference.salinity_daily_obs', f"explorer:{payload['date_from']}:{payload['date_to']}:{len(payload['station_ids'])}st")
     return Response(

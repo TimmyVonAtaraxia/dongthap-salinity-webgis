@@ -352,6 +352,7 @@ def station_readiness_flags(station: dict, rf_ids: frozenset[str], intraday_ids:
 
 
 def catalog(internal):
+    from backend.services.station_page import live_station_meta  # station_page imports this module
     data = snapshot()
     stations = []
     streaks = _streaks()
@@ -363,7 +364,11 @@ def catalog(internal):
         if item.get('location') and item.get('chainage_km') is None and item['station_id'] in streaks:
             item['streak'] = streaks[item['station_id']]
         item['history_access'] = 'PUBLIC' if s['public_rows'] == s['rows'] else ('PARTLY_PUBLIC' if s['public_rows'] else 'INTERNAL')
-        item.update(station_readiness_flags(s, rf_ids, intraday_ids))
+        # newest measured day includes the live store, as the station page already does
+        live_last = live_station_meta(item['station_id'])[1]
+        if live_last and live_last > str(item.get('last') or ''):
+            item['last'] = live_last
+        item.update(station_readiness_flags(item, rf_ids, intraday_ids))
         stations.append(item)
     systems = {k: dict(label=v['label'], anchors=v['anchors']) for k, v in data['systems'].items()}
     return dict(version=data['catalog']['version'], stations=stations, systems=systems, citations=data['catalog']['citations'],
@@ -919,8 +924,14 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
         frame['training']=forecast.get('training') if forecast else None
         frame['reference_date']=reference_date or (forecast.get('reference_dates') or [None])[0]
         frame['coverage_notes']=['Tân Châu – Mỹ Thuận: chỉ có mẫu EC theo tháng, chưa có nhãn ngày và liên kết trạm–sông phù hợp để dự báo / nội suy ngày. Tuyến nền màu xám chỉ để định vị.']
+        decisions=((forecast or {}).get('gate') or {}).get('stations') or {}
         for row in frame['daily_station_observations']:
-            row['source_labels']=[f'Mô hình {model} DIRECT_DAILY_V2 đã huấn luyện mới và thử nghiệm theo thời gian']
+            decision=decisions.get(row['station'])
+            row['value_source']=(decision or {}).get('source') or ('MODEL' if row['station'] in modeled else None)
+            row['gate_reason']=(decision or {}).get('reason')
+            row['source_labels']=(['Giữ số đo cuối của trạm (persistence): mô hình chưa vượt persistence ở trạm và tầm này']
+                                  if row['value_source']=='PERSISTENCE' else
+                                  [f'Mô hình {model} DIRECT_DAILY_V2 đã huấn luyện mới và thử nghiệm theo thời gian'])
             row['own_history_missing']=row['station'] in (forecast or {}).get('stations_without_recent_history',[])
             row['historical_gap_estimate']=selected_day<=calendar_forecast.today() and row['station'] not in observed
         for piece in frame['strict_segments']:

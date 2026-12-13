@@ -1,7 +1,10 @@
+import { fmtSalinity, fmtEc, fmtTideMetres } from '../shared/format.js';
+import { dayLabel } from '../shared/day-label.js';
 // Shared interpretation of the displayed frame: the card, legend and profile use the same date and units.
 export const quantityLabel = (unit, frame = null) => unit === 'salinity' ? (frame?.observation_date ? 'Độ mặn' : 'Độ mặn quy đổi') : 'EC';
 export const quantityUnit = unit => unit === 'salinity' ? 'g/L' : 'mS/m';
-const number = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+const number = v => v.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+const byUnit = (value, unit) => unit === 'g/L' ? fmtSalinity(value) : unit === 'mS/m' ? fmtEc(value) : number(value);
 export function frameMoment(frame) {
   const day = frame?.observation_date || frame?.year_month || 'chưa chọn ngày';
   const type = { at_07h:'lúc 07h (GMT+7)', period_max:'cực đại theo kỳ (không gán giờ đo)',
@@ -24,11 +27,13 @@ export function stationReading(station, frame, unit = 'ec') {
   const time = frameMoment(frame);
   let status, value;
   if (row?.value_withheld) { status = 'WITHHELD'; value = `Giá trị ${q} hạn chế công bố`; }
-  else if (Number.isFinite(row?.ec_mS_m)) { status = 'AVAILABLE'; value = `${number(unit === 'salinity' ? row.ec_mS_m * .0064 : row.ec_mS_m)} ${u}`; }
+  else if (Number.isFinite(row?.ec_mS_m)) { status = 'AVAILABLE'; value = `${byUnit(unit === 'salinity' ? row.ec_mS_m * .0064 : row.ec_mS_m, u)} ${u}`; }
   else { status = 'MISSING'; value = ['delivery', 'model'].includes(frame?.value_basis) ? `Chưa có kết quả mô hình ${q} cho trạm này ngày đang chọn` : `Trạm chưa có số đo ${q}${frame?.observation_type === 'at_07h' ? ' lúc 07h' : ''} ngày này`; }
   let kind = row?.value_basis === 'MODEL' ? frame?.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo tương lai · nghiên cứu' : 'Ước tính bổ khuyết · không phải số đo'
     : row?.converted_from_g_l && unit !== 'salinity' ? 'EC quy đổi từ độ mặn quan trắc (ước tính)' : row ? 'Số đo quan trắc' : 'Chưa có giá trị cho thời điểm đã chọn';
   if (row?.value_basis === 'MODEL' && frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION') kind = 'Tái dựng quá khứ · mô hình đã học dữ liệu về sau';
+  const persistence = row?.value_basis === 'MODEL' && row?.value_source === 'PERSISTENCE';
+  if (persistence) kind = 'Giữ số đo cuối (persistence) · mô hình chưa vượt persistence ở trạm và tầm này';
   if (row?.own_history_missing) kind += ' · thiếu số đo riêng trong 7 ngày trước ngày tham chiếu';
   if (row?.value_basis === 'MODEL' && unit !== 'salinity') kind += ' · EC quy đổi từ độ mặn mô hình';
   if (row?.value_basis === 'INTERPOLATED_FORECAST') kind='Ước lượng từ dự báo hai trạm · thử nghiệm · không phải số đo';
@@ -37,8 +42,9 @@ export function stationReading(station, frame, unit = 'ec') {
   const note=frame?.unavailable_station_reasons?.[station.station_id] || (station.location?.location_kind==='PROXY_GATE_LOCATION' ? `Đây là trạm đo${/^Cầu /i.test(station.name || '') ? ' mang tên cầu' : ''}; tọa độ đại diện đặt tại cống lân cận, chưa phải vị trí đo đã xác minh. Dùng nút Tìm cống / công trình để xem hồ sơ cống.` : !station.location && station.display_location ? 'Vị trí chỉ để hiển thị (chợ, tâm xã hoặc văn phòng), không phải điểm đo; không dùng tính khoảng cách, lý trình hay nội suy.' : station.location?.overlay ? 'Tọa độ gần đúng (APPROXIMATE) do chủ dự án duyệt 10/12/2026, lấy từ ghim bản đồ hoặc ảnh vệ tinh; điểm này chưa là mốc nội suy.' : '');
   // one short badge next to the value; the long wording stays available as a tooltip and on the station page
   let label = '';
-  if (row?.value_basis === 'MODEL') label = frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION' ? 'Tái dựng'
-    : frame?.delivery_kind === 'FUTURE_FORECAST' ? `Dự báo D+${frame?.model?.horizon ?? '?'}` : 'Ước tính';
+  if (persistence) label = 'Số đo cuối';
+  else if (row?.value_basis === 'MODEL') label = frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION' ? 'Tái dựng'
+    : frame?.delivery_kind === 'FUTURE_FORECAST' ? `Dự báo ${dayLabel(frame?.observation_date)}` : 'Ước tính';
   else if (row?.value_basis === 'INTERPOLATED_FORECAST' || row?.converted_from_g_l) label = 'Ước tính';
   else if (row && status === 'AVAILABLE') label = 'Thực đo';
   const tooltip = `${kind}. Nguồn: ${source}`;
@@ -53,13 +59,13 @@ const POPUP_ROWS = [
   ['SALINITY', 'ec', 'EC quy đổi từ độ mặn (0,0064 g/L = 1 mS/m)', 'mS/m'],
   ['HYDRO_TIDE', 'tide_max', 'Đỉnh triều ngày', 'cm'],
   ['HYDRO_TIDE', 'tide_range', 'Biên độ triều ngày', 'cm'],
-  ['HYDRO_TIDE', 'tide_hourly', 'Triều thiên văn theo giờ (cm) · nội bộ', 'cm'],
+  ['HYDRO_TIDE', 'tide_hourly', 'Triều thiên văn theo giờ (m) · nội bộ', 'cm'],
   ['HYDRO_TIDE', 'q_kratie', 'Lưu lượng Kratie (m³/s) · nội bộ', 'm³/s'],
   ['HYDRO_TIDE', 'wl_tanchau', 'Mực nước Tân Châu (m) · nội bộ', 'm'],
   ['HYDRO_TIDE', 'q_tanchau', 'Lưu lượng Tân Châu (m³/s)', 'm³/s'],
   ['HYDRO_TIDE', 'q_mythuan', 'Lưu lượng Mỹ Thuận (m³/s)', 'm³/s'],
   ['HYDRO_TIDE', 'wl_mythuan', 'Mực nước Mỹ Thuận (ngày) (m) · nội bộ', 'm'],
-  ['HYDRO_TIDE', 'sea_level_vungtau', 'Mực nước biển Vũng Tàu (cm) · nội bộ', 'cm'],
+  ['HYDRO_TIDE', 'sea_level_vungtau', 'Mực nước biển Vũng Tàu (m) · nội bộ', 'cm'],
   ['METEO', 'meteo_temp', 'Nhiệt độ TB ngày', '°C'],
   ['METEO', 'meteo_rh', 'Độ ẩm TB ngày', '%'],
   ['METEO', 'meteo_precip', 'Lượng mưa ngày', 'mm'],
@@ -93,14 +99,14 @@ export function popupGroups(result, frameEc = null, context = null) {
     let modelPrefix = 'Ước tính mô hình';
     if (context.row.value_basis === 'INTERPOLATED_FORECAST') modelPrefix = 'Ước lượng nội suy từ dự báo';
     else if (context.frame?.delivery_kind === 'FUTURE_FORECAST') {
-      modelPrefix = `Dự báo mô hình${Number.isFinite(context.frame?.model?.horizon) ? ` D+${context.frame.model.horizon}` : ''}`;
+      modelPrefix = `Dự báo mô hình${context.frame?.observation_date ? ` ${dayLabel(context.frame.observation_date)}` : ''}`;
     } else if (context.frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || context.frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION') {
       modelPrefix = 'Tái dựng mô hình';
     }
     const familyTag = context.frame?.model?.family ? ` (${context.frame.model.family})` : '';
     const modelSource = context.source || null;
-    const ecRow = { id: 'map_model_ec', label: `${modelPrefix}${familyTag} — EC quy đổi (0,0064 g/L = 1 mS/m)`, text: `${number(frameEc)} mS/m`, source: modelSource };
-    const salRow = { id: 'map_model_salinity', label: `${modelPrefix}${familyTag} — Độ mặn`, text: `${number(frameEc * 0.0064)} g/L`, source: modelSource };
+    const ecRow = { id: 'map_model_ec', label: `${modelPrefix}${familyTag} — EC quy đổi (0,0064 g/L = 1 mS/m)`, text: `${fmtEc(frameEc)} mS/m`, source: modelSource };
+    const salRow = { id: 'map_model_salinity', label: `${modelPrefix}${familyTag} — Độ mặn`, text: `${fmtSalinity(frameEc * 0.0064)} g/L`, source: modelSource };
     groups.push({ key: 'SALINITY', label: GROUP_LABEL.SALINITY, rows: context?.unit === 'salinity' ? [salRow, ecRow] : [ecRow, salRow] });
   }
   for (const [key, id, label, fallbackUnit] of POPUP_ROWS) {
@@ -108,9 +114,10 @@ export function popupGroups(result, frameEc = null, context = null) {
     let group = groups.find(g => g.key === key);
     if (!group) { group = { key, label: GROUP_LABEL[key], rows: [] }; groups.push(group); }
     const variable = byId.get(id), point = variable?.points?.[0];
-    const unit = fallbackUnit;      // fixed: the series' native unit string can carry provenance notes
+    const tidal = fallbackUnit === 'cm';   // stored in cm, shown in metres
+    const unit = tidal ? 'm' : fallbackUnit;      // fixed: the series' native unit string can carry provenance notes
     const text = variable?.withheld ? 'Nội bộ (cần đăng nhập)'
-      : point?.status === 'OK' && Number.isFinite(point.value) ? `${number(point.value)} ${unit}`.trim()
+      : point?.status === 'OK' && Number.isFinite(point.value) ? `${tidal ? fmtTideMetres(point.value) : byUnit(point.value, unit)} ${unit}`.trim()
       : point?.status === 'WITHHELD' ? 'Nguồn hạn chế công bố' : '—';
     const own = !isModel && Number.isFinite(frameEc) && text === '—' && (id === 'salinity' || id === 'ec');
     const shown = own ? 'x' : text;
@@ -122,7 +129,7 @@ export function popupGroups(result, frameEc = null, context = null) {
     } else if (id === 'salinity' && statSuffix) {
       rowLabel = `Độ mặn thực đo (${statSuffix})`;
     }
-    group.rows.push({ id, label: rowLabel, text: own ? `${number(id === 'ec' ? frameEc : frameEc * .0064)} ${fallbackUnit}` : text, source: point?.status === 'OK' ? point.source || variable.source : null });
+    group.rows.push({ id, label: rowLabel, text: own ? `${byUnit(id === 'ec' ? frameEc : frameEc * .0064, fallbackUnit)} ${fallbackUnit}` : text, source: point?.status === 'OK' ? point.source || variable.source : null });
   }
   return groups.filter(g => g.rows.length);
 }
@@ -133,15 +140,15 @@ export function formatMonthlyLatestHeader(latest, unit = 'ec') {
   if (Number.isFinite(nrt.latest_observed_salinity_g_l)) {
     if (unit === 'ec') {
       const ecVal = ecItem ? ecItem.value : nrt.latest_observed_salinity_g_l / 0.0064;
-      return { value: `${number(ecVal)} mS/m`, badge: 'Ước tính', time: `EC quy đổi từ độ mặn thực đo gần nhất: ${nrt.latest_observed_salinity_date}${age}` };
+      return { value: `${fmtEc(ecVal)} mS/m`, badge: 'Ước tính', time: `EC quy đổi từ độ mặn thực đo gần nhất: ${nrt.latest_observed_salinity_date}${age}` };
     }
-    return { value: `${number(nrt.latest_observed_salinity_g_l)} g/L`, badge: 'Thực đo', time: `Đo thực tế gần nhất: ${nrt.latest_observed_salinity_date}${age}` };
+    return { value: `${fmtSalinity(nrt.latest_observed_salinity_g_l)} g/L`, badge: 'Thực đo', time: `Đo thực tế gần nhất: ${nrt.latest_observed_salinity_date}${age}` };
   }
   if (Number.isFinite(nrt.rf_today_g_l)) {
     if (unit === 'ec') {
-      return { value: `RF hôm nay: ${number(nrt.rf_today_g_l / 0.0064)} mS/m`, badge: 'Dự báo', time: 'EC quy đổi từ dự báo RF hôm nay (không phải số đo thực tế)' };
+      return { value: `RF hôm nay: ${fmtEc(nrt.rf_today_g_l / 0.0064)} mS/m`, badge: 'Dự báo', time: 'EC quy đổi từ dự báo RF hôm nay (không phải số đo thực tế)' };
     }
-    return { value: `RF hôm nay: ${number(nrt.rf_today_g_l)} g/L`, badge: 'Dự báo', time: 'Dự báo RF hôm nay (không phải số đo thực tế)' };
+    return { value: `RF hôm nay: ${fmtSalinity(nrt.rf_today_g_l)} g/L`, badge: 'Dự báo', time: 'Dự báo RF hôm nay (không phải số đo thực tế)' };
   }
   return { value: unit === 'ec' ? 'Chưa có giá trị EC công khai' : 'Chưa có độ mặn công khai', badge: '', time: null };
 }

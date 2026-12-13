@@ -45,10 +45,9 @@ export function createGateSubmissions(host, { role = 'PUBLIC' } = {}) {
   const card = node('article', undefined, 'panel gate-submit');
   const open = node('button', 'Gửi thông tin công trình'), follow = node('button', 'Theo dõi hồ sơ đã gửi', 'secondary');
   open.type = follow.type = 'button';
-  const intro = node('p', 'Bất kỳ ai cũng gửi được. Hồ sơ vào hàng chờ duyệt, không tự trở thành dữ liệu chính thức và không hiển thị công khai. Muốn bổ sung cho một cống đã có: chọn cống trên bản đồ hoặc trong danh mục rồi bấm "Bổ sung hồ sơ cống".');
   const supplementSelected = node('button', 'Bổ sung hồ sơ cống đang chọn', 'secondary'); supplementSelected.type = 'button';
   const body = node('div');
-  card.append(node('h3', 'Người dân cung cấp thông tin công trình'), intro, open, supplementSelected, follow, body);
+  card.append(node('h3', 'Gửi thông tin công trình'), open, supplementSelected, follow, body);
   host.replaceChildren(card);
   let miniMap = null;
   const dropMap = () => { miniMap?.setTarget(undefined); miniMap = null; };

@@ -4,7 +4,7 @@ import re
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -12,7 +12,7 @@ from backend.api.dss_storage import same_origin_write
 from backend.auth.current_user import AuthenticatedUser, read_optional_user, require_role
 from backend.auth.roles import Role
 from backend.security import _enforce_rate_limit, same_origin
-from backend.services import gate_review, gate_submissions as submissions
+from backend.services import gate_bulletin, gate_review, gate_submissions as submissions
 
 router = APIRouter(tags=['Công trình thủy lợi'])
 Status = Literal['PENDING', 'NEEDS_INFO', 'APPROVED', 'REJECTED']
@@ -85,6 +85,18 @@ async def _body(request: Request, limit: int) -> bytes:
 def gate_catalogue(response: Response, user: AuthenticatedUser | None = Depends(read_optional_user)):
     response.headers['Cache-Control'] = 'private, no-store'
     return gate_review.catalogue(user is not None and user.role in (Role.FIELD_STAFF, Role.INSPECTOR))
+
+
+@router.get('/gate-review/{gate_id}/bulletin')
+def gate_bulletin_readings(gate_id: Annotated[str, Path(pattern=r'^[A-Za-z0-9_\-]{1,40}$')], response: Response,
+                           days: Annotated[int, Query(ge=1, le=90)] = 14,
+                           user: AuthenticatedUser | None = Depends(read_optional_user)):
+    """Field-side water level, gate salinity and reported operation from the Tiền Giang bulletin (public readings)."""
+    response.headers['Cache-Control'] = 'private, no-store'
+    name = gate_review.gate_name(gate_id)
+    if name is None:
+        raise HTTPException(404, 'Không có công trình này trong danh mục.')
+    return gate_bulletin.for_gate(gate_id, name, days, user is not None and user.role in (Role.FIELD_STAFF, Role.INSPECTOR))
 
 
 @router.post('/gate-submissions', status_code=201, dependencies=[Local, Depends(same_origin_write)])

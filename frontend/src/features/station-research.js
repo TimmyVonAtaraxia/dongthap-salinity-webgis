@@ -205,7 +205,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
   function showForecast(item) {
     setOpen(true);
     const lines = Object.entries(item.labels).flatMap(([kind, v]) => [node('h5', `${LABEL_TEXT[kind]} · nhóm ${v.group}${v.proxy_tide ? ' · triều đại diện vùng' : ''}`),
-      ...['1', '3', '7'].map(h => node('p', `D+${h}: ${resultLine(v.results[h])}`, 'research-small'))]);
+      ...['1', '3', '7'].map(h => node('p', `Trước ${h} ngày: ${resultLine(v.results[h])}`, 'research-small'))]);
     detail.replaceChildren(node('h4', item.name), node('p', 'Sai số hồi cứu (g/L), không phải dự báo vừa phát hành.', 'research-small'), ...lines);
   }
 
@@ -337,7 +337,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
         table.append(...[['Yếu tố', 'Giá trị', 'Loại', 'Đang dùng'], ...data.factors.map(f => [f.label,
           f.value == null ? (f.status === 'WITHHELD' ? 'không công khai' : '—') : `${vi(f.value, 2)} ${f.unit}`, f.kind, f.used ? 'có' : 'không'])]
           .map((cells, row) => { const tr = node('tr'); tr.append(...cells.map(text => node(row ? 'td' : 'th', String(text)))); return tr; }));
-        body.replaceChildren(node('p', `Cấu hình ${data.config}, D+${data.horizon}, phát hành giả định ngày ${data.issue_date}. Biển: ${data.mouth}${data.mouth_is_regional_proxy ? ' (đại diện vùng, chưa xác minh tuyến)' : ''}.`, 'research-small'),
+        body.replaceChildren(node('p', `Cấu hình ${data.config}, dự báo trước ${data.horizon} ngày, phát hành giả định ngày ${data.issue_date}. Biển: ${data.mouth}${data.mouth_is_regional_proxy ? ' (đại diện vùng, chưa xác minh tuyến)' : ''}.`, 'research-small'),
           table, ...data.notes.map(text => node('p', text, 'research-small')));
       } catch (error) { body.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
     });
@@ -357,7 +357,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
       try {
         const data = await workspaceAPI(`/station-research/map/compare?${query}`, { timeoutMs: 60_000 });
         const c = data.counts;
-        const head = node('p', `${data.config} ${data.model} D+${data.horizon} · ${c.observed} ngày thực đo · ${c.model_on_observed_days} dự báo ngoài tập học ngày có đo · ${c.hindcast_on_missing_days} tái dựng ngày thiếu đo.`, 'research-small');
+        const head = node('p', `${data.config} ${data.model} · dự báo trước ${data.horizon} ngày · ${c.observed} ngày thực đo · ${c.model_on_observed_days} dự báo ngoài tập học ngày có đo · ${c.hindcast_on_missing_days} tái dựng ngày thiếu đo.`, 'research-small');
         const chart = compareChart(doc, data);
         body.replaceChildren(head, ...(chart ? [chart, node('p', '● thực đo · — mô hình ngày có đo · ○ tái dựng ngày thiếu đo (không chấm được)', 'research-small')] : [node('p', 'Không có chuỗi được phép hiển thị.')]),
           ...(data.withheld_observations ? [node('p', `${data.withheld_observations} số đo không công khai.`, 'research-small')] : []), node('p', data.note, 'research-small'));

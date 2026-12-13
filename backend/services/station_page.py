@@ -48,6 +48,7 @@ STATISTIC_MEANING = {
     'sampled_daily_max': 'Lớn nhất trong ít nhất hai mốc thu thập cùng ngày; số mẫu và độ phủ giờ lưu trong kho, không phải cực đại cả ngày.',
 }
 RF_TARGET_BY_STATISTIC = {'at_07h': 'h07', 'daily_max': 'peak2'}   # no RF is trained on the notices' max
+HELD_FORECAST_TAG = 'Giữ số đo cuối (mô hình chưa vượt)'
 RESTRICTED_REASON = 'Nguồn chưa có quyền công bố; chỉ nhân viên đăng nhập xem được.'
 METEO_CODES = ('TAN_CHAU', 'MY_THUAN', 'MY_THO', 'HOA_BINH', 'VAM_GIONG', 'LONG_HAI', 'RACH_MUONG', 'VAM_KENH')
 METEO_ALIASES = {'MYTHO': 'MY_THO', 'MYTHUAN': 'MY_THUAN', 'TANCHAU': 'TAN_CHAU'}
@@ -382,7 +383,30 @@ def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
     return _fes_daily_map_file(point)
 
 
-def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
+def _rf_daily_map(station_id: str, statistic: str = 'at_07h', internal: bool = False) -> dict[str, tuple[float, str]]:
+    """{day: (g/L, tag)}: past days are model hindcasts, forecast days are the values the map shows."""
+    out = _rf_model_daily_map(station_id, statistic)
+    kind = RF_TARGET_BY_STATISTIC.get(statistic)
+    if kind is None:
+        return out
+    from backend.services import map_drawer
+    try:
+        ahead = map_drawer.forecast7(station_id, internal, (kind,))['days']
+    except (WorkspaceError, ValueError, OSError):
+        today = _today().isoformat()      # gate unreadable: show no forecast rather than the ungated one
+        return {day: value for day, value in out.items() if day <= today}
+    for item in ahead:
+        day = item['date']
+        if item['value'] is None:
+            out.pop(day, None)
+        elif item['source'] == 'PERSISTENCE':
+            out[day] = (item['value'], HELD_FORECAST_TAG)
+        else:
+            out[day] = (item['value'], out.get(day, (None, 'DIRECT_DAILY_V2_RF'))[1])
+    return out
+
+
+def _rf_model_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
     """Return {day: (salinity_g_l, model_tag)} for RF predictions (historical h=1 + future D+1..D+7)."""
     target_kind = RF_TARGET_BY_STATISTIC.get(statistic)
     out: dict[str, tuple[float, str]] = {}
@@ -725,7 +749,7 @@ def _daily(spec, station, internal, statistic, days):
         found, held = _supplement_param_days(station['station_id'], spec['key'], internal)
         return {d: v for d, v in found.items() if first <= d <= last}, {d for d in held if first <= d <= last}, 'app_instant'
     if spec['loader'] == 'rf_direct_v2':
-        rf = _rf_daily_map(station['station_id'], statistic)
+        rf = _rf_daily_map(station['station_id'], statistic, internal)
         return {d: (rf[d][0], rf[d][1]) for d in days if d in rf}, set(), statistic
     if spec['loader'] == 'fes_daily':
         tide = _fes_daily_map(FES_POINT[mouth_key])
@@ -968,49 +992,34 @@ def _meteo_latest(station, internal, today):
     return items
 
 
-@lru_cache(maxsize=64)
 def _rf_today_cached(station_id: str, today_iso: str) -> dict | None:
-    """Compute/fetch today's RF DIRECT_DAILY_V2 forecast (h=1 from yesterday's or latest reference)."""
+    """Today's DIRECT_DAILY_V2 value (h=1 from yesterday) after the persistence gate.
+
+    Not memoised here: trained_daily caches the inference itself, and a failed read must not stick for the day."""
     try:
         from backend.services import trained_daily
-        data = trained_daily.bundle()
-        if data:
-            fut = data.get('future', {})
-            if fut.get('issue_date') == today_iso or any(
-                r.get('station_id') == station_id and r.get('valid_date') == today_iso and r.get('family') == 'RF'
-                for r in fut.get('records', [])
-            ):
-                for kind in ('h07', 'peak2', 'morning'):
-                    rec = next(
-                        (r for r in fut.get('records', [])
-                         if r.get('station_id') == station_id and r.get('valid_date') == today_iso
-                         and r.get('target_type') == kind and r.get('family') == 'RF'),
-                        None,
-                    )
-                    if rec is not None and _finite(rec.get('pred')) is not None:
-                        return {
-                            'value': round(float(rec['pred']), 3),
-                            'time': today_iso,
-                            'source': f"Mô hình RF DIRECT_DAILY_V2 ({kind}, h={rec.get('h', 1)})",
-                            'target_type': kind,
-                            'horizon': int(rec.get('h', 1)),
-                            'status_note': rec.get('nature', 'DIRECT_FUTURE_FORECAST'),
-                        }
-            # Otherwise run reference_values from yesterday -> today (h=1)
-            today_d = date.fromisoformat(today_iso)
-            yesterday_iso = (today_d - timedelta(days=1)).isoformat()
-            for kind in ('h07', 'peak2', 'morning'):
-                vals, meta = trained_daily.reference_values(today_iso, yesterday_iso, kind, 'RF')
-                ec = _finite(vals.get(station_id))
-                if ec is not None:
-                    return {
-                        'value': round(ec * 0.0064, 3),
-                        'time': today_iso,
-                        'source': f"Mô hình RF DIRECT_DAILY_V2 ({kind}, mốc {yesterday_iso} → D+1)",
-                        'target_type': kind,
-                        'horizon': 1,
-                        'status_note': meta.get('status'),
-                    }
+        if not trained_daily.bundle():
+            return None
+        today_d = date.fromisoformat(today_iso)
+        yesterday_iso = (today_d - timedelta(days=1)).isoformat()
+        for kind in ('h07', 'peak2', 'morning'):
+            vals, meta = trained_daily.reference_values(today_iso, yesterday_iso, kind, 'RF')
+            ec = _finite(vals.get(station_id))
+            if ec is None:
+                continue
+            decision = ((meta.get('gate') or {}).get('stations') or {}).get(station_id) or {}
+            persistence = decision.get('source') == 'PERSISTENCE'
+            return {
+                'value': round(ec * 0.0064, 3),
+                'time': today_iso,
+                'source': (f"Giữ số đo cuối (persistence) — mô hình RF chưa vượt persistence ở trạm này ({kind}, D+1)"
+                           if persistence else f"Mô hình RF DIRECT_DAILY_V2 ({kind}, mốc {yesterday_iso} → D+1)"),
+                'target_type': kind,
+                'horizon': 1,
+                'value_source': decision.get('source') or 'MODEL',
+                'gate_reason': decision.get('reason'),
+                'status_note': meta.get('status'),
+            }
     except Exception:
         return None
     return None
@@ -1271,7 +1280,7 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
                               meteo_days=0, meteo_source_flag=None) for b in meteo_buckets]
     tide_map = {} if borrowed else _fes_daily_map(FES_POINT[mouth_key])
     obs_map, held_days, sal_backend = _salinity_days_with_backend(station_id, internal, statistic, 'value_native')
-    rf_map = _rf_daily_map(station_id, statistic)
+    rf_map = _rf_daily_map(station_id, statistic, internal)
 
     tide_max_vals: dict[str, list[float]] = defaultdict(list)
     tide_rng_vals: dict[str, list[float]] = defaultdict(list)

@@ -66,6 +66,11 @@ def main():
         from backend.database import read_connection
         with read_connection() as conn:
             conn.execute('SELECT 1')
+    if not os.getenv('WEBGIS_STATION_RESEARCH_DIR'):
+        # derived, git-ignored station snapshot the daily model was trained on; rebuilt from committed inputs
+        from scripts.processing import build_canonical_snapshot
+        if build_canonical_snapshot.ensure():
+            print('Built data/derived/station_research_canonical from committed inputs.', flush=True)
     from backend.main import app
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import RedirectResponse

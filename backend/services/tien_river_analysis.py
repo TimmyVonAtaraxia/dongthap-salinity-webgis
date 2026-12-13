@@ -150,7 +150,7 @@ def monthly_trends(internal: bool, year: str = 'all', statistic: str = 'at_07h')
         sid = st['station_id']
         obs_all, held_all = _trend_days(sid, internal, statistic)
         obs = _filter_year(obs_all, year)
-        rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
+        rf = _filter_year(station_page._rf_daily_map(sid, statistic, internal), year)
         held = {d for d in held_all if year == 'all' or d.startswith(f'{year}-')}
 
         obs_by_m: dict[int, list[float]] = defaultdict(list)
@@ -296,7 +296,7 @@ def longitudinal_profile(
         sid = st['station_id']
         km = round(float(st['chainage_km']), 2)
         obs = _filter_year(_trend_days(sid, internal, statistic)[0], year)
-        rf = _filter_year(station_page._rf_daily_map(sid, statistic), year)
+        rf = _filter_year(station_page._rf_daily_map(sid, statistic, internal), year)
 
         obs_vals = [val for day, (val, _) in obs.items() if int(day[5:7]) == month]
         rf_vals = [val for day, (val, _) in rf.items() if int(day[5:7]) == month]

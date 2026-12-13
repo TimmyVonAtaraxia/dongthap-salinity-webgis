@@ -35,7 +35,7 @@
         <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Quan trắc</span></a>
         <a href="#tien-analysis" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-9"/><path d="M3 20h18"/></svg><span>Phân tích Sông Tiền</span></a>
         <a href="#data-explorer" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
-        <a href="#gates" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
+        <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
     </nav>
     <main id="main" class="shell">
       <section id="overview" data-view="overview" class="ov-head">
@@ -173,14 +173,13 @@
               </div>
             </section>
 
-            <section class="legend-section legend-section-plain" aria-label="Cách đọc và nguồn thông tin">
+
+
+            <details class="map-legend-details">
+              <summary>Nguồn và ghi chú của bản đồ</summary>
               <p id="simulationModeLegend" class="map-note"><strong>Xem theo Ngày hay theo Tháng?</strong> Chế độ <em>Ngày</em> hiển thị số đo thực tế và dự báo cho từng ngày (chỉ tô màu đoạn sông giữa hai trạm có đo trong ngày). Chế độ <em>Tháng</em> giúp nhìn nhanh xu hướng xâm nhập mặn chung giữa các tháng và các năm.</p>
               <p id="simulationSourceNotice" class="map-note map-legend-summary"><strong>Nguồn thông tin:</strong> Tổng hợp từ bản tin độ mặn địa phương khu vực Tiền Giang – Đồng Tháp, dữ liệu quan trắc lưu vực sông Mê Kông, số liệu đo thực địa đã kiểm duyệt, kết hợp thông tin thủy triều và thời tiết công khai. Các giá trị ước tính và dự báo chỉ mang tính tham khảo hỗ trợ vận hành, không thay thế kiểm tra thực tế tại cống.</p>
               <p id="mapForecastStatus" class="map-note" hidden></p>
-            </section>
-
-            <details class="map-legend-details">
-              <summary>Ghi chú kỹ thuật (dành cho người nghiên cứu)</summary>
               <p id="coordinateNotice" class="map-note">Một số điểm đo bổ sung có viền đứt sử dụng tọa độ ước lượng gần đúng chỉ để tham khảo vị trí trên bản đồ.</p>
               <p id="mapComparisonLegend" class="map-note">Có thể mở mục Đối chiếu ngưỡng ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.</p>
               <ul id="simulationFrameLegend" class="spatial-context-notes map-frame-legend" aria-label="Thông tin kỹ thuật của khung đang xem"></ul>
@@ -192,7 +191,7 @@
           </div>
         </div>
         <section id="stationDock" class="station-dock" aria-label="Dữ liệu và biểu đồ theo trạm"></section>
-        <details id="stationDetails" class="panel compact-details"><summary>Đối chiếu ngưỡng EC nâng cao &amp; Biểu đồ chi tiết trạm</summary>
+        <details id="stationDetails" class="panel compact-details"><summary>Biểu đồ chi tiết trạm</summary>
         <article class="panel comparison-panel">
           <h3>Đối chiếu ngưỡng EC</h3>
           <p class="subtle">Ngưỡng tự nhập dùng chung cho màu điểm và đường ngang trên biểu đồ quan trắc / dự báo. Giá trị mẫu mới nhất tại mỗi trạm có thể khác ngày.</p>
@@ -281,9 +280,11 @@
           <div>
             <h2>Kiểm tra điều kiện xem xét lấy nước.</h2>
           </div>
-          <a class="text-button" href="/api/v1/workspace/gate-source#page=2" target="_blank" rel="noopener">Danh mục gốc · trang 2 ↗</a>
+          <div class="download-links">
+            <span id="gateGuideHost"></span>
+            <a class="text-button" href="/api/v1/workspace/gate-source#page=2" target="_blank" rel="noopener">Danh mục gốc ↗</a>
+          </div>
         </div>
-        <div id="gateSubmitHost"></div>
         <ol class="flow-steps" id="gateSteps" aria-label="Các bước kiểm tra">
           <li><button type="button" data-goto="gateSelect"><b>1</b> Chọn công trình</button></li>
           <li><button type="button" data-goto="gateIntakeForm"><b>2</b> Nhập số đo</button></li>
@@ -291,25 +292,22 @@
           <li><button type="button" data-goto="gateIntakeConclusion"><b>4</b> Xem kết quả</button></li>
         </ol>
           <article class="panel gate-selector">
-            <label for="gateSelect">Chọn cống trong danh mục tài liệu / GIS<select id="gateSelect">
+            <label for="gateSelect">Chọn cống<select id="gateSelect">
               </select>
             </label>
             <p id="gateInfo">
             </p>
-            <p class="notice">Danh mục có nguồn. Thông tin nhập là khai báo; công cụ không xác minh pháp lý hoặc quan hệ thủy lực và không phát lệnh đóng / mở cống.</p>
             <p id="databaseGateStatus" role="status" class="subtle">
             </p>
             <div id="gateTemplatesHost"></div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
         <article class="panel" id="publicGateContext" data-visible-for-roles="PUBLIC">
-          <h3>Bối cảnh nghiên cứu tại công trình</h3>
-          <p id="publicGateNearby">Chọn công trình để xem vị trí và các trạm nghiên cứu lân cận có tọa độ.</p>
-          <p>Chưa có dự báo tương lai đủ điều kiện để đánh giá công trình. Quan hệ gần nhau trên bản đồ chưa chứng minh liên thông thủy lực.</p>
-          <p>Để đánh giá vận hành cần số đo EC, mực nước cùng hệ cao độ ở cả hai phía cống, thời điểm đo, trạng thái cơ khí và quy trình được đơn vị quản lý phê duyệt.</p>
+          <p id="publicGateNearby">Chọn công trình để xem các trạm lân cận.</p>
         </article>
         <div id="gateIntakeScreeningHost"></div>
         <div id="gateDraftsHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
+        <div id="gateSubmitHost"></div>
       </section>
     </main>
     </div>

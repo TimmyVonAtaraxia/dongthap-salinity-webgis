@@ -1,3 +1,4 @@
+import { fmtSalinity, fmtEc } from '../shared/format.js';
 import { advisoryColor, formatWater } from '../shared/simulation-display.js';
 import { MY_THUAN_KM } from '../shared/river-interpolation.js';
 import { frameMoment, quantityLabel } from './map-reading.js';
@@ -116,7 +117,7 @@ export function createRiverProfile(host) {
       caption.textContent = `${system.label}: ${system.anchors.length} trạm dùng nội suy${known < system.anchors.length ? ` · ${system.anchors.length - known} giá trị hạn chế công bố` : ''}${system.pieces.length ? '' : ' · chưa đủ hai trạm để nội suy'}`;
       host.append(caption);
       const stationList = doc.createElement('p'); stationList.className = 'profile-station-labels';
-      stationList.textContent = system.anchors.map(a => `${a.basis === 'MODEL' ? '○' : '●'} ${a.name}: ${Number.isFinite(a.value) ? `${a.value.toLocaleString('vi-VN', { maximumFractionDigits: 3 })} ${data.unit}` : 'giá trị hạn chế công bố'}`).join(' · ');
+      stationList.textContent = system.anchors.map(a => `${a.basis === 'MODEL' ? '○' : '●'} ${a.name}: ${Number.isFinite(a.value) ? `${data.unit === 'g/L' ? fmtSalinity(a.value) : fmtEc(a.value)} ${data.unit}` : 'giá trị hạn chế công bố'}`).join(' · ');
       host.append(stationList);
       if (!system.pieces.some(p => Number.isFinite(p.value))) { const notice = doc.createElement('p'); notice.textContent = 'Đoạn nét tím trên bản đồ chỉ có hình học; giá trị hạn chế công bố nên không vẽ đường EC trên biểu đồ.'; host.append(notice); continue; }
       const top = data.max || 1;          // with every value withheld the anchors are still shown, grey, on the baseline

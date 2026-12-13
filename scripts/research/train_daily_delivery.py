@@ -196,6 +196,18 @@ def features(unit, origin, horizon, index, stations, ids, tides, hide_history=Fa
     return f
 
 
+def restrict_cohort(frame, with_meteo, min_origin=None):
+    """Rows a model may learn from or be scored on. With meteorology, rows whose origin has no meteorology are
+    dropped instead of zero-filled (zeros for pressure or temperature are not a weather state, and the test period
+    has meteorology everywhere). ``min_origin`` lets a no-meteorology run be scored on the same cohort."""
+    keep = np.ones(len(frame), dtype=bool)
+    if with_meteo:
+        keep &= frame['meteo_missing'].to_numpy() == 0
+    if min_origin is not None:
+        keep &= (frame['origin'] >= pd.Timestamp(min_origin)).to_numpy()
+    return frame[keep].reset_index(drop=True)
+
+
 def split_masks(frame, kind):
     train_end, validation_end = (pd.Timestamp(d) for d in SPLITS[kind])
     historical = frame.station_id=='SONDOC'
@@ -283,7 +295,7 @@ def historical_estimates(own, kind, family, evaluation, columns, index, stations
         for target in pd.date_range(g.date.min(),min(g.date.max(),today)):
             target=target.as_unit('ns'); origin=target-pd.Timedelta(days=1)
             f=features(unit,origin,1,index,stations,ids,tides,kind=kind,meteo=meteo)
-            if f['own_missing']: missing+=1; continue
+            if f['own_missing'] or f.get('meteo_missing'): missing+=1; continue
             rows.append(dict(station_id=unit,target_date=target,origin=origin,**f,observed=observed.get((unit,target))))
     if not rows: return pd.DataFrame(),missing
     frame=pd.DataFrame(rows); frame['pred']=predict(evaluation,frame,columns)
@@ -301,6 +313,7 @@ def main():
     parser.add_argument('--residual',action='store_true',help='learn the change from the latest own value (y - latest) when it is usable')
     parser.add_argument('--with-meteo',action='store_true',help='include causal <= origin Open-Meteo Historical Forecast features')
     parser.add_argument('--n-jobs',type=int,default=1,help='worker count for RandomForest fitting')
+    parser.add_argument('--min-origin',default=None,help='keep only origins on/after this date (YYYY-MM-DD), e.g. 2022-01-08 to score a no-meteo run on the meteo cohort')
     parser.add_argument('--no-publish',action='store_true',help='write the run but leave latest_trained_daily.json (served map bundle) unchanged')
     args=parser.parse_args()
     captured=datetime.now(timezone.utc); today=pd.Timestamp(captured.astimezone(live.VN).date()).as_unit('ns')
@@ -322,6 +335,8 @@ def main():
         meteo_features=list(METEO_FEATURES) if args.with_meteo else [],
         inputs=inputs_desc,
         evaluation='Chronological train/validation/test with horizon purge. Masked-own-history is evaluated separately. Son Doc after 2009 excluded.',
+        meteo_missing_policy='rows whose origin lacks meteorology are dropped from fit and scoring' if args.with_meteo else None,
+        min_origin=args.min_origin,
         kinds=args.kinds,labels={k:audit.LABELS[k] for k in args.kinds},
         train_end={k:SPLITS[k][0] for k in args.kinds},validation_end={k:SPLITS[k][1] for k in args.kinds},
         target_form='residual (y - latest own value when age <= 7 d)' if args.residual else 'level (y)',
@@ -340,6 +355,8 @@ def main():
         ids=sorted(own.station_id.unique()); columns=CORE+(METEO_FEATURES if args.with_meteo else [])+[f'station_{i}' for i in range(len(ids))]
         print(json.dumps(dict(stage='BUILD',kind=kind,labels=len(own),stations=len(ids))),flush=True)
         f,index=build(own,kind,stations,ids,tides,meteo=meteo)
+        before=len(f); f=restrict_cohort(f,args.with_meteo,args.min_origin)
+        print(json.dumps(dict(stage='COHORT',kind=kind,rows=len(f),dropped=before-len(f))),flush=True)
         tr,va,te=split_masks(f,kind)
         train,validation,test=f[tr],f[va],f[te]
         f.to_csv(out/f'features_{kind}.csv.gz',index=False,compression='gzip')
@@ -370,7 +387,9 @@ def main():
                     target=target.as_unit('ns'); h=7
                     if (unit,target) in observed_keys: continue
                     origin=target-pd.Timedelta(days=h)
-                    gap.append(dict(station_id=unit,origin=origin,target_date=target,**features(unit,origin,h,index,stations,ids,tides,kind=kind,meteo=meteo)))
+                    row=features(unit,origin,h,index,stations,ids,tides,kind=kind,meteo=meteo)
+                    if row.get('meteo_missing'): continue   # outside the trained cohort
+                    gap.append(dict(station_id=unit,origin=origin,target_date=target,**row))
             if gap:
                 gap_frame=pd.DataFrame(gap); gap_pred=predict(evaluation,gap_frame,columns)
                 map_rows.extend(dict(station_id=r.station_id,target_type=kind,target_date=str(r.target_date.date()),origin=str(r.origin.date()),h=7,
@@ -389,7 +408,7 @@ def main():
             sf=pd.DataFrame(serving); predictions=predict(deployment,sf,columns)
             future.extend(dict(station_id=r.station_id,target_type=kind,valid_date=str((today+pd.Timedelta(days=r.h)).date()),
                 origin=str(today.date()),h=int(r.h),family=family,pred=float(p),own_history_missing=bool(r.own_missing),
-                history_age_days=int(r.age),nature='DIRECT_FUTURE_FORECAST') for r,p in zip(sf.itertuples(),predictions))
+                history_age_days=int(r.age),meteo_missing=bool(getattr(r,'meteo_missing',0)),nature='DIRECT_FUTURE_FORECAST') for r,p in zip(sf.itertuples(),predictions))
             print(json.dumps(dict(stage='DONE_MODEL',kind=kind,family=family)),flush=True)
             pd.DataFrame(reports).to_csv(out/'metrics.csv',index=False)
     pd.DataFrame(reports).to_csv(out/'metrics.csv',index=False)

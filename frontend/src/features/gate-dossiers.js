@@ -6,10 +6,14 @@ import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
 import { createGateTemplates } from './gate-templates.js';
 import { createGateDrafts } from './gate-drafts.js';
+import { sourceLocatorText } from '../shared/source-locator.js';
+import { guideButton } from '../shared/help.js';
 
 export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null } = {}) {
+  $('gateGuideHost')?.replaceChildren(guideButton('gates'));
   const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role });
   const templates = createGateTemplates($('gateTemplatesHost'));
+  if ($('gateTemplatesHost')) $('gateTemplatesHost').hidden = role === 'PUBLIC';   // template files are a staff tool
   const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
   let gates = [], catalog = [], spatialGates = [], databaseGates = [], publicSpatialCatalog = [];
@@ -47,14 +51,17 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     templates.setGate(gate || null);
     drafts.setGate(gate || null);
     if (!gate) return;
+    const staffView = role !== 'PUBLIC';
     const description = [`Mã ${code}`];
     if (gate.admin_label_source) description.push(gate.admin_label_source);
     if (Number.isFinite(gate.service_area_ha)) description.push(`Diện tích phục vụ ${num(gate.service_area_ha)} ha`);
     if (Number.isFinite(gate.opening_width_m)) description.push(`Khẩu độ ${num(gate.opening_width_m)} m`);
     if (gate.waterway_name) description.push(gate.waterway_name);
     if (Number.isFinite(gate.chainage_km)) description.push(`Lý trình ${num(gate.chainage_km)} km`);
-    if (gate.source_locator) description.push(gate.source_locator);
+    const locator = sourceLocatorText(gate.source_locator);
+    if (locator && staffView) description.push(locator);
     $('gateInfo').textContent = description.join(' · ');
+    $('gateInfo').title = staffView ? gate.source_locator || '' : '';
     const publicNearby = $('publicGateNearby');
     if (publicNearby) {
       const xy = gate.geometry?.coordinates || gate.coordinates;
@@ -64,8 +71,8 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
           const a = Math.sin(rad(s.location.lat - xy[1]) / 2) ** 2 + Math.cos(rad(xy[1])) * Math.cos(rad(s.location.lat)) * Math.sin(rad(s.location.lon - xy[0]) / 2) ** 2;
           return { name: s.name, km: 6371 * 2 * Math.asin(Math.sqrt(a)) };
         }).filter(s => s.km <= 50).sort((a, b) => a.km - b.km).slice(0, 3);
-        publicNearby.textContent = `Vị trí: ${num(xy[1])}°, ${num(xy[0])}°. ${nearby.length ? `Trạm gần theo đường chim bay: ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.` : 'Chưa có trạm nghiên cứu có tọa độ trong bán kính 50 km.'}`;
-      } else publicNearby.textContent = 'Công trình có trong danh mục tài liệu; chưa có tọa độ phù hợp trong bản ghi này để tính khoảng cách tới trạm.';
+        publicNearby.textContent = nearby.length ? `Trạm gần (đường chim bay): ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.` : 'Chưa có trạm trong bán kính 50 km.';
+      } else publicNearby.textContent = 'Công trình này chưa có tọa độ.';
     }
     if (!gate.database_catalog) return;
     try {
@@ -74,7 +81,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
       if (!Array.isArray(candidates.items)) throw new Error('Danh sách trạm ứng viên không hợp lệ.');
       map.setCandidates?.(candidates.gate_geometry, candidates.items);
       $('databaseGateStatus').textContent = candidates.items.length
-        ? `Trạm ứng viên theo khoảng cách: ${candidates.items.map(row => `${row.site_name} (${num(row.distance_m / 1000)} km)`).join('; ')}. ${candidates.note || ''}`
+        ? `Trạm ứng viên theo khoảng cách: ${candidates.items.map(row => `${row.site_name} (${num(row.distance_m / 1000)} km)`).join('; ')}. ${staffView ? candidates.note || '' : ''}`
         : 'Không có trạm trong bán kính 50 km. Chưa xác lập trạm đại diện cho cống.';
     } catch (error) {
       if (req.isCurrent() && error.name !== 'AbortError') $('databaseGateStatus').textContent = error.message;
@@ -121,7 +128,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   async function loadDatabaseGates({ silent = false } = {}) {
     const req = databaseRequests.next();
     const status = $('databaseGateStatus');
-    if (!silent && status) status.textContent = 'Đang tải danh mục cống đã lưu…';
+    if (!silent && role !== 'PUBLIC' && status) status.textContent = 'Đang tải danh mục cống đã lưu…';
     try {
       const response = await api('/database-gates', req);
       if (!req.isCurrent()) return;
@@ -132,7 +139,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
         map.setGates?.(response.items);
         await selectGate();
       }
-      if (!silent && req.isCurrent() && status) {
+      if (!silent && role !== 'PUBLIC' && req.isCurrent() && status) {
         status.textContent = `${response.items.length} cống trong database. ${response.note || ''}`;
       }
     } catch (error) {

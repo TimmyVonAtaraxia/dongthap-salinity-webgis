@@ -13,6 +13,12 @@ from backend.services import station_research, trained_daily
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def setUpModule():
+    # data/derived/station_research_canonical is derived and git-ignored; build it from committed inputs
+    from scripts.processing import build_canonical_snapshot
+    build_canonical_snapshot.ensure()
+
+
 class CanonicalConsolidationTests(unittest.TestCase):
     def test_canonical_registry_assets_exist_and_api_returns_metadata(self):
         reg_path = ROOT / 'config/canonical_data_registry.json'
@@ -113,7 +119,9 @@ class CanonicalConsolidationTests(unittest.TestCase):
         with patch.object(trained_daily, 'today', return_value=issue_d):
             fast_vals, fast_meta = trained_daily.reference_values(target_iso, issue_iso, 'h07', 'RF')
         inferred = trained_daily._infer(data['run'], data['manifest_json'], issue_iso, 'h07', 'RF', 'deployment')
-        slow_vals = {r['station_id']: r['pred'] / 0.0064 for r in inferred if r['h'] == 1}
+        gate = trained_daily._gate_table(data['run'], data['manifest_json'], 'h07', 'RF')
+        slow_vals, _ = trained_daily._apply_gate([r for r in inferred['rows'] if r['h'] == 1], 1, gate)
+        self.assertIn('gate', fast_meta)
         self.assertEqual(set(fast_vals), set(slow_vals))
         for sid, val in slow_vals.items():
             self.assertAlmostEqual(fast_vals[sid], val, delta=1e-6)

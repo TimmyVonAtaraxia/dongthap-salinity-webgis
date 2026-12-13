@@ -260,7 +260,7 @@ export async function renderResearchForecast(host) {
     const kpis = stats([[a.trained_on_own_rows, 'trạm góp mẫu huấn luyện'], [a.tested, 'trạm có mẫu kiểm tra'], [a.at_least_one_passing_cell, 'trạm có tổ hợp M1–M5 đạt tiêu chí'],
       [a.forecast_with_coordinates, 'trạm hồi cứu có vị trí'], [a.forecast_without_coordinates, 'trạm hồi cứu chưa có tọa độ']]);
     const note = node('details', undefined, 'fc-note');
-    note.append(node('summary', 'ⓘ Ghi chú phương pháp kiểm định & Quy ước dữ liệu'),
+    note.append(node('summary', 'Ghi chú phương pháp kiểm định & Quy ước dữ liệu'),
       node('p', 'Một tổ hợp đạt tiêu chí hồi cứu không xác nhận mọi mô hình và mọi tầm dự báo của trạm. Tập validation riêng không áp dụng vì protocol cố định siêu tham số.', 'subtle'),
       node('p', `M1–M5 trên phép thử chính: ${a.trained_main_splits} trạm góp mẫu huấn luyện, ${a.tested_main_splits} trạm có mẫu kiểm. Tính cả Morning Max khác mùa: ${a.tested_m1_m5_all_splits} trạm có mẫu kiểm. Tổng số có thêm các phép thử G và chuyển giao Sơn Đốc; không cộng trùng trạm.`, 'subtle'),
       node('p', 'Khoảng 95% thể hiện chênh lệch MAE hồi cứu với mức chuẩn cơ sở (Persistence = giữ giá trị cuối). Chưa có khoảng dự báo được hiệu chuẩn cho giá trị tương lai.', 'subtle'),

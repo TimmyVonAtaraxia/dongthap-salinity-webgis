@@ -99,6 +99,15 @@ class DataExplorerApiTests(unittest.TestCase):
         ws2 = wb['Tu_dien_va_nguon']
         self.assertGreater(ws2.max_row, 15)
 
+    def test_export_keeps_only_requested_columns(self):
+        self.staff()
+        params = {'stations': 'VAM_KENH', 'date_from': '2026-01-01', 'date_to': '2026-02-28', 'resolution': 'month',
+                  'columns': 'temp_avg_c,bucket_date,not_a_column'}
+        header = self.client.get(f'{BASE}/export.csv', params=params).content.decode('utf-8-sig').splitlines()[0]
+        self.assertEqual(header, 'bucket_date,temp_avg_c')
+        wb = load_workbook(io.BytesIO(self.client.get(f'{BASE}/export.xlsx', params=params).content))
+        self.assertEqual([c.value for c in wb['Du_lieu_sach'][1]], ['bucket_date', 'temp_avg_c'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -173,15 +173,10 @@ export function createGateDrafts(
   let saving = false;
   let disposed = false;
 
-  const panel = node('section', undefined, 'panel gate-drafts-panel');
+  const panel = node('details', undefined, 'panel gate-drafts-panel');
   panel.append(
-    node('span', 'BẢN NHÁP MÔ PHỎNG · KHÔNG PHẢI KẾT LUẬN VẬN HÀNH', 'tag'),
-    node('h3', 'Bản nháp hồ sơ cống'),
-    node(
-      'p',
-      'Khu vực chỉ dành cho cán bộ. Bản nháp lưu ngữ cảnh mô phỏng (evaluation_mode = SIMULATION) vào PostgreSQL, tách biệt hoàn toàn với bộ số đo thực tế nhập ở Phần B và không tự biến EC mô phỏng ngoài cống thành số đo thực địa.',
-      'subtle',
-    ),
+    node('summary', 'Bản nháp mô phỏng (cán bộ)'),
+    node('p', 'Số liệu mô phỏng, không phải số đo và không phải kết luận vận hành.', 'subtle'),
   );
 
   const previewNote = node('p', 'Chọn một cống để xem và lưu bản nháp mô phỏng.', 'notice');
@@ -238,9 +233,9 @@ export function createGateDrafts(
       ? simulationFrame.gates.find(item => item?.gate_code === currentGate.gate_code)
       : null;
     if (frameGate && Number.isFinite(frameGate.simulated_outside_ec_mS_m) && simulationFrame?.year_month) {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · nguồn nháp sẵn có: mô phỏng không gian tháng ${simulationFrame.year_month}, EC mô phỏng ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (dữ liệu SIMULATION, không đưa vào Phần B và không phải kết luận vận hành).`;
+      previewNote.textContent = `Cống ${currentGate.gate_code} · nguồn nháp sẵn có: mô phỏng không gian tháng ${simulationFrame.year_month}, EC mô phỏng ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (không đưa vào Phần B).`;
     } else {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC mô phỏng không gian cho cống này; nút Lưu sẽ tạo bản nháp khung mô phỏng trống (schema_version = 1, mọi số đo để trống, không điền số đo thực địa).`;
+      previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC mô phỏng không gian cho cống này; nút Lưu sẽ tạo bản nháp trống.`;
     }
   }
 

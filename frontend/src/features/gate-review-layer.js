@@ -7,6 +7,7 @@ import { Fill, RegularShape, Stroke, Style } from 'ol/style.js';
 import { fromLonLat } from 'ol/proj.js';
 import { requestJSON } from '../api.js';
 import { node } from '../shared/ui.js';
+import { bulletinSummary } from '../shared/gate-bulletin-view.js';
 
 export const GROUPS = { VERIFIED: ['Đã xác minh', '#15803d'], REVIEW: ['Chờ xác minh / chờ duyệt', '#d97706'], REJECTED: ['Sai lệch hoặc bị bác bỏ', '#b91c1c'] };
 const plain = value => String(value || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase();
@@ -126,7 +127,7 @@ export function createGateReviewLayer(map, host) {
         : `Tọa độ ${gate.lat.toFixed(5)}, ${gate.lon.toFixed(5)}${gate.has_conflict ? ' · đang mâu thuẫn giữa các nguồn' : ''}`),
       node('p', gate.evidence, 'research-small'),
       node('p', 'Còn thiếu để xét vận hành: số đo EC và mực nước hai phía, trạng thái cơ khí, quan hệ thủy lực. Màu không cho biết cống đóng hay mở.', 'research-small'),
-      ...(link ? [link] : []), add, ...facts(gate), context(gate));
+      ...(link ? [link] : []), add, ...facts(gate), bulletin(gate), context(gate));
   }
 
   function facts(gate) {
@@ -137,6 +138,40 @@ export function createGateReviewLayer(map, host) {
     table.append(...rows.map(([label, fact]) => { const tr = node('tr'); tr.title = fact.source; tr.append(node('th', label), node('td', fact.value)); return tr; }));
     return [river, node('h5', 'Thông số kỹ thuật'), table, node('p', `Nguồn: ${[...new Set(rows.map(([, f]) => f.source))].join('; ')}. Chưa đối chiếu thực địa.`, 'research-small'),
       node('p', 'Chưa có hình ảnh được phép công bố.', 'research-small')];
+  }
+
+  function bulletin(gate) {
+    const box = node('details'); box.append(node('summary', 'Bản tin thủy lợi: mực nước, độ mặn và vận hành tại cống'));
+    const body = node('div'); box.append(body);
+    box.addEventListener('toggle', async () => {
+      if (!box.open || body.dataset.loaded) return;
+      body.replaceChildren(node('p', 'Đang đọc…'));
+      try {
+        const data = await requestJSON(`/gate-review/${encodeURIComponent(gate.gate_id)}/bulletin?days=7`, { timeoutMs: 30_000 });
+        body.dataset.loaded = '1';
+        body.replaceChildren(...bulletinView(data));
+      } catch (error) { body.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }
+    });
+    return box;
+  }
+
+  function bulletinView(data) {
+    const view = bulletinSummary(data);
+    if (view.empty) return [node('p', view.empty, 'research-small')];
+    const parts = [node('p', data.note, 'research-small')];
+    if (view.warning) parts.push(node('p', view.warning, 'research-small'));
+    if (view.points) parts.push(node('p', `Điểm đo: ${view.points}`));
+    if (view.rows.length) {
+      const table = node('table');
+      const head = node('tr'); head.append(...['Ngày (7h)', 'Mực nước đồng', 'Mặn tại cống (g/L)', 'Cách cống 200 m', 'Mưa'].map(t => node('th', t)));
+      table.append(head, ...view.rows.map(cells => { const tr = node('tr'); tr.append(...cells.map(c => node('td', c))); return tr; }));
+      parts.push(node('h5', `${view.rows.length} ngày gần nhất / ${data.total_readings} ngày có số`), table);
+    }
+    if (view.operations.length) {
+      const list = node('ul'); list.append(...view.operations.map(t => node('li', t)));
+      parts.push(node('h5', 'Vận hành ghi trong bản tin'), list);
+    }
+    return parts;
   }
 
   function context(gate) {

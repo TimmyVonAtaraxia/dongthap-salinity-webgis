@@ -11,6 +11,13 @@ spec=importlib.util.spec_from_file_location('new_daily_training',Path(__file__).
 training=importlib.util.module_from_spec(spec);spec.loader.exec_module(training)
 
 
+
+def setUpModule():
+    # the served run checks it runs on the warehouse it was trained on; that snapshot is derived and git-ignored
+    from scripts.processing import build_canonical_snapshot
+    build_canonical_snapshot.ensure()
+
+
 class TrainingInputTests(unittest.TestCase):
     def setUp(self):
         self.meta={'A':dict(river_system='S',chainage_km=10),'B':dict(river_system='S',chainage_km=1)}
@@ -132,6 +139,82 @@ class ReferenceDateTests(unittest.TestCase):
         with patch.object(Path,'read_bytes',return_value=b'untrusted'):
             with self.assertRaises(ValueError):
                 trained_daily._artifact('unused','model.joblib','incorrect')
+
+
+
+class CohortTests(unittest.TestCase):
+    def test_meteo_run_drops_rows_without_meteorology_instead_of_zero_filling(self):
+        f=pd.DataFrame(dict(origin=pd.to_datetime(['2021-12-30','2022-01-10','2025-11-01']),meteo_missing=[1,0,0],y=[1.,2.,3.]))
+        kept=training.restrict_cohort(f,True)
+        self.assertEqual(kept.y.tolist(),[2.,3.])
+        self.assertEqual(training.restrict_cohort(f,False).y.tolist(),[1.,2.,3.])
+        self.assertEqual(training.restrict_cohort(f.drop(columns='meteo_missing'),False,'2022-01-08').y.tolist(),[2.,3.])
+
+
+class PersistenceGateTests(unittest.TestCase):
+    def _gate_from(self,rows):
+        import gzip,hashlib,json,tempfile
+        folder=tempfile.mkdtemp()
+        header='station_id,origin,target_date,h,scenario,y,persistence,pred\n'
+        raw=gzip.compress((header+''.join(f"{sid},2025-11-01,2025-11-02,{h},NATURAL,{y},{p},{m}\n" for sid,h,y,p,m in rows)).encode())
+        Path(folder,'evaluation_h07_RF.csv.gz').write_bytes(raw)
+        manifest=json.dumps(dict(files={'evaluation_h07_RF.csv.gz':hashlib.sha256(raw).hexdigest()}),sort_keys=True)
+        return trained_daily._gate_table(folder,manifest,'h07','RF')
+
+    def test_gate_reasons_follow_mae_and_missed_alerts(self):
+        rows=[('GOOD',1,5.,4.,4.9)]*40 + [('WORSE',1,2.,2.,2.5)]*40 + [('MISS',1,5.,4.5,3.9)]*20 + [('MISS',1,1.,2.,1.)]*20 + [('FEW',1,2.,2.5,2.)]*5
+        gate=self._gate_from(rows)
+        self.assertEqual(gate[(1,'GOOD')]['reason'],'PASSED')
+        self.assertEqual(gate[(1,'WORSE')]['reason'],'NOT_BETTER_THAN_PERSISTENCE')
+        self.assertEqual(gate[(1,'MISS')]['reason'],'MORE_MISSED_ALERTS')
+        self.assertEqual(gate[(1,'FEW')]['reason'],'TOO_FEW_TEST_PAIRS')
+
+    def test_apply_gate_serves_persistence_unless_the_model_passed(self):
+        gate={(1,'A'):dict(use_model=True,reason='PASSED',n=40,model_MAE=.1,persistence_MAE=.5,model_missed_4=0,persistence_missed_4=0),
+              (1,'B'):dict(use_model=False,reason='NOT_BETTER_THAN_PERSISTENCE',n=40,model_MAE=.9,persistence_MAE=.5,model_missed_4=0,persistence_missed_4=0)}
+        row=lambda sid,pers,meteo_missing=False:dict(station_id=sid,h=1,pred=3.2,persistence=pers,own_history_missing=pers is None,meteo_missing=meteo_missing)
+        values,info=trained_daily._apply_gate([row('A',2.),row('B',2.),row('C',None),row('D',2.,True),row('E',None,True)],1,gate)
+        self.assertAlmostEqual(values['A'],3.2/.0064)
+        self.assertAlmostEqual(values['B'],2./.0064)
+        self.assertAlmostEqual(values['C'],3.2/.0064)
+        self.assertAlmostEqual(values['D'],2./.0064)
+        self.assertNotIn('E',values)
+        self.assertEqual(info['stations']['B']['source'],'PERSISTENCE')
+        self.assertEqual(info['stations']['C']['reason'],'NO_RECENT_OWN_HISTORY')
+        self.assertEqual(info['stations']['D']['reason'],'METEO_MISSING')
+        self.assertEqual(info['omitted_stations'],['E'])
+
+
+class ServingCacheAndWarehouseTests(unittest.TestCase):
+    def setUp(self):
+        self.data=trained_daily.bundle()
+        if not self.data or not self.data['manifest'].get('settings',{}).get('meteo_features'):
+            self.skipTest('no meteo bundle')
+
+    def test_failed_live_fetch_is_reported_and_never_cached(self):
+        meta=self.data['manifest']['settings']
+        _,_,_,_,_,meteo=trained_daily._context(self.data['run'],self.data['manifest']['files']['input_targets.csv.gz'],meta['meteo_sha256'])
+        origin=(date.fromisoformat(meteo['__meta__']['max_date'])+pd.Timedelta(days=1).to_pytimedelta()).isoformat()
+        trained_daily._INFER_CACHE.clear()
+        with patch.object(trained_daily,'_fetch_live_meteo_window',return_value=None):
+            down=trained_daily._infer(self.data['run'],self.data['manifest_json'],origin,'h07','RF','deployment')
+        self.assertEqual(down['meteo_source'],'MISSING')
+        self.assertTrue(all(r['meteo_missing'] for r in down['rows']))
+        self.assertEqual(len(trained_daily._INFER_CACHE),0)
+        last=date.fromisoformat(meteo['__meta__']['max_date']).toordinal()
+        overlay={code:{last+1:dict(days[last])} for code,days in meteo.items() if code!='__meta__' and last in days}
+        with patch.object(trained_daily,'_fetch_live_meteo_window',return_value=overlay):
+            up=trained_daily._infer(self.data['run'],self.data['manifest_json'],origin,'h07','RF','deployment')
+        self.assertTrue(up['meteo_source'].startswith('LIVE:'))
+        self.assertFalse(any(r['meteo_missing'] for r in up['rows']))
+        self.assertEqual(len(trained_daily._INFER_CACHE),1)
+
+    def test_serving_refuses_a_station_snapshot_other_than_the_trained_warehouse(self):
+        fake=dict(manifest=dict(version='OTHER',files={'observations.csv.gz':'0'*64}),stations={})
+        with patch.object(station_research,'snapshot',return_value=fake):
+            with self.assertRaises(station_research.WorkspaceError) as error:
+                trained_daily.bundle()
+        self.assertEqual(error.exception.status_code,503)
 
 
 if __name__=='__main__': unittest.main()

@@ -50,7 +50,7 @@ DATA_DICTIONARY = [
     {'key': 'lat', 'label_vi': 'Vĩ độ', 'unit': '°N', 'group': 'basic', 'source': 'WGS84', 'licence': 'Công khai', 'public': True, 'description': 'Vĩ độ trạm (WGS84).'},
     {'key': 'lon', 'label_vi': 'Kinh độ', 'unit': '°E', 'group': 'basic', 'source': 'WGS84', 'licence': 'Công khai', 'public': True, 'description': 'Kinh độ trạm (WGS84).'},
     {'key': 'resolution', 'label_vi': 'Độ phân giải', 'unit': '—', 'group': 'basic', 'source': 'Truy vấn', 'licence': 'Công khai', 'public': True, 'description': 'day (ngày), week (tuần), hoặc month (tháng).'},
-    {'key': 'salinity_obs_avg_g_l', 'label_vi': 'Độ mặn thực đo (TB)', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo trung bình trong mốc; ô trống (NULL) nếu ngày thiếu bản tin, tuyệt đối không bịa 0.'},
+    {'key': 'salinity_obs_avg_g_l', 'label_vi': 'Độ mặn thực đo (TB)', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo trung bình trong mốc; để trống nếu ngày thiếu bản tin, tuyệt đối không bịa 0.'},
     {'key': 'salinity_obs_max_g_l', 'label_vi': 'Độ mặn thực đo (Max)', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo cực đại trong mốc (ở mức ngày trùng với TB).'},
     {'key': 'ec_obs_avg_mS_m', 'label_vi': 'EC thực đo quy đổi (TB)', 'unit': 'mS/m', 'group': 'salinity', 'source': 'Quy đổi 0,0064 g/L trên 1 mS/m', 'licence': 'Công khai', 'public': True, 'description': 'Độ dẫn điện tương ứng từ độ mặn thực đo (1 g/L ≈ 156,25 mS/m).'},
     {'key': 'salinity_obs_days', 'label_vi': 'Số ngày có đo mặn', 'unit': 'ngày', 'group': 'salinity', 'source': 'Đếm số ngày thực đo', 'licence': 'Công khai', 'public': True, 'description': 'Số ngày thực sự có bản tin đo mặn trong mốc.'},
@@ -348,6 +348,13 @@ def query_dataset(
         },
         'rows': rows_page,
     }
+
+
+def pick_columns(payload: dict, columns: str | None) -> dict:
+    """Keep only the requested columns, in catalogue order. Only columns already visible to this caller can be picked."""
+    wanted = {key.strip() for key in (columns or '').split(',') if key.strip()}
+    picked = [c for c in payload['columns'] if c['key'] in wanted]
+    return dict(payload, columns=picked) if picked else payload
 
 
 def export_csv_bytes(payload: dict) -> bytes:

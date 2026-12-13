@@ -1,3 +1,4 @@
+import { fmtSalinity, fmtEc } from '../shared/format.js';
 import Map from 'ol/Map.js';
 import View from 'ol/View.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
@@ -30,6 +31,9 @@ import { createFeatureBar } from './feature-bar.js';
 import { createGateReviewLayer } from './gate-review-layer.js';
 import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js';
 import { createStationDock } from './station-data-dock.js';
+import { createStationDrawer } from './station-drawer.js';
+import { createTideLayer } from './tide-layer.js';
+import { todayIso } from '../shared/day-label.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { getCurrentRole } from '../auth/auth-service.js';
 import { ROLE_PUBLIC } from '../auth/auth-roles.js';
@@ -188,7 +192,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const exceeds = comparison && Number.isFinite(ec) ? ec >= comparison.threshold : null;
     const stationLabel = primaryStationLabels.get(f.get('site_code')) || f.get('site_name');
     const compactWater = displayUnit === 'salinity' && Number.isFinite(ec)
-      ? `${(ec * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 3 })} g/L ước tính`
+      ? `${fmtSalinity(ec * 0.0064)} g/L ước tính`
       : formatWater(ec);
     const sampleDate = f.get('last_observed_date') || 'chưa có ngày';
     // In day mode the monthly sample (often years older) must not read as the value of the chosen day.
@@ -283,6 +287,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const meteoMap = scene ? createMeteoMapLayer(map, scene, {
     onData: payload => { dailyWind = dailyWindForParticles(payload); syncParticles(); },
   }) : null;
+  const tideLayer = createTideLayer(workspaceAPI);
+  map.addLayer(tideLayer.layer);
   // The EC colouring of gates is a monthly scenario; the default structure layer shows verification groups.
   if (gateReview) for (const layer of [gates, simulationGates]) layer.setVisible(false);
   let showAllStations = false;
@@ -321,6 +327,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         if (key === 'interpolation') { dailyStrict.layer.setVisible(visible); referenceRiverLayer.setVisible(visible && frame?.mode === 'DAILY_STRICT'); riverLayer.setVisible(visible); riverDiffusion.setVisible(visible); window.dispatchEvent(new CustomEvent('workspace:interpolation-visible', { detail: { visible } })); }
         if (key === 'gates') gateReview.layer.setVisible(visible);
         if (key === 'meteo') meteoMap?.setVisible(visible);
+        if (key === 'tide') tideLayer.setVisible(visible);
         if (key === 'wind') { windDirectionVisible = Boolean(visible); particles.setVisible({ wind: windDirectionVisible }); meteoMap?.setWindVisible(windDirectionVisible); updateDirectionStatus(); }
         if (key === 'ecGates') for (const layer of [gates, simulationGates]) layer.setVisible(visible);
       },
@@ -350,7 +357,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     if (item.status !== 'AVAILABLE' || !Number.isFinite(item.value)) {
       return item.status === 'WITHHELD' ? 'Nội bộ (cần đăng nhập)' : 'Chưa có số liệu';
     }
-    const v = Number(item.value).toLocaleString('vi-VN', { maximumFractionDigits: 3 });
+    const v = item.unit === 'g/L' ? fmtSalinity(Number(item.value)) : item.unit === 'mS/m' ? fmtEc(Number(item.value)) : Number(item.value).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
     return `${v} ${item.unit || ''}`.trim();
   }
   function readStation(station, move = false) {
@@ -383,7 +390,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     headRow.append(node('h3', r.name), close);
     const history = node('button', 'Xem chi tiết & chuỗi liên tục ↓', 'map-history-button'); history.type = 'button';
     history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date, { scroll: true }));
-    const openPage = node('a', 'Mở trang trạm riêng ↗', 'map-station-link');
+    const openPage = node('a', 'Mở trang trạm ↗', 'map-station-link');
     openPage.href = stationPageUrl(station.station_id, frame?.observation_date);
     openPage.target = '_blank'; openPage.rel = 'noopener';
     const openExplorer = node('button', 'Mở trong Kho dữ liệu', 'map-station-link'); openExplorer.type = 'button';
@@ -400,15 +407,24 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     valueLine.append(valueStrong, ...(badge ? [badge] : []));
     valueLine.title = r.tooltip;
     const metaParts = [];
-    if (station.chainage_km != null) metaParts.push(`Vị trí tuyến: ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} km từ cửa sông`);
+    if (station.chainage_km != null) metaParts.push(`Vị trí tuyến: ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km từ cửa sông`);
     if (station.branch) metaParts.push(station.branch);
     const metaLine = metaParts.length ? node('p', metaParts.join(' · '), 'subtle') : null;
     const box = node('div', 'Đang đọc độ mặn, RF, triều & khí tượng…', 'map-reading-all');
-    readingCard.replaceChildren(headRow, valueLine, timeLine,
-      ...(metaLine ? [metaLine] : []),
-      ...(r.note ? [node('p', r.note)] : []),
-      box,
-      history, actionsRow,
+    const level = Number.isFinite(r.row?.ec_mS_m) ? ecWarningLevel(r.row.ec_mS_m, frame?.thresholds) : 'unknown';
+    valueStrong.dataset.level = level;
+    const charts = createStationDrawer({
+      api: workspaceAPI, stationId: station.station_id, anchor: frame?.observation_date || todayIso(),
+      statistic: seriesStatisticForObservationType(frame?.observation_type) || 'at_07h',
+      internal: getCurrentRole() !== ROLE_PUBLIC, unit: displayUnit,
+      level: salinity => ecWarningLevel(salinity / 0.0064, frame?.thresholds),
+    });
+    const allValues = node('details', undefined, 'drawer-all'); allValues.append(node('summary', 'Tất cả số liệu'),
+      ...(metaLine ? [metaLine] : []), ...(r.note ? [node('p', r.note)] : []), box, history);
+    const place_line = [station.branch, station.chainage_km != null ? `${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km từ cửa sông` : null].filter(Boolean).join(' · ');
+    // With a chosen day the card below shows measured and forecast side by side; the monthly context keeps its single line.
+    readingCard.replaceChildren(headRow, ...(place_line ? [node('p', place_line, 'subtle')] : []), ...(frame?.observation_date ? [] : [valueLine, timeLine]),
+      charts, actionsRow, allValues,
       ...(r.row?.converted_from_g_l && displayUnit === 'ec' ? [node('small', 'EC ước tính từ độ mặn theo hệ số 0,0064 g/L trên 1 mS/m; không phải phép đo EC trực tiếp.')] : []));
     readingCard.scrollTop = 0;
     stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
@@ -437,6 +453,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         if (readingStation !== station || reqId !== readingRequestId) return;
         const header = formatMonthlyLatestHeader(latest, displayUnit);
         valueStrong.textContent = header.value;
+        valueStrong.dataset.level = 'unknown';
         if (header.time) timeLine.textContent = header.time;
         valueLine.querySelector('.map-reading-badge')?.remove();
         if (header.badge) valueLine.append(node('span', header.badge, 'map-reading-badge'));

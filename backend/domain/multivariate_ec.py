@@ -234,8 +234,10 @@ def predict_month(station, target_month, weather_features, registry_path=None):
                 raise ValueError('Hydrology inputs must be finite monthly values: ' + key)
             values[key] = float(value)
     features = pd.DataFrame([values], columns=manifest['feature_order'])
-    tree_preds, is_real_forest = _forest_tree_predictions(model, features)
-    prediction = float(tree_preds.mean()) if is_real_forest else float(model.predict(features)[0])
+    tree_preds, _ = _forest_tree_predictions(model, features)
+    # The point value stays sklearn's own predict(): averaging the per-tree array sums in a different order and
+    # drifts in the last bits, which changed served monthly frames against the recorded snapshot.
+    prediction = float(model.predict(features)[0])
     distribution = ensemble_distribution(model, features, _predictions=tree_preds)
     if not math.isfinite(prediction) or prediction < 0:
         raise ValueError('Model produced invalid EC.')

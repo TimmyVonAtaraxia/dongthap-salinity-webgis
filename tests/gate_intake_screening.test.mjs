@@ -24,7 +24,7 @@ function harness(t, serverEvaluate = payload => Promise.resolve(evaluateGateInta
   const events = new EventTarget(), host = new Element('div'), timers = new Map();
   let clock = '2026-11-01T10:00:00Z', timerId = 0;
   const app = createGateIntakeScreening(host, { now: () => clock, eventTarget: events, documentTarget: doc,
-    serverEvaluate, role,
+    serverEvaluate, role, defaultUnit: 'ec',
     schedule: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; }, cancel: id => timers.delete(id), ...extraOptions });
   t.after(() => { app.destroy(); globalThis.document = previous; });
   const all = (root = host) => [root, ...root.children.flatMap(child => all(child))];
@@ -182,7 +182,7 @@ test('guest can evaluate measurements without profile editor, criteria or JSON e
   assert.equal(h.id('gateIntakeCriteria'), undefined);
   assert.equal(h.id('gateIntakeExpiry'), undefined);
   assert.equal(h.all().some(item => item.textContent === 'Tải bảng kiểm tra JSON ↓'), false);
-  assert.equal(h.all().some(item => item.textContent.includes('RuleProfile · Xem')), false);
+  assert.equal(h.all().some(item => item.textContent.includes('Ngưỡng kiểm tra (nâng cao)')), false);
   assert.match(h.id('gateIntakeServerStatus').textContent, /đối chiếu kết luận/);
 });
 
@@ -204,7 +204,7 @@ test('RuleProfile loads daily P90 reference lazily on toggle, updates p90Thresho
   h.select(); h.fill();
   h.app.setForecastContext({ mythoEc: 80, sourceModel: 'RF_compact' });
   assert.equal(calls, 0);
-  const details = h.all().find(item => item.tagName === 'details');
+  const details = h.all().filter(item => item.tagName === 'details').find(item => !item.textContent.includes('Xem chi tiết'));
   details.open = true;
   details.dispatchEvent(new Event('toggle'));
   await new Promise(resolve => setImmediate(resolve));
@@ -221,4 +221,21 @@ test('RuleProfile loads daily P90 reference lazily on toggle, updates p90Thresho
   assert.equal(evaluated.forecastAdvisory.isHighVigilance, false);
   await new Promise(resolve => setImmediate(resolve));
   assert.match(h.id('gateIntakeServerStatus').textContent, /cùng kết quả/);
+});
+
+test('guests enter salinity in g/L by default; rules receive EC and results read in g/L', async t => {
+  let sent;
+  const h = harness(t, async payload => { sent = payload; return { status: 'NOT_SUITABLE' }; }, 'PUBLIC', { defaultUnit: undefined });
+  h.select(); h.fill({ exteriorEcMsM: 1, interiorEcMsM: 0.9 });
+  assert.match(h.host.textContent, /Độ mặn thực đo ngoài sông \(g\/L\)/);
+  const result = h.app.evaluate();
+  assert.equal(result.measurementInput.exteriorEcMsM, 156.25);
+  assert.equal(result.status, 'NOT_SUITABLE');
+  assert.match(h.id('gateIntakeConclusion').textContent, /Độ mặn trong đồng: 0,9 g\/L vượt ngưỡng ≤ 0,8 g\/L/);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.measurement.interiorEcMsM, 140.625);
+  const ec = h.all().find(item => item.name === 'salinityUnit' && item.value === 'ec');
+  ec.dispatchEvent(new Event('change'));
+  assert.equal(h.control('exteriorEcMsM').value, '156.25');
+  assert.match(h.host.textContent, /EC thực đo trong đồng \(mS\/m\)/);
 });

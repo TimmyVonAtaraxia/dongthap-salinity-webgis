@@ -146,6 +146,39 @@ def build(out_dir: Path = OUT) -> dict:
     return manifest
 
 
+def _current_sources() -> dict:
+    overlay_paths = [p for p in research.DEFAULT_COORDINATE_OVERLAYS if p.is_file()]
+    return {
+        'base_snapshot_manifest_sha256': _sha256_file(research.DEFAULT_DIR / 'manifest.json'),
+        'ec_unified_20261210_manifest_sha256': _sha256_file(research.DEFAULT_SUPPLEMENT_DIR / 'manifest.json'),
+        'staging_supplement_manifest_sha256': _sha256_file(ROOT / 'data/derived/staging_supplement_20261210/manifest.json'),
+        'coordinate_overlays_sha256': {p.name: _sha256_file(p) for p in overlay_paths},
+    }
+
+
+def is_current(out_dir: Path = OUT) -> bool:
+    """True when the compiled snapshot exists, its files match its manifest and its sources are unchanged."""
+    path = out_dir / 'manifest.json'
+    if not path.is_file():
+        return False
+    try:
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+        if manifest.get('version') != VERSION or manifest.get('source_manifests') != _current_sources():
+            return False
+        return all((out_dir / name).is_file() and _sha256_file(out_dir / name) == digest
+                   for name, digest in manifest.get('files', {}).items())
+    except (OSError, ValueError):
+        return False
+
+
+def ensure(out_dir: Path = OUT) -> bool:
+    """Build the derived (git-ignored) snapshot when it is missing or stale. Returns True when it was rebuilt."""
+    if is_current(out_dir):
+        return False
+    build(out_dir)
+    return True
+
+
 if __name__ == '__main__':
     result = build()
     print(json.dumps({'version': result['version'], 'counts': result['counts'],

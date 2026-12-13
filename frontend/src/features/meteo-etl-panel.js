@@ -202,7 +202,7 @@ export function createMeteoEtlPanel(host, { role = getCurrentRole, api = default
 
     const fcRows = (data.forecast || []).map(r => [
       r.target_date,
-      `D+${r.lead_days}`,
+      `Trước ${r.lead_days} ngày`,
       fmt(r.precip_sum_mm, 1),
       `${fmt(r.temp_mean_c, 1)} / ${fmt(r.temp_max_c, 1)}`,
       fmt(r.msl_pressure_mean_hpa, 1),

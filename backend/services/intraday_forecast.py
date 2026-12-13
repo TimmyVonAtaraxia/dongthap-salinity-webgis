@@ -23,6 +23,11 @@ DIRECT_STATIONS = frozenset(('VAM_KENH', 'HOA_BINH', 'AN_DINH'))
 ODD_HOURS = (1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23)
 
 
+def _infer_rows(result):
+    """trained_daily._infer returns {'rows': [...], 'meteo_source': ...}; older runs returned the row list itself."""
+    return result['rows'] if isinstance(result, dict) else result
+
+
 @lru_cache(maxsize=1)
 def _model_bundle() -> tuple[dict, object]:
     manifest_path = RUN_DIR / 'manifest.json'
@@ -119,7 +124,7 @@ def _resolve_stage1_peaks(
     if today_recs is None:
         yday_iso = (today_d - timedelta(days=1)).isoformat()
         inf_yday = trained_daily._infer(bundle['run'], bundle['manifest_json'], yday_iso, 'peak2', 'RF', 'deployment')
-        today_recs = [(r['station_id'], float(r['pred']), bool(r.get('own_history_missing'))) for r in inf_yday if r['h'] == 1]
+        today_recs = [(r['station_id'], float(r['pred']), bool(r.get('own_history_missing'))) for r in _infer_rows(inf_yday) if r['h'] == 1]
     picked_today = _pick_station_peak(today_recs, station_id, chainage_km, stations)
     if picked_today is not None:
         peaks_by_day[today_iso] = (picked_today[0], 0, picked_today[1], picked_today[2])
@@ -134,7 +139,7 @@ def _resolve_stage1_peaks(
     else:
         inf_today = trained_daily._infer(bundle['run'], bundle['manifest_json'], today_iso, 'peak2', 'RF', 'deployment')
         by_h: dict[int, list[tuple[str, float, bool]]] = {}
-        for r in inf_today:
+        for r in _infer_rows(inf_today):
             by_h.setdefault(int(r['h']), []).append(
                 (r['station_id'], float(r['pred']), bool(r.get('own_history_missing')))
             )

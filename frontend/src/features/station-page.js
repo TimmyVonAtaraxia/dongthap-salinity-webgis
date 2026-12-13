@@ -1,3 +1,6 @@
+import { fmtSalinity, fmtTideMetres } from '../shared/format.js';
+import { dayLabel } from '../shared/day-label.js';
+import { modelVsObservedSection } from './model-vs-observed.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { node, save } from '../shared/ui.js';
 import { getAuthorizationHeader, getCurrentUser, restoreSessionFromStorage } from '../auth/auth-service.js';
@@ -58,7 +61,7 @@ let stationId = '', requestedDay = null, main = null, standalone = false, mountO
 let catalogPromise = null;
 // actual reading time for instant app readings ("… · đo lúc HH:MM" in the source), so a near-07h pick is never shown as 07:00
 const obsClock = r => { const m = /đo lúc (\d{2}:\d{2})/.exec(r.salinity_obs_source || ''); return m ? ` (đo lúc ${m[1]})` : ''; };
-const fmt = (value, digits = 3) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
+const fmt = (value, digits = 2) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
 const api = path => workspaceAPI(`/station-research/stations/${encodeURIComponent(stationId)}${path}`, { timeoutMs: 90_000 });
 
 function loadCatalogStations() {
@@ -162,7 +165,7 @@ function kpiHeader(info, latest) {
   );
 
   const readoutRow = node('div', undefined, 'st-kpi-readout');
-  const bigNum = node('strong', primaryVal != null ? fmt(primaryVal, 2) : '--', `st-kpi-value tone-${isStaleObs ? 'stale' : salinityTone(primaryVal)}`);
+  const bigNum = node('strong', primaryVal != null ? fmtSalinity(primaryVal) : '--', `st-kpi-value tone-${isStaleObs ? 'stale' : salinityTone(primaryVal)}`);
   readoutRow.append(bigNum, node('span', 'g/L', 'st-kpi-unit'));
 
   const ageLine = nr.latest_observed_age_days != null
@@ -178,7 +181,7 @@ function kpiHeader(info, latest) {
   if (isStaleObs) pillRow.append(badge(`Dữ liệu cũ (cách ${nr.latest_observed_age_days} ngày) · không phải hiện tại`, 'warn'));
   if (sup) pillRow.append(badge('Điểm bổ sung nội bộ · không có mô hình RF', 'muted'));
   else pillRow.append(
-    Object.assign(badge(`Dự báo hôm nay (${latest.today}): ${hasRf ? `${fmt(nr.rf_today_g_l, 2)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' }),
+    Object.assign(badge(`Dự báo hôm nay (${latest.today}): ${hasRf ? `${fmtSalinity(nr.rf_today_g_l)} g/L` : 'Chưa có'}`, hasRf ? 'model' : 'muted'), { title: 'Mô hình dự báo ngày' }),
     Object.assign(badge(nr.weather_availability === 'LIVE' ? 'Thời tiết: Cập nhật trực tiếp' : 'Thời tiết: Kho lưu trữ', nr.weather_availability === 'LIVE' ? 'ok' : 'warn'), { title: 'Nguồn khí tượng Open-Meteo' }),
   );
   left.append(metaRow, node('div', primaryCaption, 'st-kpi-caption'), readoutRow, node('p', sup ? nr.honesty_note : honestyText, 'st-kpi-sub'), pillRow);
@@ -215,7 +218,7 @@ function kpiHeader(info, latest) {
     tile('Nhiệt độ', tempIt ? `${fmt(tempIt.value, 1)} °C` : '--', tempIt ? 'Khí tượng' : 'Chưa có'),
     tile('Mưa 24h', rainIt ? `${fmt(rainIt.value, 1)} mm` : '--', rainIt ? 'Khí tượng' : 'Chưa có'),
     tile('Gió', windText, windIt ? 'Khí tượng' : 'Chưa có'),
-    tile('Đỉnh triều dự tính', tideIt ? `${fmt(tideIt.value, 1)} cm` : '--', tideIt ? 'Triều thiên văn' : 'Chưa có'),
+    tile('Đỉnh triều dự tính', tideIt ? `${fmtTideMetres(tideIt.value)} m` : '--', tideIt ? 'Triều thiên văn' : 'Chưa có'),
   );
 
   header.append(left, right);
@@ -367,7 +370,7 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
       node('strong', r.bucket_date),
       node('span', `Thực đo: ${obsTxt}`),
       node('span', `Dự báo: ${rfTxt}`),
-      node('span', `Triều Max: ${fmt(r.tide_max_peak_cm, 1)} cm · Mưa: ${fmt(r.precip_total_mm, 1)} mm · Nhiệt: ${fmt(r.temp_avg_c, 1)} °C`),
+      node('span', `Triều Max: ${fmtTideMetres(r.tide_max_peak_cm)} m · Mưa: ${fmt(r.precip_total_mm, 1)} mm · Nhiệt: ${fmt(r.temp_avg_c, 1)} °C`),
     );
     tip.hidden = false;
     const wrapRect = wrap.getBoundingClientRect();
@@ -390,10 +393,11 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
 
 const PARAM_SERIES_CONFIG = {
   tide: {
-    unit: 'cm',
-    keyA: 'tide_max_peak_cm', labelA: 'Đỉnh triều cao nhất (cm)', colorA: '#0284c7',
-    keyB: 'tide_range_avg_cm', labelB: 'Biên độ triều TB (cm)', colorB: '#6366f1',
-    tipExtra: r => `Triều đỉnh: ${fmt(r.tide_max_peak_cm, 1)} cm · TB đỉnh: ${fmt(r.tide_max_avg_cm, 1)} cm · Biên độ: ${fmt(r.tide_range_avg_cm, 1)} cm`,
+    unit: 'm',
+    metres: ['tide_max_peak_cm', 'tide_max_avg_cm', 'tide_range_avg_cm'],   // stored in cm, drawn in metres
+    keyA: 'tide_max_peak_cm', labelA: 'Đỉnh triều cao nhất (m)', colorA: '#0284c7',
+    keyB: 'tide_range_avg_cm', labelB: 'Biên độ triều TB (m)', colorB: '#6366f1',
+    tipExtra: r => `Triều đỉnh: ${fmt(r.tide_max_peak_cm, 2)} m · TB đỉnh: ${fmt(r.tide_max_avg_cm, 2)} m · Biên độ: ${fmt(r.tide_range_avg_cm, 2)} m`,
   },
   rain: {
     unit: 'mm',
@@ -419,6 +423,7 @@ function continuousDriverChart(rows, tabKey) {
   const cfg = PARAM_SERIES_CONFIG[tabKey];
   if (!cfg) return node('p', '');
   if (!rows.length) return node('p', 'Không có dòng dữ liệu trong khoảng đã chọn.', 'station-small');
+  if (cfg.metres) rows = rows.map(r => ({ ...r, ...Object.fromEntries(cfg.metres.map(k => [k, Number.isFinite(r[k]) ? r[k] / 100 : r[k]])) }));
   const vals = rows.flatMap(r => [r[cfg.keyA], r[cfg.keyB]]).filter(Number.isFinite);
   if (!vals.length) return node('p', `Chưa có số liệu cho ${cfg.labelA}.`, 'station-small');
 
@@ -498,8 +503,8 @@ function continuousTable(rows, resolution, page, pageSize, onPageChange) {
     resolution === 'day' ? 'Thực đo (g/L)' : 'Thực đo TB / Max (g/L)',
     resolution === 'day' ? 'Dự báo (g/L)' : 'Dự báo TB / Max (g/L)',
     'Cờ nguồn',
-    'Triều Max (cm)',
-    'Biên độ triều (cm)',
+    'Triều Max (m)',
+    'Biên độ triều (m)',
     'Mưa (mm)',
     'Nhiệt TB/Max (°C)',
     'Độ ẩm (%)',
@@ -536,8 +541,8 @@ function continuousTable(rows, resolution, page, pageSize, onPageChange) {
         obsTd,
         node('td', rfText),
         flagTd,
-        node('td', fmt(r.tide_max_peak_cm, 1)),
-        node('td', fmt(r.tide_range_avg_cm, 1)),
+        node('td', fmtTideMetres(r.tide_max_peak_cm)),
+        node('td', fmtTideMetres(r.tide_range_avg_cm)),
         node('td', fmt(r.precip_total_mm, 1)),
         node('td', tempText),
         node('td', fmt(r.rh_avg_pct, 0)),
@@ -571,7 +576,7 @@ function supplementProfile(info) {
   const s = info.station;
   const box = node('details', undefined, 'st-explorer-details');
   box.open = true;
-  box.append(node('summary', 'ⓘ Hồ sơ điểm bổ sung (dữ liệu nội bộ)'));
+  box.append(node('summary', 'Hồ sơ điểm bổ sung (dữ liệu nội bộ)'));
   const vars = (info.groups || []).flatMap(g => g.variables || []).filter(v => v.first);
   const lines = [
     s.supplement_note,
@@ -591,7 +596,7 @@ function mappingAndModelDetails(info) {
   const s = info.station, m = info.mapping, mi = info.model_inputs;
   const v2 = mi.direct_daily_v2 || {};
   const details = node('details', undefined, 'st-explorer-details');
-  details.append(node('summary', 'ⓘ Nguồn số liệu & cách hệ thống dự báo cho trạm này'));
+  details.append(node('summary', 'Nguồn số liệu & cách hệ thống dự báo cho trạm này'));
 
   const lines = [
     `${s.branch || 'Chưa rõ tuyến sông'} · ${s.chainage_km != null ? `cách cửa sông khoảng ${fmt(s.chainage_km, 2)} km` : 'chưa xác định khoảng cách tới cửa sông'}`,
@@ -799,12 +804,9 @@ function intradayWaveSection() {
       const titleBox = node('div', undefined, 'st-intraday-title');
       titleBox.append(node('h3', 'Đường cong mặn 2 giờ (ước tính 24h)'), badge(data.label, data.mode === 'DIRECT_TRAINED' ? 'ok' : 'warn'));
       const days = node('div', undefined, 'st-intraday-days');
-      const dayOffset = (iso, baseIso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${baseIso}T00:00:00Z`)) / 86_400_000);
       const baseDay = data.today || data.issue_date || data.available_days?.[0];
       for (const d of (data.available_days || [])) {
-        const off = baseDay ? dayOffset(d, baseDay) : 0;
-        const ddmm = `${d.slice(8)}/${d.slice(5, 7)}`;
-        const lbl = off === 0 ? `Hôm nay (${ddmm})` : (off > 0 ? `N+${off} (${ddmm})` : `N${off} (${ddmm})`);
+        const lbl = dayLabel(d, baseDay);
         const btn = node('button', lbl, `st-intraday-day${d === data.target_day ? ' is-active' : ''}`);
         btn.type = 'button';
         btn.addEventListener('click', () => { if (d !== activeDay) load(d); });
@@ -817,7 +819,7 @@ function intradayWaveSection() {
         ? data.freshwater_windows.join(', ')
         : 'Chưa có mốc < 1,0 g/L';
       meta.append(
-        node('span', `Đỉnh mặn dự báo: ${fmt(data.stage1_peak_g_L, 2)} g/L`),
+        node('span', `Đỉnh mặn dự báo: ${fmtSalinity(data.stage1_peak_g_L)} g/L`),
         node('span', `Khung giờ nước ngọt (< 1 g/L): ${fwText}`),
         ...(data.own_history_missing ? [node('span', 'Lưu ý: trạm thiếu bản tin đo gần nhất >7 ngày')] : []),
       );
@@ -859,7 +861,7 @@ function intradayWaveSection() {
         const cx = xAt(i), cy = yS(p.salinity_g_L);
         const dot = svgEl('circle', { cx, cy, r: 3.5, fill: p.salinity_g_L < 1.0 ? '#0f766e' : '#b91c1c', stroke: '#fff', 'stroke-width': 1 });
         const tip = svgEl('title');
-        tip.textContent = `${p.time}: ${fmt(p.salinity_g_L, 2)} g/L · mực triều ${fmt(p.tide_cm, 0)} cm`;
+        tip.textContent = `${p.time}: ${fmtSalinity(p.salinity_g_L)} g/L · mực triều ${fmtTideMetres(p.tide_cm)} m`;
         dot.append(tip);
         svg.append(dot);
         if (i % 2 === 0 || i === pts.length - 1) {
@@ -1030,7 +1032,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
 
   const isStaffPanel = Boolean(getCurrentUser());
   const rightTools = node('div', undefined, 'st-stage-tools-right');
-  const csvBtn = node('button', 'Xuất CSV (UTF-8 BOM)', 'st-export-btn'); csvBtn.type = 'button';
+  const csvBtn = node('button', 'Xuất CSV', 'st-export-btn'); csvBtn.type = 'button';
   const explorerBtn = node('button', 'Kho dữ liệu', 'st-preset-btn'); explorerBtn.type = 'button';
   explorerBtn.addEventListener('click', () => {
     if (standalone) location.href = '/workspace.html#data-explorer';
@@ -1081,7 +1083,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
       const tbody = node('tbody');
       for (const metric of appEvaluation.metrics) {
         const tr = node('tr');
-        for (const value of [`D+${metric.h}`, metric.model, metric.n, fmt(Number(metric.mae)), fmt(Number(metric.rmse))]) tr.append(node('td', String(value)));
+        for (const value of [`Trước ${metric.h} ngày`, metric.model, metric.n, fmt(Number(metric.mae)), fmt(Number(metric.rmse))]) tr.append(node('td', String(value)));
         tbody.append(tr);
       }
       table.append(tbody);
@@ -1091,6 +1093,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
   }
   else forecastPane.append(latestCards(latest), modelComparisonSection(info));
   forecastPane.prepend(intradayWaveSection());
+  forecastPane.append(modelVsObservedSection(api, node));
   forecastPane.hidden = true;
 
   stage.append(continuousPane, forecastPane);
@@ -1167,12 +1170,9 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
       summaryBar.replaceChildren(
         badge(`${sum.buckets} mốc (${RESOLUTION[data.resolution]})`, 'info'),
         badge(`${sum.observed_salinity_days} ngày thực đo mặn`, 'input'),
-        Object.assign(badge(`${sum.rf_forecast_days} ngày có dự báo`, 'model'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' }),
+        Object.assign(badge(`${sum.rf_forecast_days} ngày có dự báo`, 'model'), { title: 'Mô hình dự báo ngày' }),
         Object.assign(badge(`${sum.meteo_days} ngày thời tiết`, 'ref'), { title: 'Nguồn khí tượng Open-Meteo' }),
       );
-      csvBtn.title = data.aggregation_engine === 'POSTGRES_DATE_TRUNC'
-        ? 'Tổng hợp bằng PostgreSQL (DATE_TRUNC)'
-        : 'Tổng hợp từ kho lưu trữ dự phòng';
       renderStageBody();
     } catch (error) {
       if (mine === reqId) stageBody.replaceChildren(node('p', `Chưa đọc được chuỗi liên tục: ${error.message}`));

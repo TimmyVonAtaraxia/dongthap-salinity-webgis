@@ -1,7 +1,7 @@
 import { safeExternalURL } from "../research-utils.js";
 
 export const $ = (id) => document.getElementById(id);
-export const num = (v) => Number.isFinite(v) ? new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 3 }).format(v) : "—";
+export const num = (v) => Number.isFinite(v) ? new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(v) : "—";
 export const node = (tag, text, cls) => {
   const n = document.createElement(tag);
   if (text !== undefined) n.textContent = text;

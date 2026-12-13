@@ -4,11 +4,11 @@ import { bindNavigation } from '../frontend/src/app/navigation.js';
 import { loginWithPassword, logout, getCurrentRole } from '../frontend/src/auth/auth-service.js';
 import { roleCanViewSection } from '../frontend/src/auth/auth-roles.js';
 
-test('guest opens only observations, staff-only panels stay hidden, only the selected section shows', async () => {
+test('guest opens observations and gate lookup, staff-only panels stay hidden, only the selected section shows', async () => {
   const previous = { window: globalThis.window, document: globalThis.document, location: globalThis.location,
     sessionStorage: globalThis.sessionStorage, fetch: globalThis.fetch, CustomEvent: globalThis.CustomEvent };
   const events = new EventTarget();
-  const staffOnly = new Set(['overview', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality', 'gates']);
+  const staffOnly = new Set(['overview', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality']);
   const elements = ['overview', 'observations', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality', 'gates'].map(view => ({
     dataset: { view, ...(staffOnly.has(view) ? { visibleForRoles: 'FIELD_STAFF INSPECTOR' } : {}) },
     hidden: false, scrollIntoView() {},
@@ -41,12 +41,15 @@ test('guest opens only observations, staff-only panels stay hidden, only the sel
     bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
     assert.equal(location.hash, '#observations');
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
-    for (const restricted of ['overview', 'gates', 'data-explorer', 'tien-analysis', 'forecasts']) {
+    for (const restricted of ['overview', 'data-explorer', 'tien-analysis', 'forecasts']) {
       location.hash = '#' + restricted; events.dispatchEvent(new Event('hashchange'));
       assert.equal(location.hash, '#observations');
       assert.equal(links.find(link => link.hash === '#' + restricted).hidden, true);
       assert.equal(elements.find(item => item.dataset.view === restricted).hidden, true);
     }
+    location.hash = '#gates'; events.dispatchEvent(new Event('hashchange'));
+    assert.equal(location.hash, '#gates');
+    assert.equal(elements.find(item => item.dataset.view === 'gates').hidden, false);
     await loginWithPassword('canbo', 'test-password');
     location.hash = '#data-quality'; events.dispatchEvent(new Event('hashchange'));
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, false);

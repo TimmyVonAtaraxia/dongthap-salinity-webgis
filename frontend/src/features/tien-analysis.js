@@ -107,7 +107,7 @@ function renderProfileSvg(doc, data, metric, showSim) {
   const wrap = node('div', undefined, 'tien-chart-wrap');
   const svg = doc.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('class', 'tien-svg'); svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', 'Biểu đồ mặt cắt dọc Sông Tiền theo khoảng cách từ cửa sông (chainage km)');
+  svg.setAttribute('aria-label', 'Biểu đồ mặt cắt dọc Sông Tiền theo khoảng cách từ cửa sông (km)');
 
   const x = km => M.l + (km / maxKm) * (W - M.l - M.r);
   const y = v => H - M.b - (v / maxY) * (H - M.t - M.b);
@@ -187,7 +187,7 @@ function renderProfileSvg(doc, data, metric, showSim) {
       tip.replaceChildren(
         node('strong', `${pt.name} (${fmt(pt.chainage_km, 2)} km)`),
         node('span', `Thực đo: Max ${fmt(pt.obs_max_g_l)} g/L · TB ${fmt(pt.obs_avg_g_l)} g/L (${pt.obs_days} ngày)`),
-        ...(pt.rf_max_g_l != null ? [node('span', `Dự báo RF: Max ${fmt(pt.rf_max_g_l)} · TB ${fmt(pt.rf_avg_g_l)} g/L`)] : []),
+        ...(pt.rf_max_g_l != null ? [node('span', `Dự báo: cao nhất ${fmt(pt.rf_max_g_l)} · TB ${fmt(pt.rf_avg_g_l)} g/L`)] : []),
       );
       tip.style.left = `${Math.min(72, Math.max(6, (cx / W) * 100))}%`;
       tip.hidden = false;
@@ -211,7 +211,6 @@ export function createTienAnalysis(host) {
   const root = node('div', undefined, 'tien-analysis');
   root.append(
     node('h2', 'Phân tích tuyến Sông Tiền (Cửa Tiểu → Chợ Lách)'),
-    node('p', 'Khu vực phân tích độc lập dựa trên số đo thực tế bản tin, đối chiếu ngưỡng 1 g/L và 4 g/L theo thời gian (12 tháng) và không gian (chainage km từ cửa sông).', 'station-small'),
   );
 
   // ---- Card 1: Monthly dynamics T1-T12
@@ -220,7 +219,7 @@ export function createTienAnalysis(host) {
   const metric1 = select([['max', 'Đỉnh tháng (Max g/L)'], ['avg', 'Trung bình tháng (Avg g/L)']], 'max', 'Chỉ số');
   const stat1 = select(STAT_OPTIONS, 'at_07h', 'Kiểu số đo');
   const rfToggle = node('input'); rfToggle.type = 'checkbox'; rfToggle.checked = true;
-  const rfLabel = node('label', undefined, 'tien-check'); rfLabel.append(rfToggle, document.createTextNode(' Hiện đường dự báo RF (nét đứt)'));
+  const rfLabel = node('label', undefined, 'tien-check'); rfLabel.append(rfToggle, document.createTextNode(' Hiện đường dự báo (nét đứt)'));
   const rfStatus = node('p', '', 'station-small tien-rf-status'); rfStatus.setAttribute('role', 'status');
 
   const c1Controls = node('div', undefined, 'station-controls');
@@ -228,7 +227,10 @@ export function createTienAnalysis(host) {
   const stationPills = node('div', undefined, 'tien-station-pills');
   const chart1Host = node('div');
   const note1 = node('p', '', 'station-small');
-  card1.append(node('h3', '1. Diễn biến độ mặn theo tháng (Tháng 1 – Tháng 12)'), c1Controls, rfStatus, stationPills, chart1Host, note1);
+  const heading1 = node('h3', '1. Diễn biến độ mặn theo tháng (Tháng 1 – Tháng 12)');
+
+  const about1 = node('details'); about1.append(node('summary', 'Ghi chú về số liệu'), note1);
+  card1.append(heading1, c1Controls, rfStatus, stationPills, chart1Host, about1);
 
   // ---- Card 2: Longitudinal profile by chainage km
   const card2 = node('article', undefined, 'panel tien-card');
@@ -261,7 +263,8 @@ export function createTienAnalysis(host) {
   const kpiBar = node('div', undefined, 'tien-kpis');
   const chart2Host = node('div');
   const table2Host = node('div');
-  card2.append(node('h3', '2. Mặt cắt dọc Sông Tiền theo khoảng cách từ cửa sông (Chainage km)'), c2Controls, monthBar, kpiBar, chart2Host, table2Host);
+  const table2Fold = node('details'); table2Fold.append(node('summary', 'Xem bảng số liệu'), table2Host);
+  card2.append(node('h3', '2. Mặt cắt dọc Sông Tiền theo khoảng cách từ cửa biển (km)'), c2Controls, monthBar, kpiBar, chart2Host, table2Fold);
 
   root.append(card1, card2);
   host.replaceChildren(root);
@@ -301,7 +304,7 @@ export function createTienAnalysis(host) {
     const allowed = rfAllowed(trendsData);
     rfToggle.disabled = !allowed;
     rfLabel.classList.toggle('is-disabled', !allowed);
-    rfStatus.textContent = trendsData.rf_status ? `Dự báo RF: ${trendsData.rf_status.note}` : '';
+    rfStatus.textContent = trendsData.rf_status ? `Dự báo: ${trendsData.rf_status.note}` : '';
     rfStatus.dataset.status = trendsData.rf_status?.status || '';
     const maxOpt = metric1.querySelector('option[value="max"]');
     if (maxOpt) maxOpt.textContent = ['bulletin_max', 'app_daily_max'].includes(trendsData.statistic) ? 'Cực đại lớn nhất ghi nhận trong tháng' : 'Đỉnh tháng (Max g/L)';
@@ -345,12 +348,12 @@ export function createTienAnalysis(host) {
       );
       const { wrap, stations } = renderProfileSvg(document, data, metric2.value, simToggle.checked);
       chart2Host.replaceChildren(wrap, node('p', data.note, 'station-small'),
-        ...(data.rf_status && data.rf_status.status !== 'AVAILABLE' ? [node('p', `Dự báo RF: ${data.rf_status.note}`, 'station-small')] : []));
+        ...(data.rf_status && data.rf_status.status !== 'AVAILABLE' ? [node('p', `Dự báo: ${data.rf_status.note}`, 'station-small')] : []));
 
       const tblWrap = node('div', undefined, 'station-table-wrap');
       const tbl = node('table', undefined, 'station-table');
       const head = node('tr');
-      for (const h of ['Chainage (km)', 'Trạm', 'Thực đo Max (g/L)', 'Thực đo TB (g/L)', 'Số ngày đo', 'Dự báo RF Max (g/L)', 'Dự báo RF TB (g/L)']) {
+      for (const h of ['Khoảng cách từ cửa biển (km)', 'Trạm', 'Thực đo Max (g/L)', 'Thực đo TB (g/L)', 'Số ngày đo', 'Dự báo cao nhất (g/L)', 'Dự báo TB (g/L)']) {
         head.append(node('th', h));
       }
       const thead = node('thead'); thead.append(head); tbl.append(thead);

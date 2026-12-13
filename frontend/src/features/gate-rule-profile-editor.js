@@ -4,7 +4,7 @@ import { DEFAULT_GATE_RULE_PROFILE, gateMeasurementNumber, validateGateRuleProfi
 export function createGateRuleProfileEditor(addControl, { loadDailyP90, onChange } = {}) {
   const ruleControls = new Map();
   const details = node('details', undefined, 'wide gate-rule-profile');
-  details.append(node('summary', 'RuleProfile · Xem / cấu hình ngưỡng kỹ thuật'));
+  details.append(node('summary', 'Ngưỡng kiểm tra (nâng cao)'));
   const grid = node('div', undefined, 'field-grid');
   for (const [name, label] of [
     ['maxExteriorEcMsM', 'EC ngoài tối đa (mS/m) · 156.25 ≈ 1 g/L'], ['maxInteriorEcMsM', 'EC trong tối đa (mS/m)'],

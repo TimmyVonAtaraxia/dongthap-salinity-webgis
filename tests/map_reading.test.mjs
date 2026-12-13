@@ -23,12 +23,19 @@ test('a reconstructed value and converted EC are never labelled direct measureme
 test('card keeps one short label next to the value and moves the long wording to the tooltip', () => {
   const future = { ...frame({ec_mS_m:20,value_basis:'MODEL'}), delivery_kind:'FUTURE_FORECAST', model:{horizon:3} };
   const r = stationReading(station, future);
-  assert.equal(r.label,'Dự báo D+3'); assert.match(r.tooltip,/Dự báo tương lai · nghiên cứu/); assert.match(r.tooltip,/Nguồn: /);
+  assert.equal(r.label,'Dự báo T6 23/01'); assert.match(r.tooltip,/Dự báo tương lai · nghiên cứu/); assert.match(r.tooltip,/Nguồn: /);
   assert.equal(stationReading(station, frame({ec_mS_m:5,value_basis:'OBSERVED'})).label,'Thực đo');
   assert.equal(stationReading(station, frame({ec_mS_m:5,converted_from_g_l:true})).label,'Ước tính');
   assert.equal(stationReading(station, frame({ec_mS_m:5,value_basis:'MODEL'})).label,'Ước tính');
   assert.equal(stationReading(station, {...frame({ec_mS_m:5,value_basis:'MODEL'}),forecast:{status:'POSTHOC_RECONSTRUCTION'}}).label,'Tái dựng');
   assert.equal(stationReading(station, frame()).label,'');
+});
+test('a persistence fallback is labelled as the last own reading, not as a model forecast', () => {
+  const future = { ...frame({ec_mS_m:20,value_basis:'MODEL',value_source:'PERSISTENCE'}), delivery_kind:'FUTURE_FORECAST', model:{horizon:1} };
+  const r = stationReading(station, future);
+  assert.equal(r.label,'Số đo cuối');
+  assert.match(r.kind,/persistence/);
+  assert.doesNotMatch(r.kind,/Dự báo tương lai/);
 });
 test('station page link carries the station and the viewed day', () => {
   assert.equal(stationPageUrl('VAM_KENH','2026-03-05'),'station.html?id=VAM_KENH&date=2026-03-05');
@@ -41,8 +48,8 @@ test('popup lists every variable by group; missing is explicit, zero is a value,
     v('tide_max', 'HYDRO_TIDE', 'Triều cao nhất', 'cm', 'OK', 232.44),
     { id: 'q_kratie', group: 'HYDRO_TIDE', label: 'Q Kratie', unit: 'm³/s', withheld: true, status: 'WITHHELD', points: [] }] });
   assert.deepEqual(groups.map(g => g.key), ['SALINITY', 'HYDRO_TIDE']);      // METEO has no value: group not listed
-  assert.deepEqual(groups[0].rows.map(r => r.text), ['0 g/L']);               // no-data EC row not listed
-  assert.equal(groups[1].rows[0].text, '232,44 cm');
+  assert.deepEqual(groups[0].rows.map(r => r.text), ['0,00 g/L']);               // no-data EC row not listed
+  assert.equal(groups[1].rows[0].text, '2,32 m');
   assert.equal(groups[1].rows[1].text, 'Nội bộ (cần đăng nhập)');
   assert.match(groups[1].rows[1].label, /Lưu lượng Kratie \(m³\/s\) · nội bộ/);
   assert.ok(groups.every(g => g.rows.every(r => r.text !== '—')));
@@ -92,10 +99,10 @@ test('popupGroups never labels model or forecast values as measured salinity and
     1000,
     { row: { value_basis: 'MODEL', ec_mS_m: 1000 }, frame: futureFrame, unit: 'ec', source: 'Mô hình RF' },
   );
-  assert.equal(futureGroups[0].rows[0].label, 'Dự báo mô hình D+3 (RF) — EC quy đổi (0,0064 g/L = 1 mS/m)');
+  assert.equal(futureGroups[0].rows[0].label, 'Dự báo mô hình T3 08/12 (RF) — EC quy đổi (0,0064 g/L = 1 mS/m)');
   assert.equal(futureGroups[0].rows[0].text, '1.000 mS/m');
-  assert.equal(futureGroups[0].rows[1].label, 'Dự báo mô hình D+3 (RF) — Độ mặn');
-  assert.equal(futureGroups[0].rows[1].text, '6,4 g/L');
+  assert.equal(futureGroups[0].rows[1].label, 'Dự báo mô hình T3 08/12 (RF) — Độ mặn');
+  assert.equal(futureGroups[0].rows[1].text, '6,40 g/L');
   assert.ok(futureGroups[0].rows.every(r => !r.label.includes('thực đo')));
 
   const reconFrame = {
@@ -159,7 +166,7 @@ test('formatMonthlyLatestHeader respects selected EC vs salinity unit', () => {
   assert.match(ecHeader.time, /EC quy đổi từ độ mặn thực đo gần nhất: 2026-12-08 \(cách 3 ngày\)/);
 
   const salHeader = formatMonthlyLatestHeader(latest, 'salinity');
-  assert.equal(salHeader.value, '1,6 g/L');
+  assert.equal(salHeader.value, '1,60 g/L');
   assert.equal(salHeader.badge, 'Thực đo');
   assert.match(salHeader.time, /Đo thực tế gần nhất: 2026-12-08/);
 
@@ -196,7 +203,7 @@ test('popupGroups keeps concise tide & meteo labels while retaining unit and sou
   });
   const tideRow = groups[0].rows[0];
   assert.equal(tideRow.label, 'Đỉnh triều ngày');
-  assert.equal(tideRow.text, '145,2 cm');
+  assert.equal(tideRow.text, '1,45 m');
   assert.equal(tideRow.source, 'FES2022b');
   const meteoRows = groups[1].rows;
   assert.deepEqual(meteoRows.map(r => r.label), ['Nhiệt độ TB ngày', 'Lượng mưa ngày', 'Tốc độ gió TB']);

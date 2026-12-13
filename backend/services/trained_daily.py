@@ -9,7 +9,7 @@ import os
 import time
 import urllib.parse
 import urllib.request
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -70,6 +70,52 @@ def _paired_for(run, manifest_json, kind, family):
     }
 
 
+# Same rule family as the daily V2 serving registry: >= 5 % lower MAE and no more missed >= 4 g/L (625 mS/m) events
+# than persistence, per station x horizon, on the paired NATURAL test. The test is also used to choose, so the
+# served skill is optimistic; the rule only stops a model that is worse than the naive baseline from being shown.
+GATE_MIN_N = 30
+GATE_MAE_RATIO = 0.95
+GATE_ALERT_G_L = 4.0
+GATE_RULE = ('Dùng mô hình khi n ghép cặp ≥ 30, MAE ≤ 0,95 × MAE persistence và số bỏ sót ≥ 4 g/L không vượt persistence '
+             '(theo trạm × tầm, tập kiểm tra NATURAL); ngược lại hiển thị số đo cuối của trạm. Chọn trên tập kiểm tra nên lạc quan.')
+
+
+@lru_cache(maxsize=12)
+def _gate_table(run, manifest_json, kind, family):
+    manifest = json.loads(manifest_json)
+    name = f'evaluation_{kind}_{family}.csv.gz'
+    checksum = manifest.get('files', {}).get(name)
+    if not checksum:
+        return {}
+    raw = (Path(run) / name).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != checksum:
+        raise ValueError('Evaluation checksum mismatch')
+    acc = defaultdict(lambda: [0, 0., 0., 0, 0])
+    for row in _parse_csv_rows(gzip.decompress(raw).decode('utf-8')):
+        if row['scenario'] != 'NATURAL' or not row['persistence']:
+            continue
+        pers, y, pred = float(row['persistence']), float(row['y']), float(row['pred'])
+        if not (math.isfinite(pers) and math.isfinite(y) and math.isfinite(pred)):
+            continue
+        a = acc[(int(row['h']), row['station_id'])]
+        a[0] += 1; a[1] += abs(pred - y); a[2] += abs(pers - y)
+        a[3] += int(y >= GATE_ALERT_G_L and pred < GATE_ALERT_G_L); a[4] += int(y >= GATE_ALERT_G_L and pers < GATE_ALERT_G_L)
+    out = {}
+    for key, (n, err_m, err_p, miss_m, miss_p) in acc.items():
+        mae_m, mae_p = err_m / n, err_p / n
+        if n < GATE_MIN_N:
+            reason = 'TOO_FEW_TEST_PAIRS'
+        elif mae_m > GATE_MAE_RATIO * mae_p:
+            reason = 'NOT_BETTER_THAN_PERSISTENCE'
+        elif miss_m > miss_p:
+            reason = 'MORE_MISSED_ALERTS'
+        else:
+            reason = 'PASSED'
+        out[key] = dict(use_model=reason == 'PASSED', reason=reason, n=n, model_MAE=round(mae_m, 4),
+                        persistence_MAE=round(mae_p, 4), model_missed_4=miss_m, persistence_missed_4=miss_p)
+    return out
+
+
 @lru_cache(maxsize=2)
 def _load(folder, mtime):
     folder=Path(folder)
@@ -101,7 +147,21 @@ def _load(folder, mtime):
 def bundle():
     folder=research_forecast._delivery_dir(); path=folder/'latest_trained_daily.json'
     if not path.exists(): return None
-    return _load(str(folder),path.stat().st_mtime_ns)
+    data=_load(str(folder),path.stat().st_mtime_ns)
+    _check_warehouse(data['manifest'].get('settings',{}))
+    return data
+
+
+def _check_warehouse(settings):
+    """The serving station snapshot must be the warehouse the run was trained on; otherwise refuse, never guess."""
+    expected=settings.get('warehouse_observations_sha256')
+    if not expected:
+        return   # runs before 11/12/2026 recorded no warehouse checksum
+    from backend.services import station_research
+    served=station_research.snapshot()['manifest']
+    if (served.get('files') or {}).get('observations.csv.gz')!=expected:
+        raise WorkspaceError(503,f"Kho trạm đang phục vụ ({served.get('version')}) khác kho đã huấn luyện "
+            f"({settings.get('warehouse_version')}). Chạy scripts/processing/build_canonical_snapshot.py rồi khởi động lại.")
 
 
 def summary(kind='h07',family='RF',h=7):
@@ -251,21 +311,23 @@ def _fetch_live_meteo_window():
 
 
 def _meteo_for_origin(meteo, origin_iso):
+    """Meteorology for one origin and where it came from: ARCHIVE, LIVE:<hash> or MISSING (live fetch failed)."""
     if meteo is None:
-        return None
+        return None, 'NOT_USED'
     max_date = (meteo.get('__meta__') or {}).get('max_date')
     if not max_date or origin_iso <= max_date:
-        return meteo
+        return meteo, 'ARCHIVE'
     overlay = _fetch_live_meteo_window()
     if not overlay:
-        return meteo
+        return meteo, 'MISSING'
     merged = {k: (dict(v) if isinstance(v, dict) and k != '__meta__' else v) for k, v in meteo.items()}
     for code, days_map in overlay.items():
         slot = merged.setdefault(code, {})
         for ord_day, row in days_map.items():
             if row.get('wind_max') is not None and row.get('onshore') is not None and row.get('msl') is not None:
                 slot.setdefault(ord_day, row)
-    return merged
+    token = hashlib.sha256(json.dumps(overlay, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+    return merged, f'LIVE:{token}'
 
 
 @lru_cache(maxsize=12)
@@ -276,14 +338,19 @@ def _artifact(run, name, checksum):
     return joblib.load(io.BytesIO(_verified(run,name,checksum)))
 
 
-@lru_cache(maxsize=128)
+_INFER_CACHE = OrderedDict()
+_INFER_CACHE_MAX = 128
+
+
 def _infer(run, manifest_json, origin, kind, family, phase):
+    """Rows for every station and h=1..7 plus the meteorology source used.
+
+    The cache key includes the meteorology source, and a result built while the live fetch failed (or with any
+    station lacking meteorology) is never cached, so a transient network error cannot pin degraded inputs."""
     import pandas as pd
     manifest=json.loads(manifest_json)
     meteo_hash=manifest.get('settings',{}).get('meteo_sha256') or ''
     training,table,stations,legacy,tides,meteo=_context(run,manifest['files']['input_targets.csv.gz'],meteo_hash)
-    own=table[table.target_type==kind]
-    index=training.series_index(own)
     name=f'{phase}_{kind}_{family}.joblib'
     artifact=_artifact(run,name,manifest['files'][name])
     ids=artifact.get('station_ids') or legacy
@@ -292,7 +359,13 @@ def _infer(run, manifest_json, origin, kind, family, phase):
         raise ValueError('Meteo feature schema mismatch')
     columns=training.CORE+(training.METEO_FEATURES if use_meteo else [])+[f'station_{i}' for i in range(len(ids))]
     if artifact['columns']!=columns: raise ValueError('Station feature schema mismatch')
-    meteo_ctx=_meteo_for_origin(meteo,origin) if use_meteo else None
+    meteo_ctx,source=_meteo_for_origin(meteo,origin) if use_meteo else (None,'NOT_USED')
+    key=(run,hashlib.sha256(manifest_json.encode('utf-8')).hexdigest(),origin,kind,family,phase,source)
+    if key in _INFER_CACHE:
+        _INFER_CACHE.move_to_end(key)
+        return _INFER_CACHE[key]
+    own=table[table.target_type==kind]
+    index=training.series_index(own)
     rows=[]
     for unit in sorted(own.station_id.unique()):
         for lead in range(1,8):
@@ -301,8 +374,39 @@ def _infer(run, manifest_json, origin, kind, family, phase):
     pred=training.predict(artifact,frame,columns)
     if not all(math.isfinite(float(p)) and float(p)>=0 for p in pred):
         raise ValueError('Invalid model prediction')
-    return [dict(station_id=r.station_id,h=int(r.h),pred=float(p),own_history_missing=bool(r.own_missing))
-            for r,p in zip(frame.itertuples(),pred)]
+    out=[dict(station_id=r.station_id,h=int(r.h),pred=float(p),own_history_missing=bool(r.own_missing),
+              persistence=None if r.own_missing else float(r.latest),
+              meteo_missing=bool(getattr(r,'meteo_missing',0)) if use_meteo else False)
+         for r,p in zip(frame.itertuples(),pred)]
+    result=dict(rows=out,meteo_source=source,uses_meteo=use_meteo)
+    if source!='MISSING' and not any(r['meteo_missing'] for r in out):
+        _INFER_CACHE[key]=result
+        while len(_INFER_CACHE)>_INFER_CACHE_MAX:
+            _INFER_CACHE.popitem(last=False)
+    return result
+
+
+def _apply_gate(rows, lead, gate):
+    """Serve the model only where it beat persistence on the paired test; otherwise the latest own value."""
+    values, decisions = {}, {}
+    for r in rows:
+        sid, pers = r['station_id'], r['persistence']
+        if r['meteo_missing']:
+            source, reason = ('PERSISTENCE', 'METEO_MISSING') if pers is not None else (None, 'METEO_MISSING_NO_BASELINE')
+        elif pers is None:
+            source, reason = 'MODEL', 'NO_RECENT_OWN_HISTORY'
+        else:
+            g = gate.get((lead, sid))
+            source, reason = ('MODEL', 'PASSED') if g and g['use_model'] else ('PERSISTENCE', g['reason'] if g else 'NOT_EVALUATED')
+        decisions[sid] = dict(source=source, reason=reason, **({k: gate[(lead, sid)][k] for k in ('n', 'model_MAE', 'persistence_MAE', 'model_missed_4', 'persistence_missed_4')} if (lead, sid) in gate else {}))
+        if source == 'MODEL':
+            values[sid] = r['pred'] / .0064
+        elif source == 'PERSISTENCE':
+            values[sid] = pers / .0064
+    return values, dict(rule=GATE_RULE, stations=decisions,
+                        model_stations=sorted(s for s, d in decisions.items() if d['source'] == 'MODEL'),
+                        persistence_stations=sorted(s for s, d in decisions.items() if d['source'] == 'PERSISTENCE'),
+                        omitted_stations=sorted(s for s, d in decisions.items() if d['source'] is None))
 
 
 def reference_values(day, reference_date, kind='h07', family='RF'):
@@ -317,25 +421,24 @@ def reference_values(day, reference_date, kind='h07', family='RF'):
     # Evaluation fit predates these origins. Earlier dates require a clearly disclosed post-hoc reconstruction.
     retrospective=origin<date.fromisoformat(manifest['settings']['train_end'][kind])
     phase='deployment' if origin==today() or retrospective else 'evaluation'
-    rows=None
-    if phase=='deployment' and not retrospective and data['future'].get('issue_date')==origin.isoformat():
-        cached=data['future_index'].get((kind,family,origin.isoformat(),day,lead))
-        if cached and all(math.isfinite(float(r['pred'])) and float(r['pred'])>=0 for r in cached):
-            rows=[dict(station_id=r['station_id'],pred=float(r['pred']),own_history_missing=bool(r.get('own_history_missing'))) for r in cached]
-    if rows is None:
-        try:
-            all_rows=_infer(data['run'],data['manifest_json'],origin.isoformat(),kind,family,phase)
-        except (OSError,ValueError,KeyError) as exc:
-            raise WorkspaceError(503,'Không đọc được artifact hoặc đầu vào mô hình đã kiểm checksum.') from exc
-        rows=[r for r in all_rows if r['h']==lead]
+    try:
+        inferred=_infer(data['run'],data['manifest_json'],origin.isoformat(),kind,family,phase)
+        gate=_gate_table(data['run'],data['manifest_json'],kind,family)
+    except (OSError,ValueError,KeyError) as exc:
+        raise WorkspaceError(503,'Không đọc được artifact hoặc đầu vào mô hình đã kiểm checksum.') from exc
+    rows=[r for r in inferred['rows'] if r['h']==lead]
+    values,gate_info=_apply_gate(rows,lead,gate)
     nature=('Tái dựng quá khứ bằng mô hình học dữ liệu về sau; không phải dự báo độc lập tại thời điểm đó.' if retrospective else
             'Ước lượng hồi cứu; đầu vào số đo dừng ở ngày tham chiếu, mô hình đánh giá đã được học trước ngày đó.' if phase=='evaluation' else
             'Dự báo tương lai trực tiếp bằng mô hình đã học dữ liệu hiện có; đầu vào số đo dừng ở ngày tham chiếu.')
-    return {r['station_id']:r['pred']/.0064 for r in rows},dict(
+    nature+=' Trạm × tầm mà mô hình chưa vượt persistence trên tập kiểm tra ghép cặp hiển thị số đo cuối (persistence).'
+    return values,dict(
         status='POSTHOC_RECONSTRUCTION' if retrospective else 'HISTORICAL_SIMULATED_FORECAST' if phase=='evaluation' else 'TRAINED_DIRECT_FORECAST',
         version=manifest['version'],reference_date=origin.isoformat(),reference_dates=[origin.isoformat()],
         actual_lead_days=lead,artifact_phase=phase,computed_at=datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).isoformat(),
-        nature=nature,training=summary(kind,family,lead),
+        nature=nature,training=summary(kind,family,lead),gate=gate_info,
+        meteo_source=inferred['meteo_source'].split(':')[0],
+        meteo_missing_stations=sorted(r['station_id'] for r in rows if r['meteo_missing']),
         missing_history_stations=sum(r['own_history_missing'] for r in rows),
         stations_without_recent_history=[r['station_id'] for r in rows if r['own_history_missing']],operational_use=False)
 
@@ -348,7 +451,9 @@ def values(day,kind='h07',family='RF',h=7,reference_date=None):
     rows=[]
     if data:
         if future and data['future']['issue_date']==today:
-            rows=[r for r in data['future']['records'] if (r['target_type'],r['family'],r['valid_date'])==(kind,family,day)]
+            # same persistence gate as a reference-date request; never serve the raw stored records
+            if day in forecast_window(today)[1]:
+                return reference_values(day,today,kind,family)
         elif not future:
             rows=data['index'].get((kind,family,h,day),[])
     metadata=dict(status='TRAINED_DIRECT_FORECAST' if rows and future else 'TRAINED_HISTORICAL_ESTIMATE' if rows else 'NOT_AVAILABLE',

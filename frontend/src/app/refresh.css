@@ -530,3 +530,19 @@ body[data-view="observations"] #observations .map-header-actions .map-basemap-sw
 .windy-map-panel[data-base-theme="dark"] .ol-attribution,
 .windy-map-panel[data-base-theme="satellite"] .ol-scale-line,
 .windy-map-panel[data-base-theme="satellite"] .ol-attribution { background:rgba(15,23,42,.74); color:#cbd5e1; }
+
+/* "?" help button, tooltip and dialog */
+.help-dialog { max-width: 460px; border: 1px solid #c8d6dc; border-radius: 10px; padding: 20px; }
+
+/* observed against model */
+.mvo-chart { width: 100%; height: auto; }
+.mvo-scatter { max-width: 340px; }
+.de-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.de-dot.is-ready { background: #15803d; }
+.de-dot.is-thin { border: 2px solid #b45309; }
+.gate-screening-main { font-size: 1.15rem; font-weight: 700; }
+.gate-unit { display:flex; flex-wrap:wrap; gap:8px 18px; border:0; padding:0; margin:0; }
+.gate-unit legend { font-weight:600; margin-bottom:4px; }
+.gate-unit label { display:inline-flex; flex-direction:row; align-items:center; gap:6px; }
+.gate-unit input[type=radio] { width:auto; min-height:0; margin:0; }
+.gate-unit label { white-space:nowrap; flex:0 0 auto; }

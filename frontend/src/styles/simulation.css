@@ -479,3 +479,24 @@
 .map-ec-gradient { background:linear-gradient(to right,#06b6d4 0%,#10b981 12.5%,#f59e0b 50%,#ef4444 75%,#be123c 100%); color:white; text-shadow:0 1px 2px #0f172a; padding:4px; border-radius:4px; text-align:center; }
 .map-history-button { display:block; margin:8px 0; }
 @media (max-width:760px) { .map-ec-scale { position:relative; inset:auto; max-width:none; margin:4px; } }
+
+/* Station drawer: big number with alert colour, three small charts */
+.map-reading-value { font-size: 1.9rem; line-height: 1.15; }
+.map-reading-value[data-level="safe"] { color: #15803d; }
+.map-reading-value[data-level="caution"] { color: #b45309; }
+.map-reading-value[data-level="risk"] { color: #b91c1c; }
+.drawer-body h4 { margin: 6px 0 2px; }
+.drawer-note { font-size: .82rem; margin: 2px 0 6px; color: #475569; }
+.spark { width: 100%; height: auto; display: block; }
+.spark text { font-size: 9px; fill: #475569; }
+.spark-solid { stroke: #0f766e; stroke-width: 2; }
+.spark-dashed, .spark-held { stroke: #c2410c; stroke-width: 1.8; stroke-dasharray: 5 4; }
+.spark-dot-solid { fill: #0f766e; }
+.spark-dot-dashed { fill: #c2410c; }
+.spark-dot-held { fill: #fff; stroke: #c2410c; stroke-width: 1.5; }
+.drawer-all { margin-top: 8px; }
+.feature-toggles > strong { flex-basis: 100%; }
+.drawer-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.drawer-big { display: grid; gap: 2px; }
+.drawer-big span { font-size: .8rem; color: #475569; }
+.drawer-weather { font-size: .85rem; font-weight: 600; margin: 6px 0; }
