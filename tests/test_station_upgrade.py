@@ -4,15 +4,22 @@
 3. Continuous 365-day dataset (LEFT JOIN NULL on missing days, RF separate, Day/Week/Month Max+Avg, UTF-8 BOM CSV).
 4. Independent Sông Tiền analysis (12-month dynamics + chainage longitudinal profile with 1 & 4 g/L crossings).
 """
+from datetime import datetime, timedelta
+import io
+import json
 import os
 import unittest
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
+from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.roles import Role
 from backend.main import app
 from backend.services import openmeteo_live, station_page
 
+STAFF = AuthenticatedUser('00000000-0000-0000-0000-000000000001', 'synthetic', 'Synthetic', Role.FIELD_STAFF)
 BASE_STATIONS = '/api/v1/workspace/station-research/stations'
 BASE_TIEN = '/api/v1/workspace/station-research/tien-analysis'
 
@@ -58,6 +65,7 @@ class StationAndTienApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
+        self.addCleanup(app.dependency_overrides.clear)
 
     def test_page_separates_direct_daily_v2_inputs_and_meteo_reference(self):
         res = self.client.get(f'{BASE_STATIONS}/VAM_KENH/page')
@@ -124,7 +132,13 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertEqual(len(m_rows), 6)
         self.assertTrue(all(r['salinity_obs_max_g_l'] >= r['salinity_obs_avg_g_l'] for r in m_rows if r['salinity_obs_avg_g_l'] is not None))
 
-        # UTF-8 BOM CSV export
+        # Guest cannot download bulk CSV; staff can
+        r_guest_csv = self.client.get(
+            f'{BASE_STATIONS}/VAM_KENH/continuous-dataset.csv',
+            params={'date_from': '2026-01-01', 'date_to': '2026-03-31', 'resolution': 'week'},
+        )
+        self.assertEqual(r_guest_csv.status_code, 401)
+        app.dependency_overrides[read_optional_user] = lambda: STAFF
         r_csv = self.client.get(
             f'{BASE_STATIONS}/VAM_KENH/continuous-dataset.csv',
             params={'date_from': '2026-01-01', 'date_to': '2026-03-31', 'resolution': 'week'},
@@ -137,6 +151,9 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertIn('et0_total_mm', header)
 
     def test_tien_monthly_trends_and_longitudinal_profile(self):
+        self.assertEqual(self.client.get(f'{BASE_TIEN}/monthly-trends', params={'year': 'all'}).status_code, 401)
+        self.assertEqual(self.client.get(f'{BASE_TIEN}/longitudinal-profile', params={'year': '2025', 'month': 3, 'metric': 'max'}).status_code, 401)
+        app.dependency_overrides[read_optional_user] = lambda: STAFF
         r_tr = self.client.get(f'{BASE_TIEN}/monthly-trends', params={'year': 'all'})
         self.assertEqual(r_tr.status_code, 200, r_tr.text)
         tr = r_tr.json()
@@ -152,6 +169,8 @@ class StationAndTienApiTests(unittest.TestCase):
         self.assertIsNotNone(lp['intrusion_km']['threshold_4gl_km'])
         self.assertIsNotNone(lp['intrusion_km']['threshold_1gl_km'])
         self.assertGreater(lp['intrusion_km']['threshold_1gl_km'], lp['intrusion_km']['threshold_4gl_km'])
+        self.assertEqual(self.client.get(f'{BASE_TIEN}/monthly-trends', params={'year': '2024', 'statistic': 'bulletin_max'}).status_code, 200)
+        self.assertEqual(self.client.get(f'{BASE_TIEN}/monthly-trends', params={'statistic': 'nope'}).status_code, 422)
 
 
     def test_live_ec_2026_27_merges_into_continuous_latest_and_tien_analysis(self):
@@ -211,6 +230,53 @@ class StationAndTienApiTests(unittest.TestCase):
         res = multivariate.inputs('MyTho', target)
         self.assertTrue(res['complete'])
         self.assertEqual(res['target_month'], target)
+
+    def test_station_series_merges_live_forecast_weather_for_tomorrow(self):
+        tomorrow = (datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date() + timedelta(days=1)).isoformat()
+        fake_entries = [
+            {
+                'daily': {
+                    'time': [tomorrow],
+                    'temperature_2m_mean': [28.1],
+                    'temperature_2m_max': [31.5],
+                    'relative_humidity_2m_mean': [82.0],
+                    'precipitation_sum': [1.2],
+                    'pressure_msl_mean': [1010.5],
+                    'wind_speed_10m_mean': [4.5],
+                    'wind_speed_10m_max': [6.4],
+                    'wind_direction_10m_dominant': [115.0],
+                    'et0_fao_evapotranspiration': [4.1],
+                }
+            }
+            for _ in openmeteo_live.ALL_METEO_STATIONS
+        ]
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        openmeteo_live.clear_live_cache()
+        try:
+            with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'snapshot', 'WEBGIS_OPENMETEO_LIVE': '1'}), \
+                 patch('backend.services.openmeteo_live.urllib.request.urlopen',
+                       return_value=_FakeResp(json.dumps(fake_entries).encode('utf-8'))):
+                out = station_page.series(
+                    'VAM_KENH', True,
+                    'meteo_temp,meteo_rh,meteo_precip,meteo_wind_speed,meteo_wind_dir,meteo_onshore_wind,meteo_et0',
+                    tomorrow, tomorrow, 'day', 'at_07h',
+                )
+        finally:
+            openmeteo_live.clear_live_cache()
+
+        by_id = {v['id']: v['points'][0] for v in out['variables']}
+        for var_id in ('meteo_temp', 'meteo_rh', 'meteo_precip', 'meteo_wind_speed', 'meteo_wind_dir', 'meteo_onshore_wind', 'meteo_et0'):
+            self.assertEqual(by_id[var_id]['status'], 'OK', var_id)
+            self.assertIsNotNone(by_id[var_id]['value'], var_id)
+        self.assertAlmostEqual(by_id['meteo_temp']['value'], 28.1, places=1)
+        self.assertAlmostEqual(by_id['meteo_onshore_wind']['value'], 4.5, places=1)
 
 
 if __name__ == '__main__':

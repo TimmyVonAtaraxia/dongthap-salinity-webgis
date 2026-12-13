@@ -51,8 +51,8 @@ const POPUP_ROWS = [
   ['SALINITY', 'salinity', 'Độ mặn thực đo (g/L)', 'g/L'],
   ['SALINITY', 'rf_salinity', 'Dự báo RF DIRECT_DAILY_V2 (g/L)', 'g/L'],
   ['SALINITY', 'ec', 'EC quy đổi từ độ mặn (0,0064 g/L = 1 mS/m)', 'mS/m'],
-  ['HYDRO_TIDE', 'tide_max', 'Triều thiên văn cao nhất ngày (cm)', 'cm'],
-  ['HYDRO_TIDE', 'tide_range', 'Biên độ triều thiên văn ngày (cm)', 'cm'],
+  ['HYDRO_TIDE', 'tide_max', 'Đỉnh triều ngày', 'cm'],
+  ['HYDRO_TIDE', 'tide_range', 'Biên độ triều ngày', 'cm'],
   ['HYDRO_TIDE', 'tide_hourly', 'Triều thiên văn theo giờ (cm) · nội bộ', 'cm'],
   ['HYDRO_TIDE', 'q_kratie', 'Lưu lượng Kratie (m³/s) · nội bộ', 'm³/s'],
   ['HYDRO_TIDE', 'wl_tanchau', 'Mực nước Tân Châu (m) · nội bộ', 'm'],
@@ -60,16 +60,16 @@ const POPUP_ROWS = [
   ['HYDRO_TIDE', 'q_mythuan', 'Lưu lượng Mỹ Thuận (m³/s)', 'm³/s'],
   ['HYDRO_TIDE', 'wl_mythuan', 'Mực nước Mỹ Thuận (ngày) (m) · nội bộ', 'm'],
   ['HYDRO_TIDE', 'sea_level_vungtau', 'Mực nước biển Vũng Tàu (cm) · nội bộ', 'cm'],
-  ['METEO', 'meteo_temp', 'Nhiệt độ TB ngày (Open-Meteo theo tọa độ) (°C)', '°C'],
-  ['METEO', 'meteo_rh', 'Độ ẩm TB ngày (Open-Meteo theo tọa độ) (%)', '%'],
-  ['METEO', 'meteo_precip', 'Lượng mưa ngày (Open-Meteo theo tọa độ) (mm)', 'mm'],
-  ['METEO', 'meteo_wind_speed', 'Tốc độ gió TB (Open-Meteo theo tọa độ) (m/s)', 'm/s'],
-  ['METEO', 'meteo_wind_dir', 'Hướng gió (Open-Meteo theo tọa độ) (°)', '°'],
-  ['METEO', 'meteo_onshore_wind', 'Gió hướng vào bờ (Open-Meteo theo tọa độ) (m/s)', 'm/s'],
-  ['METEO', 'meteo_et0', 'Bốc hơi tham chiếu ET0 (Open-Meteo) (mm)', 'mm'],
+  ['METEO', 'meteo_temp', 'Nhiệt độ TB ngày', '°C'],
+  ['METEO', 'meteo_rh', 'Độ ẩm TB ngày', '%'],
+  ['METEO', 'meteo_precip', 'Lượng mưa ngày', 'mm'],
+  ['METEO', 'meteo_wind_speed', 'Tốc độ gió TB', 'm/s'],
+  ['METEO', 'meteo_wind_dir', 'Hướng gió', '°'],
+  ['METEO', 'meteo_onshore_wind', 'Gió hướng vào bờ', 'm/s'],
+  ['METEO', 'meteo_et0', 'Bốc hơi ET0', 'mm'],
   ['METEO', 'onshore', 'Gió hướng vào bờ (ERA5 cửa sông) (m/s)', 'm/s'],
   ['METEO', 'along', 'Gió dọc bờ (m/s)', 'm/s'],
-  ['METEO', 'msl', 'Khí áp mực biển (hPa)', 'hPa'],
+  ['METEO', 'msl', 'Khí áp mực biển', 'hPa'],
   ['METEO', 'rain', 'Mưa ngày (ô Mỹ Tho) (mm)', 'mm'],
   ['METEO', 'temp_mytho', 'Nhiệt độ trung bình ngày MyTho (Open-Meteo) (°C)', '°C'],
   ['METEO', 'rain_tanchau', 'Mưa ngày TanChau (Open-Meteo) (mm)', 'mm'],
@@ -193,3 +193,74 @@ export function interpolationReading(frame, unit = 'ec', enabled = true) {
   if (enabled && frame?.coverage_notes?.length) detail += ` ${frame.coverage_notes.join(' ')}`;
   return { label, detail, valid: valid.length, withheld: withheld.length };
 }
+export function isPresentationStation(station) {
+  if (!station) return false;
+  if (typeof station.presentation_ready === 'boolean') return station.presentation_ready;
+  return !station.supplement && (Boolean(station.has_rf) || Boolean(station.has_intraday_2h) || (station.days || 0) >= 100);
+}
+export function shouldShowStationOnMap(station, { showAll = false, selectedId = null } = {}) {
+  if (!station) return false;
+  if (showAll) return true;
+  if (selectedId && station.station_id === selectedId) return true;
+  return isPresentationStation(station);
+}
+export function stationOptionLabel(station, duplicateName = false) {
+  if (!station) return '';
+  const tags = [station.has_rf ? 'RF' : null, station.has_intraday_2h ? 'Sóng 2h' : null].filter(Boolean);
+  const branchPart = station.branch ? ` · ${station.branch}` : '';
+  const idPart = duplicateName ? ` (${station.station_id})` : '';
+  const tagPart = tags.length ? ` · ${tags.join(' + ')}` : '';
+  return `${station.name || station.station_id}${branchPart}${idPart}${tagPart}`;
+}
+export function splitStationPickerGroups(stations = []) {
+  const byName = (a, b) => String(a.name || a.station_id || '').localeCompare(String(b.name || b.station_id || ''), 'vi');
+  const hasFlag = (stations || []).some(s => typeof s?.presentation_ready === 'boolean');
+  const primary = [];
+  const secondary = [];
+  for (const s of stations || []) {
+    const isPrimary = hasFlag
+      ? s.presentation_ready === true
+      : !s.supplement && (s.capabilities?.F || s.capabilities?.E || (s.days || 0) >= 30);
+    if (isPrimary) primary.push(s);
+    else secondary.push(s);
+  }
+  primary.sort(byName);
+  secondary.sort(byName);
+  return { primary, secondary };
+}
+export function shouldHideSupplementInForecast(station, frame, selectedId = null, showSupplements = false) {
+  if (!station?.supplement || showSupplements) return false;
+  if (selectedId && selectedId === station.station_id) return false;
+  if (!frame?.observation_date || !['delivery', 'model'].includes(frame?.value_basis)) return false;
+  return !frame?.daily_station_observations?.some(r => r.station === station.station_id);
+}
+const WORLD_EXTENT_RING = [
+  [-20037508.34, -20037508.34],
+  [20037508.34, -20037508.34],
+  [20037508.34, 20037508.34],
+  [-20037508.34, 20037508.34],
+  [-20037508.34, -20037508.34],
+];
+function signedRingArea(ring) {
+  let area = 0;
+  for (let i = 0; i < ring.length - 1; i += 1) {
+    area += ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1];
+  }
+  return area / 2;
+}
+export function buildFocusMaskRings(boundaryPolygons = []) {
+  const holes = [];
+  for (const ring of boundaryPolygons || []) {
+    if (!Array.isArray(ring) || ring.length < 4) continue;
+    holes.push(signedRingArea(ring) > 0 ? ring.slice().reverse() : ring);
+  }
+  return holes.length ? [WORLD_EXTENT_RING, ...holes] : [];
+}
+
+// Web Mercator resolution threshold corresponding to zoom <= 7.5 (156543.03392804097 / 2**7.5 ≈ 864.79).
+export const SOVEREIGNTY_MIN_RESOLUTION = 864;
+export const SOVEREIGNTY_LABELS = [
+  { id: 'hoang_sa', lon: 112.0, lat: 16.5, text: 'Quần đảo Hoàng Sa (Việt Nam)\n(TP. Đà Nẵng)', kind: 'archipelago' },
+  { id: 'truong_sa', lon: 114.2, lat: 9.8, text: 'Quần đảo Trường Sa (Việt Nam)\n(Tỉnh Khánh Hòa)', kind: 'archipelago' },
+  { id: 'bien_dong', lon: 113.0, lat: 13.5, text: 'Biển Đông', kind: 'sea' },
+];

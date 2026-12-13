@@ -4,9 +4,9 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 
-from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.current_user import AuthenticatedUser, read_optional_user, require_role
 from backend.auth.roles import Role
-from backend.services import data_explorer, map_factors, research_forecast, source_compare, station_page, tien_river_analysis
+from backend.services import data_explorer, intraday_forecast, map_factors, research_forecast, station_page, tien_river_analysis
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -21,6 +21,7 @@ def internal_access(response: Response, user: AuthenticatedUser | None = Depends
 
 
 Internal = Annotated[bool, Depends(internal_access)]
+StaffOnly = Annotated[AuthenticatedUser, Depends(require_role(*INTERNAL_ROLES))]
 
 
 @router.get('/catalog')
@@ -57,6 +58,11 @@ def station_page_latest(station_id: str, internal: Internal):
     return station_page.latest(station_id, internal)
 
 
+@router.get('/stations/{station_id}/intraday-forecast')
+def station_intraday_forecast(station_id: str, day: str | None = None):
+    return intraday_forecast.intraday_curve(station_id, day)
+
+
 @router.get('/stations/{station_id}/series')
 def station_page_series(station_id: str, internal: Internal, date_from: Day, date_to: Day, vars: VarList = 'salinity',
                         resolution: Resolution = 'auto', statistic: Statistic = 'at_07h'):
@@ -64,30 +70,11 @@ def station_page_series(station_id: str, internal: Internal, date_from: Day, dat
 
 
 @router.get('/stations/{station_id}/series.csv')
-def station_page_csv(station_id: str, internal: Internal, date_from: Day, date_to: Day, vars: VarList = 'salinity',
+def station_page_csv(station_id: str, internal: Internal, _staff: StaffOnly, date_from: Day, date_to: Day, vars: VarList = 'salinity',
                      resolution: Resolution = 'auto', statistic: Statistic = 'at_07h'):
     result = station_page.series(station_id, internal, vars, date_from, date_to, resolution, statistic)
     name = station_page.csv_filename(station_id, date_from, date_to, result['resolution'])
     return Response(station_page.series_csv(result, internal), media_type='text/csv; charset=utf-8',
-                    headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
-
-
-CompareResolution = Literal['day', 'month']
-SeriesList = Annotated[str | None, Query(max_length=2000, pattern=r'^[A-Za-z0-9_|,.-]+$')]
-
-
-@router.get('/stations/{station_id}/compare-sources')
-def station_compare_sources(station_id: str, internal: Internal, date_from: Day, date_to: Day, resolution: CompareResolution = 'day',
-                            series: SeriesList = None):
-    return source_compare.compare(station_id, internal, date_from, date_to, resolution, series.split(',') if series else None)
-
-
-@router.get('/stations/{station_id}/compare-sources.csv')
-def station_compare_sources_csv(station_id: str, internal: Internal, date_from: Day, date_to: Day, resolution: CompareResolution = 'day',
-                                series: SeriesList = None):
-    result = source_compare.compare(station_id, internal, date_from, date_to, resolution, series.split(',') if series else None)
-    name = f'so_sanh_nguon_{station_id}_{date_from}_{date_to}_{resolution}.csv'
-    return Response(source_compare.compare_csv(result), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
 
 
@@ -110,6 +97,7 @@ def station_continuous_dataset(
 def station_continuous_csv(
     station_id: str,
     internal: Internal,
+    _staff: StaffOnly,
     date_from: Day | None = None,
     date_to: Day | None = None,
     resolution: ContinuousResolution = 'day',
@@ -235,6 +223,7 @@ def map_compare(station_id: Annotated[str, Query(max_length=80)], internal: Inte
 @router.get('/tien-analysis/monthly-trends')
 def tien_monthly_trends(
     internal: Internal,
+    _staff: StaffOnly,
     year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = 'all',
     statistic: TrendStatistic = 'at_07h',
 ):
@@ -244,6 +233,7 @@ def tien_monthly_trends(
 @router.get('/tien-analysis/longitudinal-profile')
 def tien_longitudinal_profile(
     internal: Internal,
+    _staff: StaffOnly,
     year: Annotated[str, Query(pattern=r'^(all|\d{4})$')] = '2025',
     month: Annotated[int, Query(ge=1, le=12)] = 3,
     metric: Literal['max', 'avg'] = 'max',
@@ -257,13 +247,14 @@ StationList = Annotated[str | None, Query(max_length=800)]
 
 
 @router.get('/data-explorer/catalog')
-def data_explorer_catalog(internal: Internal):
+def data_explorer_catalog(internal: Internal, _staff: StaffOnly):
     return data_explorer.catalog(internal)
 
 
 @router.get('/data-explorer/query')
 def data_explorer_query(
     internal: Internal,
+    _staff: StaffOnly,
     stations: StationList = None,
     date_from: Day | None = None,
     date_to: Day | None = None,
@@ -279,6 +270,7 @@ def data_explorer_query(
 @router.get('/data-explorer/export.csv')
 def data_explorer_export_csv(
     internal: Internal,
+    _staff: StaffOnly,
     stations: StationList = None,
     date_from: Day | None = None,
     date_to: Day | None = None,
@@ -298,6 +290,7 @@ def data_explorer_export_csv(
 @router.get('/data-explorer/export.xlsx')
 def data_explorer_export_xlsx(
     internal: Internal,
+    _staff: StaffOnly,
     stations: StationList = None,
     date_from: Day | None = None,
     date_to: Day | None = None,

@@ -7,8 +7,12 @@ import unittest
 
 from fastapi.testclient import TestClient
 
+from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.roles import Role
 from backend.main import app
 from backend.services import station_page
+
+STAFF = AuthenticatedUser('00000000-0000-0000-0000-000000000001', 'synthetic', 'Synthetic', Role.FIELD_STAFF)
 from backend.services import tien_river_analysis as tien
 from scripts.normalize_tiengiang_dry_bulletins_20261129 import reporting_date, stated_window
 
@@ -82,6 +86,10 @@ class BulletinMaxSeries(unittest.TestCase):
 
     def test_api_accepts_bulletin_max(self):
         client = TestClient(app)
+        self.addCleanup(client.close)
+        self.addCleanup(app.dependency_overrides.clear)
+        self.assertEqual(client.get(URL, params={'year': '2024', 'statistic': 'bulletin_max'}).status_code, 401)
+        app.dependency_overrides[read_optional_user] = lambda: STAFF
         self.assertEqual(client.get(URL, params={'year': '2024', 'statistic': 'bulletin_max'}).status_code, 200)
         self.assertEqual(client.get(URL, params={'statistic': 'nope'}).status_code, 422)
 

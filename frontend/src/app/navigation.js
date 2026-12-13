@@ -6,7 +6,8 @@ export function bindNavigation(canViewSection = () => true) {
   const aliases = { forecast: "forecasts", "future-forecast": "forecasts", intake: "data-quality", main: "overview" };
   const views = new Set(["overview", "observations", "tien-analysis", "data-explorer", "forecasts", "hydro", "data-quality", "gates"]);
   function navigate() {
-    const hash = location.hash.slice(1), requested = aliases[hash] || (views.has(hash) ? hash : "overview");
+    const hash = location.hash.slice(1), fallback = canViewSection("overview") ? "overview" : "observations";
+    const requested = aliases[hash] || (views.has(hash) ? hash : fallback);
     // a signed-in user opening a staff screen directly: wait for the session to be restored instead of bouncing to Quan trắc
     const restoring = !canViewSection(requested) && getCurrentRole() === 'PUBLIC' && Boolean(globalThis.sessionStorage && readAccessToken());
     const view = canViewSection(requested) || restoring ? requested : 'observations';
@@ -21,11 +22,11 @@ export function bindNavigation(canViewSection = () => true) {
       if (link.hash === "#" + view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    document.title = `WebGIS Đồng Tháp · ${document.querySelector("nav a[aria-current]")?.textContent.trim() || "Tổng quan"}`;
+    document.title = `WebGIS Đồng Tháp · ${document.querySelector("nav a[aria-current]")?.textContent.trim() || "Quan trắc"}`;
     window.dispatchEvent(new CustomEvent("workspace:viewchange", { detail: { view } }));
     if (document.body) document.body.dataset.view = view;
     const title = document.getElementById('screenTitle');
-    if (title) title.textContent = document.querySelector('nav a[aria-current]')?.textContent.trim() || 'Tổng quan';
+    if (title) title.textContent = document.querySelector('nav a[aria-current]')?.textContent.trim() || 'Quan trắc';
     window.scrollTo?.(0, 0);   // a new screen always opens at its top; it is never left at an inherited scroll position
     document.getElementById?.('main')?.scrollTo?.(0, 0);
   }

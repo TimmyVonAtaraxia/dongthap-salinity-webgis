@@ -216,7 +216,7 @@ export function createTienAnalysis(host) {
 
   // ---- Card 1: Monthly dynamics T1-T12
   const card1 = node('article', undefined, 'panel tien-card');
-  const year1 = select([['all', 'Nhiều năm (2021–2026)'], ['2026', 'Năm 2026'], ['2025', 'Năm 2025'], ['2024', 'Năm 2024'], ['2023', 'Năm 2023'], ['2022', 'Năm 2022']], 'all', 'Năm phân tích');
+  const year1 = select([['2026', 'Năm 2026'], ['2025', 'Năm 2025'], ['2024', 'Năm 2024'], ['2023', 'Năm 2023'], ['2022', 'Năm 2022']], '2026', 'Năm phân tích');
   const metric1 = select([['max', 'Đỉnh tháng (Max g/L)'], ['avg', 'Trung bình tháng (Avg g/L)']], 'max', 'Chỉ số');
   const stat1 = select(STAT_OPTIONS, 'at_07h', 'Kiểu số đo');
   const rfToggle = node('input'); rfToggle.type = 'checkbox'; rfToggle.checked = true;

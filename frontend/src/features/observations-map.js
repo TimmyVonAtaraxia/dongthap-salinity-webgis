@@ -3,10 +3,10 @@ import View from 'ol/View.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
 import TileLayer from 'ol/layer/Tile.js';
 import VectorLayer from 'ol/layer/Vector.js';
-import OSM from 'ol/source/OSM.js';
 import XYZ from 'ol/source/XYZ.js';
 import Feature from 'ol/Feature.js';
 import Point from 'ol/geom/Point.js';
+import Polygon from 'ol/geom/Polygon.js';
 import { getVectorContext } from 'ol/render.js';
 import VectorSource from 'ol/source/Vector.js';
 import { Circle, Fill, Stroke, Style, Text, RegularShape, Icon } from 'ol/style.js';
@@ -31,7 +31,9 @@ import { createGateReviewLayer } from './gate-review-layer.js';
 import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js';
 import { createStationDock } from './station-data-dock.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader } from './map-reading.js';
+import { getCurrentRole } from '../auth/auth-service.js';
+import { ROLE_PUBLIC } from '../auth/auth-roles.js';
+import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, splitStationPickerGroups, isPresentationStation, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -56,9 +58,82 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const warningColors = { safe: token('--ec-safe'), caution: token('--ec-caution'), risk: token('--ec-risk'), unknown: token('--ec-unknown') };
   const gateWarningColor = gate => warningColors[ecWarningLevel(gate?.simulated_outside_ec_mS_m, frame?.thresholds)];
-  const source = new VectorSource(), boundarySource = new VectorSource(), gateSource = new VectorSource(), candidateSource = new VectorSource(), forecastSource = new VectorSource(), inspectSource = new VectorSource(), fieldSource = new VectorSource();
-  const tileSource = theme => theme === 'satellite' ? new XYZ({ url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', crossOrigin: 'anonymous', attributions: 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community' }) : new OSM();
-  const base = new TileLayer({ source: tileSource(), className: 'simulation-base-tiles' });
+  const source = new VectorSource(), boundarySource = new VectorSource(), focusMaskSource = new VectorSource(), gateSource = new VectorSource(), candidateSource = new VectorSource(), forecastSource = new VectorSource(), inspectSource = new VectorSource(), fieldSource = new VectorSource();
+  const MAPTILER_KEY = (import.meta.env?.VITE_MAPTILER_KEY || '').trim();
+  const MAPTILER_ATTR = '&copy; <a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>';
+  const maptilerTile = (style, ext = 'png') => new XYZ({
+    url: `https://api.maptiler.com/maps/${style}/256/{z}/{x}/{y}@2x.${ext}?key=${encodeURIComponent(MAPTILER_KEY)}`,
+    tilePixelRatio: 2,
+    crossOrigin: 'anonymous',
+    maxZoom: 20,
+    attributions: MAPTILER_ATTR,
+  });
+  const ESRI_ATTR = 'Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community';
+  const esriTile = (service, maxZoom = 19) => new XYZ({
+    url: `https://server.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`,
+    crossOrigin: 'anonymous',
+    maxZoom,
+    attributions: ESRI_ATTR,
+  });
+  const tileSource = (theme = 'light') => {
+    if (MAPTILER_KEY) {
+      if (theme === 'satellite') return maptilerTile('hybrid', 'jpg');
+      if (theme === 'dark') return maptilerTile('streets-v2-dark', 'png');
+      if (theme === 'gray' || theme === 'positron') return maptilerTile('dataviz-light', 'png');
+      return maptilerTile('streets-v2-light', 'png');
+    }
+    if (theme === 'satellite') return esriTile('World_Imagery', 19);
+    if (theme === 'dark') return esriTile('Canvas/World_Dark_Gray_Base', 16);
+    if (theme === 'gray' || theme === 'positron') return esriTile('Canvas/World_Light_Gray_Base', 16);
+    return esriTile('World_Topo_Map', 19);
+  };
+  const labelSource = (theme = 'light') => {
+    if (MAPTILER_KEY) return null;
+    if (theme === 'satellite') return esriTile('Reference/World_Boundaries_and_Places', 19);
+    if (theme === 'dark') return esriTile('Canvas/World_Dark_Gray_Reference', 16);
+    if (theme === 'gray' || theme === 'positron') return esriTile('Canvas/World_Light_Gray_Reference', 16);
+    return null;
+  };
+  let currentBaseTheme = 'light';
+  let baseVisible = true;
+  const base = new TileLayer({ source: tileSource(currentBaseTheme), className: 'simulation-base-tiles' });
+  const baseLabels = new TileLayer({ visible: false, zIndex: 4, className: 'simulation-base-labels' });
+  const focusMaskStyle = theme => new Style({
+    fill: new Fill({
+      color: (theme === 'dark' || theme === 'satellite') ? 'rgba(15, 23, 42, 0.38)' : 'rgba(241, 245, 249, 0.35)',
+    }),
+  });
+  const focusMaskLayer = new VectorLayer({ source: focusMaskSource, style: focusMaskStyle(currentBaseTheme), zIndex: 5 });
+  const sovereigntySource = new VectorSource({
+    features: SOVEREIGNTY_LABELS.map(item => new Feature({
+      geometry: new Point(fromLonLat([item.lon, item.lat])),
+      label: item.text,
+      kind: item.kind,
+    })),
+  });
+  const sovereigntyStyle = theme => feature => {
+    const dark = theme === 'dark' || theme === 'satellite';
+    const isSea = feature.get('kind') === 'sea';
+    return new Style({
+      text: new Text({
+        text: feature.get('label'),
+        font: isSea ? 'italic 600 13px "Be Vietnam Pro", system-ui, sans-serif' : '600 12px "Be Vietnam Pro", system-ui, sans-serif',
+        textAlign: 'center',
+        fill: new Fill({ color: dark ? (isSea ? '#bae6fd' : '#f8fafc') : (isSea ? '#0c4a6e' : '#0f172a') }),
+        backgroundFill: new Fill({ color: dark ? 'rgba(15, 23, 42, 0.92)' : 'rgba(241, 245, 249, 0.96)' }),
+        backgroundStroke: new Stroke({ color: dark ? 'rgba(148, 163, 184, 0.5)' : 'rgba(15, 118, 110, 0.45)', width: 1 }),
+        padding: [5, 10, 5, 10],
+        overflow: true,
+      }),
+    });
+  };
+  const sovereigntyLayer = new VectorLayer({
+    source: sovereigntySource,
+    style: sovereigntyStyle(currentBaseTheme),
+    minResolution: SOVEREIGNTY_MIN_RESOLUTION,
+    zIndex: 29,
+    declutter: false,
+  });
   let frame = null, corridor = null, displayUnit = 'salinity', selectedGate = null, intakeGate = null, disposed = false;
   let dailyWind = null, lastSmoothedSegments = [];
   let riverDirectionVisible = true, windDirectionVisible = false;
@@ -107,7 +182,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   let selected = null, collection = { type: 'FeatureCollection', features: [] }, showUnconfirmed = false, forecastResult = null;
   const formatter = new GeoJSON(), cache = new globalThis.Map();
   const options = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' };
-  const boundaries = new VectorLayer({ source: boundarySource, style: new Style({ stroke: new Stroke({ color: 'rgba(56,189,248,.35)', width: 1.2, lineDash: [4,4] }), fill: new Fill({ color: 'rgba(14,116,144,.04)' }) }) });
+  const boundaries = new VectorLayer({ source: boundarySource, style: new Style({ stroke: new Stroke({ color: 'rgba(15,118,110,0.55)', width: 1.5, lineDash: [5, 4] }) }), zIndex: 6 });
   const stations = new VectorLayer({ source, declutter: true, style(f) {
     const comparison = ecComparison(), ec = f.get('latest_ec_mS_m');
     const exceeds = comparison && Number.isFinite(ec) ? ec >= comparison.threshold : null;
@@ -123,7 +198,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       const active = f.get('site_code') === selected;
       const color = dayMode ? '#94a3b8' : exceeds === true ? '#c44d39' : exceeds === false ? '#087f78' : f.get('assumed_crs') ? '#647985' : '#097c78';
       cache.set(key, [new Style({
-        image: new Circle({ radius: active ? 9 : primaryStationLabels.has(f.get('site_code')) ? 6 : 5, fill: new Fill({ color }), stroke: new Stroke({ color: '#fff', width: active ? 2 : 1.5, lineDash: f.get('assumed_crs') ? [3, 2] : undefined }) }), zIndex: active ? 24 : 21,
+        image: new Circle({ radius: active ? 9 : primaryStationLabels.has(f.get('site_code')) ? 6.5 : 5.5, fill: new Fill({ color }), stroke: new Stroke({ color: '#ffffff', width: 2.2, lineDash: f.get('assumed_crs') ? [3, 2] : undefined }) }), zIndex: active ? 24 : 21,
       }), ...(primaryStationLabels.has(f.get('site_code')) && !dayMode ? [glassLabel(`${stationLabel} · Mẫu ${sampleDate}: ${compactWater}`, active ? 28 : 26)] : [])]);
     }
     return cache.get(key);
@@ -142,7 +217,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     return new Style({ image: new Circle({ radius: 13, fill: new Fill({ color: 'rgba(54,105,191,.16)' }), stroke: new Stroke({ color: '#3669bf', width: 3 }) }), text: new Text({ text: `Dự báo ${f.get('target_month')}: ${formatWater(f.get('predicted_ec_mS_m'), displayUnit)}`, offsetY: 27, font: '600 13px Be Vietnam Pro', fill: new Fill({ color: '#234d90' }), backgroundFill: new Fill({ color: '#fff' }), padding: [4, 6, 4, 6], stroke: new Stroke({ color: '#fff', width: 3 }) }), zIndex: 15 });
   } });
   function hasRenderableSize() { return !disposed && target.clientWidth > 0 && target.clientHeight > 0 && !target.closest('[hidden]'); }
-  const map = new Map({ layers: [base, boundaries, referenceRiverLayer, canalLayer, riverDiffusion, riverLayer, candidates, gates, simulationGates, stations, fieldLayer, forecastLayer, isoLayer, inspection], controls: controls({ rotate: false, attributionOptions: { collapsible: false } }).extend([new ScaleLine()]),
+  const map = new Map({ layers: [base, baseLabels, focusMaskLayer, boundaries, referenceRiverLayer, canalLayer, riverDiffusion, riverLayer, candidates, gates, simulationGates, stations, fieldLayer, forecastLayer, isoLayer, sovereigntyLayer, inspection], controls: controls({ rotate: false, attributionOptions: { collapsible: false } }).extend([new ScaleLine()]),
     view: new View({ center: fromLonLat([105.8, 10.45]), zoom: 8.7, minZoom: 5, maxZoom: 18, enableRotation: false }) });
   function ensureMapMounted() {
     if (!hasRenderableSize()) {
@@ -210,6 +285,35 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   }) : null;
   // The EC colouring of gates is a monthly scenario; the default structure layer shows verification groups.
   if (gateReview) for (const layer of [gates, simulationGates]) layer.setVisible(false);
+  let showAllStations = false;
+  const readyStationIds = () => stationResearch.getStations().filter(isPresentationStation).map(s => s.station_id);
+  function rebuildMapPicker(catalogStations = stationResearch.getStations()) {
+    const picker = document.getElementById('mapStationPicker');
+    if (!picker) return;
+    const prev = picker.value || readingStation?.station_id || '';
+    const blank = node('option', 'Chọn trạm trên bản đồ hoặc tại đây'); blank.value = '';
+    picker.replaceChildren(blank);
+    const { primary, secondary } = splitStationPickerGroups(catalogStations);
+    const makeGroup = (label, list) => {
+      const grp = node('optgroup'); grp.label = label;
+      for (const station of list) {
+        const dup = catalogStations.filter(o => o.name === station.name && o.branch === station.branch).length > 1;
+        const opt = node('option', stationOptionLabel(station, dup));
+        opt.value = station.station_id;
+        grp.append(opt);
+      }
+      return grp;
+    };
+    if (primary.length) picker.append(makeGroup('Trạm đủ dữ liệu', primary));
+    if (showAllStations && secondary.length) picker.append(makeGroup('Trạm ít dữ liệu & điểm bổ sung', secondary));
+    if (prev && [...picker.options].some(o => o.value === prev)) picker.value = prev;
+  }
+  function applyStationScope(showAll) {
+    showAllStations = Boolean(showAll);
+    stationResearch.setShowAllStations?.(showAllStations);
+    dailyStations.setAllowedStations(showAllStations ? null : readyStationIds(), readingStation?.station_id || null);
+    rebuildMapPicker();
+  }
   if (scene && target.ownerDocument?.querySelector) {
     createFeatureBar(target.ownerDocument, {
       setLayer(key, visible) {
@@ -221,8 +325,17 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         if (key === 'ecGates') for (const layer of [gates, simulationGates]) layer.setVisible(visible);
       },
       onGatesVisible() {},
+      setStationScope: applyStationScope,
     });
   }
+  window.addEventListener('workspace:station-scope-changed', event => {
+    const next = Boolean(event.detail?.showAll);
+    if (next !== showAllStations) {
+      showAllStations = next;
+      dailyStations.setAllowedStations(showAllStations ? null : readyStationIds(), readingStation?.station_id || null);
+      rebuildMapPicker();
+    }
+  });
   const readingCard = node('section', undefined, 'map-reading-card'); readingCard.id = 'mapStationReading';
   readingCard.hidden = true; readingCard.setAttribute('aria-label', 'Giá trị tại trạm đang chọn'); readingCard.setAttribute('aria-live', 'polite');
   scene?.append(readingCard);
@@ -249,16 +362,20 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     stationResearch.closePanel?.();
     const sd = document.getElementById('stationDetails'); if (sd) sd.open = false;
     readingStation = station;
+    if (!showAllStations) dailyStations.setAllowedStations(readyStationIds(), station.station_id);
     const reqId = ++readingRequestId;
     readingCard.hidden = false;
     window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: station.station_id } }));
     const r = stationReading(station, frame, displayUnit);
-    const close = node('button', 'Đóng thẻ trạm'); close.type = 'button';
+    const close = node('button', 'Đóng', 'map-reading-close'); close.type = 'button';
+    close.setAttribute('aria-label', 'Đóng thẻ trạm');
     close.addEventListener('click', () => {
       readingStation = null;
       readingCard.hidden = true;
       window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: null } }));
     });
+    const headRow = node('div', undefined, 'map-reading-head');
+    headRow.append(node('h3', r.name), close);
     const history = node('button', 'Xem chi tiết & chuỗi liên tục ↓', 'map-history-button'); history.type = 'button';
     history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date, { scroll: true }));
     const openPage = node('a', 'Mở trang trạm riêng ↗', 'map-station-link');
@@ -269,7 +386,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: station.station_id } }));
     });
     const actionsRow = node('div', undefined, 'map-reading-actions');
-    actionsRow.append(openPage, openExplorer);
+    actionsRow.append(openPage);
+    if (getCurrentRole() !== ROLE_PUBLIC) actionsRow.append(openExplorer);
     const valueLine = node('div', undefined, 'map-reading-line');
     const badge = r.label && frame?.observation_date ? node('span', r.label, 'map-reading-badge') : null;
     const valueStrong = node('strong', frame?.observation_date ? r.value : 'Đang tải số liệu Near Real-time…', 'map-reading-value');
@@ -281,12 +399,13 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     if (station.branch) metaParts.push(station.branch);
     const metaLine = metaParts.length ? node('p', metaParts.join(' · '), 'subtle') : null;
     const box = node('div', 'Đang đọc độ mặn, RF, triều & khí tượng…', 'map-reading-all');
-    readingCard.replaceChildren(close, node('h3', r.name), valueLine, timeLine,
+    readingCard.replaceChildren(headRow, valueLine, timeLine,
       ...(metaLine ? [metaLine] : []),
       ...(r.note ? [node('p', r.note)] : []),
       box,
       history, actionsRow,
       ...(r.row?.converted_from_g_l && displayUnit === 'ec' ? [node('small', 'EC ước tính từ độ mặn theo hệ số 0,0064 g/L trên 1 mS/m; không phải phép đo EC trực tiếp.')] : []));
+    readingCard.scrollTop = 0;
     stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
     const day = frame?.observation_date;
     const authTag = sessionStorage.getItem('webgis.access_token') ? 'in' : 'out';
@@ -331,7 +450,6 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     if (move && place) map.getView().animate({ center: fromLonLat([place.lon, place.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
-    const picker = document.getElementById('mapStationPicker');
     const catalogStations = stationResearch.getStations();
     stationDock = createStationDock(document.getElementById('stationDock'), catalogStations);
     if (pendingDock) {
@@ -339,13 +457,15 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       pendingDock = null;
     }
     dailyStations.setStationNames(catalogStations.map(s => [s.station_id, s.name]));
-    for (const station of catalogStations.slice().sort((a,b) => a.name.localeCompare(b.name, 'vi'))) {
-      const option = node('option', `${station.name}${station.branch ? ` · ${station.branch}` : ''}`); option.value = station.station_id; picker?.append(option);
-    }
+    applyStationScope(false);
     const counter = document.getElementById('mapCatalogCount'); if (counter) { counter.classList.remove('map-counter'); document.getElementById('featureDrawer')?.append(counter); }
     window.dispatchEvent(new CustomEvent('workspace:catalog-stations-ready', { detail: { stations: catalogStations } }));
   });
-  window.addEventListener('workspace:read-station', event => readStation(stationResearch.getStations().find(s => s.station_id === event.detail.station_id), true));
+  window.addEventListener('workspace:read-station', event => {
+    const open = () => readStation(stationResearch.getStations().find(s => s.station_id === event.detail.station_id), true);
+    if (stationResearch.getStations().length) open();
+    else stationResearch.ready?.then(open);
+  });
   window.addEventListener('workspace:map-quantity', event => {
     if (!['ec', 'salinity'].includes(event.detail.key)) readingCard.hidden = true;
   });
@@ -743,12 +863,41 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     setRiverParticles(value) { riverDirectionVisible = Boolean(value); particles.setVisible({river:riverDirectionVisible}); updateDirectionStatus(); },
     setWindVisible(value) { windDirectionVisible = Boolean(value); particles.setVisible({wind:windDirectionVisible}); updateDirectionStatus(); },
     setMotionEnabled(value) { particles.setMotionEnabled(value); },
-    setBaseTheme(theme) { const next = tileSource(theme); if (onTileError) next.on('tileloaderror', onTileError); base.setSource(next); particles.setTheme(theme); },
+    setBaseTheme(theme) {
+      currentBaseTheme = theme || 'light';
+      const next = tileSource(currentBaseTheme);
+      if (onTileError) next.on('tileloaderror', onTileError);
+      base.setSource(next);
+      const ref = labelSource(currentBaseTheme);
+      if (ref) {
+        if (onTileError) ref.on('tileloaderror', onTileError);
+        baseLabels.setSource(ref);
+      }
+      baseLabels.setVisible(baseVisible && Boolean(ref));
+      focusMaskLayer.setStyle(focusMaskStyle(currentBaseTheme));
+      sovereigntyLayer.setStyle(sovereigntyStyle(currentBaseTheme));
+      dailyStations.setTheme?.(currentBaseTheme);
+      particles.setTheme(currentBaseTheme);
+    },
     refresh() { if (!ensureMapMounted()) return; particles.resize(); particles.start(); if (frame && !initialSimulationFit) { fitMap(); initialSimulationFit = true; } map.render(); },
     setStations(value) { collection = value; return update(); },
     setUnconfirmed(value) { showUnconfirmed = value; return update(); },
-    setBoundaries(value) { boundarySource.clear(); boundarySource.addFeatures(formatter.readFeatures(value, options)); },
-    setBoundaryVisible(value) { boundaries.setVisible(value); },
+    setBoundaries(value) {
+      boundarySource.clear();
+      focusMaskSource.clear();
+      const features = formatter.readFeatures(value, options);
+      boundarySource.addFeatures(features);
+      const outerRings = [];
+      for (const f of features) {
+        const g = f.getGeometry();
+        if (!g) continue;
+        if (g.getType() === 'Polygon') outerRings.push(g.getCoordinates()[0]);
+        else if (g.getType() === 'MultiPolygon') outerRings.push(...g.getCoordinates().map(p => p[0]));
+      }
+      const maskRings = buildFocusMaskRings(outerRings);
+      if (maskRings.length) focusMaskSource.addFeature(new Feature(new Polygon(maskRings)));
+    },
+    setBoundaryVisible(value) { boundaries.setVisible(value); focusMaskLayer.setVisible(value); },
     setGateVisible(value) { gates.setVisible(value); candidates.setVisible(value); simulationGates.setVisible(value); if (!value) { clearGateHover(); selectSimulationGate(null,false); } },
     setMappedGateVisible(value) { simulationGates.setVisible(value); if (!value) { clearGateHover(); selectSimulationGate(null, false); } },
     refreshComparison() { cache.clear(); stations.changed(); },
@@ -767,7 +916,11 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     },
     select(code) { selected = code; stations.changed(); },
     fit: fitMap,
-    setBase(value) { base.setVisible(value); },
+    setBase(value) {
+      baseVisible = Boolean(value);
+      base.setVisible(baseVisible);
+      baseLabels.setVisible(baseVisible && Boolean(labelSource(currentBaseTheme)));
+    },
     destroy() { disposed = true; if (hoverRaf) cancelAnimationFrame(hoverRaf); meteoMap?.destroy(); particles.destroy(); canvases.forEach(canvas => canvas.remove()); target.removeEventListener('pointerleave', clearGateHover); document.removeEventListener('visibilitychange', resumeVisibleMap); riverTooltip.remove(); for (const id of ['simulationGatePicker', 'simulationWaterwayPicker']) { const picker = document.getElementById(id); if (picker) picker.onchange = null; } listeners.forEach(([name, handler]) => window.removeEventListener(name, handler)); observer.disconnect(); map.setTarget(undefined); },
   };
 }

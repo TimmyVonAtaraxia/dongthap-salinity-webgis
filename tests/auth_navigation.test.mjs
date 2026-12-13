@@ -4,12 +4,13 @@ import { bindNavigation } from '../frontend/src/app/navigation.js';
 import { loginWithPassword, logout, getCurrentRole } from '../frontend/src/auth/auth-service.js';
 import { roleCanViewSection } from '../frontend/src/auth/auth-roles.js';
 
-test('guest opens only overview, observations and gates, staff-only panels stay hidden, only the selected section shows', async () => {
+test('guest opens only observations, staff-only panels stay hidden, only the selected section shows', async () => {
   const previous = { window: globalThis.window, document: globalThis.document, location: globalThis.location,
     sessionStorage: globalThis.sessionStorage, fetch: globalThis.fetch, CustomEvent: globalThis.CustomEvent };
   const events = new EventTarget();
-  const elements = ['overview', 'observations', 'forecasts', 'data-quality', 'gates'].map(view => ({
-    dataset: { view, ...(['data-quality', 'forecasts'].includes(view) ? { visibleForRoles: 'FIELD_STAFF INSPECTOR' } : {}) },
+  const staffOnly = new Set(['overview', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality', 'gates']);
+  const elements = ['overview', 'observations', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality', 'gates'].map(view => ({
+    dataset: { view, ...(staffOnly.has(view) ? { visibleForRoles: 'FIELD_STAFF INSPECTOR' } : {}) },
     hidden: false, scrollIntoView() {},
   }));
   const links = elements.map(element => ({ hash: '#' + element.dataset.view, textContent: element.dataset.view,
@@ -39,19 +40,23 @@ test('guest opens only overview, observations and gates, staff-only panels stay 
   try {
     bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
     assert.equal(location.hash, '#observations');
-    assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);   // a staff-only panel inside it does not
-    location.hash = '#forecasts'; events.dispatchEvent(new Event('hashchange'));
-    assert.equal(location.hash, '#observations');
-    assert.equal(links.find(link => link.hash === '#forecasts').hidden, true);
-    assert.equal(elements.find(item => item.dataset.view === 'forecasts').hidden, true);
+    assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
+    for (const restricted of ['overview', 'gates', 'data-explorer', 'tien-analysis', 'forecasts']) {
+      location.hash = '#' + restricted; events.dispatchEvent(new Event('hashchange'));
+      assert.equal(location.hash, '#observations');
+      assert.equal(links.find(link => link.hash === '#' + restricted).hidden, true);
+      assert.equal(elements.find(item => item.dataset.view === restricted).hidden, true);
+    }
     await loginWithPassword('canbo', 'test-password');
     location.hash = '#data-quality'; events.dispatchEvent(new Event('hashchange'));
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, false);
     location.hash = '#forecasts'; events.dispatchEvent(new Event('hashchange'));
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
     assert.equal(elements.find(item => item.dataset.view === 'forecasts').hidden, false);
+    location.hash = '#data-explorer'; events.dispatchEvent(new Event('hashchange'));
+    assert.equal(elements.find(item => item.dataset.view === 'data-explorer').hidden, false);
     assert.equal(document.body.hidden, false, 'switching screens must never hide the page body');
-    assert.equal(document.body.dataset.view, 'forecasts');
+    assert.equal(document.body.dataset.view, 'data-explorer');
   } finally {
     logout();
     Object.assign(globalThis, previous);

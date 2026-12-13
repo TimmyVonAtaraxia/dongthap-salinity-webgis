@@ -317,10 +317,45 @@ def _streaks(path=STATION_STREAKS):
             for f in features}
 
 
+INTRADAY_2H_STATIONS = frozenset(('VAM_KENH', 'HOA_BINH', 'AN_DINH'))
+
+
+def _readiness_sets() -> tuple[frozenset[str], frozenset[str]]:
+    rf_direct_ids: frozenset[str] = frozenset()
+    try:
+        from backend.services import trained_daily
+        td = trained_daily.bundle()
+        if td:
+            rf_direct_ids = frozenset(
+                r['station_id'] for r in td['future'].get('records', [])
+                if r.get('family') == 'RF' and r.get('target_type') in ('h07', 'peak2')
+            )
+    except Exception:
+        pass
+    return rf_direct_ids, INTRADAY_2H_STATIONS
+
+
+def station_readiness_flags(station: dict, rf_ids: frozenset[str], intraday_ids: frozenset[str]) -> dict:
+    sid = station['station_id']
+    has_rf = sid in rf_ids
+    has_intraday_2h = sid in intraday_ids
+    last_day = str(station.get('last') or '')
+    days = int(station.get('days') or 0)
+    branch = station.get('branch') or ''
+    ready = has_intraday_2h or (
+        not station.get('supplement')
+        and has_rf
+        and days >= 200
+        and (last_day >= '2026-08-01' or (branch == 'Sông Tiền' and last_day >= '2026-07-01' and days >= 500))
+    )
+    return {'has_rf': has_rf, 'has_intraday_2h': has_intraday_2h, 'presentation_ready': ready}
+
+
 def catalog(internal):
     data = snapshot()
     stations = []
     streaks = _streaks()
+    rf_ids, intraday_ids = _readiness_sets()
     for s in data['stations'].values():
         item = dict(s)
         # A streak is drawn only around a station with an approved `location` and no Tiền chainage, coloured with that
@@ -328,6 +363,7 @@ def catalog(internal):
         if item.get('location') and item.get('chainage_km') is None and item['station_id'] in streaks:
             item['streak'] = streaks[item['station_id']]
         item['history_access'] = 'PUBLIC' if s['public_rows'] == s['rows'] else ('PARTLY_PUBLIC' if s['public_rows'] else 'INTERNAL')
+        item.update(station_readiness_flags(s, rf_ids, intraday_ids))
         stations.append(item)
     systems = {k: dict(label=v['label'], anchors=v['anchors']) for k, v in data['systems'].items()}
     return dict(version=data['catalog']['version'], stations=stations, systems=systems, citations=data['catalog']['citations'],

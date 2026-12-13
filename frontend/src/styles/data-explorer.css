@@ -30,3 +30,11 @@
 .de-pager button:disabled { opacity:.5; cursor:not-allowed; }
 .de-dict-details { border:1px solid var(--color-rule); border-radius:8px; padding:10px 14px; background:var(--color-light); min-width:0; max-width:100%; overflow:hidden; }
 .de-dict-details summary { cursor:pointer; font-weight:600; color:var(--color-ink-2); }
+.de-readiness-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.de-readiness-filters { display:flex; flex-wrap:wrap; gap:6px; }
+.de-readiness-wrap { max-height:290px; }
+.de-row-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.de-mini-btn { padding:3px 9px; border:1px solid var(--color-rule); border-radius:6px; background:#fff; color:var(--color-ink); cursor:pointer; font-size:12px; }
+.de-mini-btn:hover { background:#f0fdfa; border-color:#0f766e; }
+.de-mini-btn.is-primary { background:#0f766e; border-color:#0f766e; color:#fff; }
+.de-only-ready-toggle { display:inline-flex; flex-direction:row; align-items:center; gap:5px; font-size:12.5px; cursor:pointer; }

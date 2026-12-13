@@ -56,18 +56,22 @@ export function formatStationLabel(row, unit = 'salinity', stationNames = null) 
 
 export function createDailyStationsLayer(map, colors = { safe: '#10b981', caution: '#f59e0b', risk: '#ef4444' }) {
   const source = new VectorSource();
-  const layer = new VectorLayer({ source, zIndex: 28 });
+  const layer = new VectorLayer({ source, zIndex: 28, declutter: true });
   map.addLayer(layer);
   const styles = new Map();
   const requests = createRequestGate();
   let currentUnit = 'salinity';
+  let currentTheme = 'light';
   let currentFrame = null;
   const stationNames = new Map();
+  let allowedStations = null;
+  let selectedStation = null;
 
   function render() {
     source.clear();
     if (!currentFrame?.observation_date) return;
     for (const row of currentFrame.daily_station_observations) {
+      if (allowedStations && !allowedStations.has(row.station) && row.station !== selectedStation) continue;
       const ec = row.ec_mS_m;
       if (!row.coordinate?.every(Number.isFinite) || row.coordinate.length !== 2 || (!Number.isFinite(ec) && !row.value_withheld)) continue;
       // a value withheld for rights keeps its position, drawn grey
@@ -77,18 +81,19 @@ export function createDailyStationsLayer(map, colors = { safe: '#10b981', cautio
       // All available values carry warning colour; the outline distinguishes derived/unlinked points.
       const model = ['MODEL','INTERPOLATED_FORECAST'].includes(row.value_basis);
       const label = formatStationLabel(row, currentUnit, stationNames);
-      const key = `${color}:${excluded}:${model}:${label}`;
+      const dark = currentTheme === 'dark';
+      const key = `${color}:${excluded}:${model}:${label}:${dark}`;
       if (!styles.has(key)) styles.set(key, new Style({
-        image: new Circle({ radius: excluded ? 6 : 7,
+        image: new Circle({ radius: excluded ? 6.5 : 7.5,
           fill: new Fill({ color }),
-          stroke: new Stroke({ color: excluded || model ? color : '#fff', width: excluded || model ? 3 : 2, lineDash: excluded ? [3, 2] : undefined }),
+          stroke: new Stroke({ color: '#ffffff', width: 2.5, lineDash: excluded ? [3, 2] : undefined }),
         }),
         text: new Text({
           text: label,
-          font: '600 11px system-ui, sans-serif',
-          offsetY: -14,
-          fill: new Fill({ color: '#0f172a' }),
-          stroke: new Stroke({ color: '#ffffff', width: 3 }),
+          font: '600 12px "Be Vietnam Pro", "Inter", system-ui, sans-serif',
+          offsetY: -15,
+          fill: new Fill({ color: dark ? '#f8fafc' : '#0f172a' }),
+          stroke: new Stroke({ color: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)', width: 4 }),
           overflow: false,
         }),
       }));
@@ -106,11 +111,21 @@ export function createDailyStationsLayer(map, colors = { safe: '#10b981', cautio
     currentUnit = unit === 'ec' ? 'ec' : 'salinity';
     if (currentFrame) render();
   }
+  function setTheme(theme) {
+    currentTheme = theme || 'light';
+    styles.clear();
+    if (currentFrame) render();
+  }
   function setStationNames(entries) {
     stationNames.clear();
     for (const [id, name] of entries || []) {
       if (id && name) stationNames.set(id, name);
     }
+    if (currentFrame) render();
+  }
+  function setAllowedStations(ids, selected = null) {
+    allowedStations = ids ? new Set(ids) : null;
+    selectedStation = selected || null;
     if (currentFrame) render();
   }
   async function setDate(date) {
@@ -124,5 +139,5 @@ export function createDailyStationsLayer(map, colors = { safe: '#10b981', cautio
       if (req.isCurrent()) throw error;
     }
   }
-  return { layer, setDate, setFrame, setUnit, setStationNames };
+  return { layer, setDate, setFrame, setUnit, setTheme, setStationNames, setAllowedStations };
 }

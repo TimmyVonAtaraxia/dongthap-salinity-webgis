@@ -659,7 +659,7 @@ def _supplement_param_days(station_id, parameter, internal):
 
 
 def _meteo_daily_merged(cell: str, date_from: str, date_to: str) -> dict[str, dict]:
-    """Return continuous daily meteorology keyed by ISO date from archive CSV + PostgreSQL meteo_etl."""
+    """Return continuous daily meteorology keyed by ISO date from archive CSV + PostgreSQL + live Open-Meteo."""
     merged = dict(openmeteo_live.load_archive_daily().get(cell, {}))
     if os.getenv('WEBGIS_RESEARCH_MODE', 'snapshot').lower() == 'postgres':
         try:
@@ -668,6 +668,12 @@ def _meteo_daily_merged(cell: str, date_from: str, date_to: str) -> dict[str, di
                 merged[day] = {**merged.get(day, {}), **row, 'day': day}
         except meteo_etl.MeteoEtlUnavailableError:
             pass
+    today_vn = _today()
+    win_start = (today_vn - timedelta(days=3)).isoformat()
+    win_end = (today_vn + timedelta(days=10)).isoformat()
+    if date_to >= win_start and date_from <= win_end:
+        for day, row in openmeteo_live.fetch_station_forecast_daily(cell).items():
+            merged[day] = {**row, **merged.get(day, {}), 'day': day}
     return merged
 
 
@@ -1111,7 +1117,7 @@ def _bucket_stats(values: list[float]) -> tuple[float | None, float | None, int]
 
 
 def _continuous_archive_buckets(cell: str, d_from: date, d_to: date, resolution: str) -> list[dict]:
-    archive = openmeteo_live.load_archive_daily().get(cell, {})
+    archive = _meteo_daily_merged(cell, d_from.isoformat(), d_to.isoformat())
     buckets: dict[str, dict] = {}
     order: list[str] = []
     cur = d_from

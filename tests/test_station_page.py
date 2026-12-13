@@ -108,7 +108,9 @@ class Api(unittest.TestCase):
         restricted = next(v for v in body['variables'] if v['id'] == RESTRICTED)
         self.assertTrue(restricted['withheld'])
         self.assertEqual(restricted['points'], [])
-        text = self.get('/series.csv', **params).text
+        # Bulk CSV download is restricted to authenticated staff; series_csv(internal=False) also strips restricted columns
+        self.assertEqual(self.client.get(BASE + '/series.csv', params=params).status_code, 401)
+        text = page.series_csv(body, False)
         self.assertNotIn(f',{RESTRICTED},', text)
         self.assertIn(RESTRICTED, text.splitlines()[0])       # the comment header names what was held back
         self.assertTrue(text.splitlines()[0].startswith('#'))
@@ -123,6 +125,7 @@ class Api(unittest.TestCase):
         self.assertIn(f',{RESTRICTED},', self.get('/series.csv', **params).text)
 
     def test_csv_rows_equal_json_rows_and_use_long_format(self):
+        self.staff()
         params = dict(vars='tide_max,onshore', date_from='2026-03-01', date_to='2026-03-14', resolution='week')
         body = self.get('/series', **params).json()
         response = self.get('/series.csv', **params)

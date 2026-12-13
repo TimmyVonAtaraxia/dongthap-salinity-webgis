@@ -7,6 +7,9 @@
     <meta name="theme-color" content="#fcfefe">
     <title>WebGIS Đồng Tháp · Không gian làm việc</title>
     <link rel="icon" href="data:,">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;600;700&display=swap">
     <style>
       html,body{overflow-x:clip}
       :focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
@@ -19,26 +22,20 @@
     <div class="app" id="app">
     <header class="topbar">
       <button id="sideToggle" class="icon-btn" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Thu gọn menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-      <a class="brand" href="#overview">
+      <a class="brand" href="#observations">
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 13c8-7 14 7 22 0 3-2 5-3 8-3M5 23c8-7 14 7 22 0 3-2 5-3 8-3M5 33c8-7 14 7 22 0 3-2 5-3 8-3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>
         <strong>WebGIS Đồng Tháp</strong>
       </a>
-      <h1 id="screenTitle" class="screen-title">Tổng quan</h1>
+      <h1 id="screenTitle" class="screen-title">Quan trắc</h1>
       <span id="modeBadge" class="badge" hidden>Đang tải…</span>
       <div id="authHost" class="account"></div>
     </header>
     <nav class="sidebar" id="sidebar" aria-label="Điều hướng chính">
-        <a href="#overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tổng quan</span></a>
+        <a href="#overview" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tổng quan</span></a>
         <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Quan trắc</span></a>
-        <a href="#tien-analysis"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-9"/><path d="M3 20h18"/></svg><span>Phân tích Sông Tiền</span></a>
-        <a href="#data-explorer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
-        <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
-        <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 6-8"/><path d="M15 6h4v4"/><path d="M3 21h18"/></svg><span>Dự báo</span></a>
-        <details id="sidebarAppendix" class="sidebar-appendix" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <summary title="Phụ lục nghiên cứu"><span class="sidebar-appendix-label">Phụ lục nghiên cứu</span><span class="sidebar-appendix-caret" aria-hidden="true">▾</span></summary>
-          <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c3-3 6 3 9 0s6 3 9 0"/><path d="M3 15c3-3 6 3 9 0s6 3 9 0"/></svg><span>Phân tích thủy văn</span></a>
-          <a href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg><span>Danh mục dữ liệu</span></a>
-        </details>
+        <a href="#tien-analysis" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-9"/><path d="M3 20h18"/></svg><span>Phân tích Sông Tiền</span></a>
+        <a href="#data-explorer" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
+        <a href="#gates" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
     </nav>
     <main id="main" class="shell">
       <section id="overview" data-view="overview" class="ov-head">
@@ -56,42 +53,33 @@
       <div id="loadError" class="notice error" role="alert" hidden>
       </div>
       <button id="retryWorkspace" class="secondary" hidden>Tải lại dữ liệu nền</button>
-      <section data-view="overview" class="stats" aria-label="Độ phủ dữ liệu" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+      <section data-view="overview" class="stats" aria-label="Tổng quan hệ thống" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
         <article>
-          <span>Mẫu EC RIA2 tại Đồng Tháp</span>
-          <strong id="statRia">…</strong>
-          <small>Trong nguồn dữ liệu đang chọn</small>
+          <span>Trạm đủ dữ liệu trình bày</span>
+          <strong id="statReadyStations">12</strong>
+          <small>Tuyến Sông Tiền &amp; nhánh liên quan</small>
         </article>
         <article>
-          <span>Điểm quan trắc đang phục vụ</span>
-          <strong id="statSites">…</strong>
-          <small id="observationCoverage">Đang đọc độ phủ dữ liệu</small>
+          <span>Dự báo đỉnh ngày (Tầng 1)</span>
+          <strong>Hôm nay + 7 ngày</strong>
+          <small>Random Forest · Triều FES2022b + Open-Meteo</small>
         </article>
         <article>
-          <span>Quan trắc gần nhất</span>
-          <strong id="statLatest">…</strong>
-          <small>Ngày đo mẫu cuối</small>
+          <span>Dự báo sóng 2 giờ (Tầng 2)</span>
+          <strong>3 trạm</strong>
+          <small>Vàm Kênh · Hòa Bình · An Định (12 mốc giờ lẻ)</small>
         </article>
         <article>
-          <span>Trạm dự báo đa biến</span>
-          <strong id="statExperiments">…</strong>
-          <small>Mô hình khí tượng và mùa vụ</small>
+          <span>Khí tượng &amp; gió bản đồ</span>
+          <strong>Trực tiếp</strong>
+          <small>Open-Meteo Forecast API · Cập nhật 15 phút</small>
         </article>
       </section>
-      <section data-view="overview" id="researchOverview" class="panel" aria-label="Phạm vi dữ liệu nghiên cứu" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></section>
       <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
         <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Chọn trạm hoặc ngày trên bản đồ, xem EC, thời tiết, triều và dự báo 7 ngày.</span></a>
         <a class="quick" href="#tien-analysis"><strong>Phân tích Sông Tiền</strong><span>Diễn biến 12 tháng &amp; mặt cắt dọc theo chainage km với ngưỡng 1 &amp; 4 g/L.</span></a>
         <a class="quick" href="#data-explorer"><strong>Kho dữ liệu</strong><span>Bảng dữ liệu sạch đa trạm (mặn, RF, triều, khí tượng), lọc &amp; xuất CSV/Excel.</span></a>
         <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Rà soát điều kiện xem xét lấy nước tại công trình.</span></a>
-        <a class="quick" href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Dự báo</strong><span>Dự báo xu thế độ mặn theo tháng tại Mỹ Tho, Mỹ Thuận, Tân Châu.</span></a>
-        <a class="quick" href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phụ lục nghiên cứu · Phân tích thủy văn</strong><span>Liên kết độ mặn với triều, lưu lượng và cao trình đáy 2016–2018.</span></a>
-        <a class="quick" href="#data-quality" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><strong>Phụ lục nghiên cứu · Danh mục dữ liệu</strong><span>Độ phủ, nguồn và chất lượng dữ liệu gốc.</span></a>
-      </section>
-      <section data-view="overview" class="panel source-summary" aria-labelledby="overviewEcHeading">
-        <h3 id="overviewEcHeading">EC quan trắc gần nhất theo trạm</h3>
-        <p id="overviewEcStatus" class="subtle" role="status">Đang tải các điểm đo…</p>
-        <div id="overviewEcTable" class="table-wrap"></div>
       </section>
       <section data-view="observations" id="observations" class="section">
         <div class="section-title">
@@ -125,11 +113,11 @@
                 <option value="custom">Tự nhập ngưỡng</option>
               </select></label>
               <button id="simulationThresholdToggle" type="button" aria-expanded="false" aria-controls="simulationThresholdPopover" title="Xem và chỉnh hai mốc EC: dưới mốc xem xét lấy nước, từ mốc ngăn mặn.">Mốc cảnh báo</button>
-              <span class="hud-divider" aria-hidden="true"></span>
-              <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt sáng chuyển động theo hướng mô phỏng của kịch bản EC; không phải hướng hay vận tốc dòng chảy đo thực tế.">Hướng mô phỏng trên sông</button>
-              <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng: dữ liệu ERA5 của tháng khi có, hoặc hướng điển hình cùng tháng giai đoạn 2010–2023 cho tháng tương lai; đây là minh họa, không phải dự báo gió vận hành.">Hướng gió</button>
-              <button id="simulationRasterToggle" type="button" class="layer-pill" aria-pressed="false" title="Giá trị mô hình hóa tại tọa độ trạm từ raster Zenodo 20003854, các tháng năm 2020 và 2024.">Ước tính Zenodo</button>
-              <button id="simulationMotionToggle" type="button" class="layer-pill" aria-pressed="true" title="Tạm dừng vệt chuyển động để xem ký hiệu hướng tĩnh.">Tạm dừng hoạt ảnh</button>
+              <span class="hud-divider" aria-hidden="true" hidden></span>
+              <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt sáng chuyển động theo hướng mô phỏng của kịch bản EC; không phải hướng hay vận tốc dòng chảy đo thực tế." hidden>Hướng mô phỏng trên sông</button>
+              <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng: dữ liệu ERA5 của tháng khi có, hoặc hướng điển hình cùng tháng giai đoạn 2010–2023 cho tháng tương lai; đây là minh họa, không phải dự báo gió vận hành." hidden>Hướng gió</button>
+              <button id="simulationRasterToggle" type="button" class="layer-pill" aria-pressed="false" title="Giá trị mô hình hóa tại tọa độ trạm từ raster Zenodo 20003854, các tháng năm 2020 và 2024." hidden>Ước tính Zenodo</button>
+              <button id="simulationMotionToggle" type="button" class="layer-pill" aria-pressed="true" title="Tạm dừng vệt chuyển động để xem ký hiệu hướng tĩnh." hidden>Tạm dừng hoạt ảnh</button>
               <div id="simulationThresholdPopover" class="threshold-popover" hidden>
                 <strong>Ngưỡng kịch bản · mS/m</strong>
                 <form id="simulationThresholdForm" class="simulation-thresholds">
@@ -140,7 +128,7 @@
                 <p>Ngưỡng kịch bản theo mục đích. Kỹ sư kiểm tra hiện trường và quyết định.</p>
               </div>
             </aside>
-              <div class="map-header-actions"><label class="map-waterway-picker">Kênh có cống<select id="simulationWaterwayPicker" aria-label="Chọn kênh có cống để xem trên bản đồ" disabled><option value="">Đang tải kênh…</option></select></label><button id="toggleStationList" type="button" aria-controls="stationPanel" aria-expanded="false">Hiện danh sách trạm</button><button id="fitMap" class="small-button" title="Về toàn trục Sông Tiền">Toàn cảnh</button><label class="map-basemap-picker"><span class="visually-hidden">Nền bản đồ</span><select id="mapBaseTheme"><option value="light" selected>Bản đồ sáng</option><option value="dark">Nền tối</option><option value="satellite">Ảnh vệ tinh</option></select></label></div>
+              <div class="map-header-actions"><label class="map-waterway-picker">Kênh có cống<select id="simulationWaterwayPicker" aria-label="Chọn kênh có cống để xem trên bản đồ" disabled><option value="">Đang tải kênh…</option></select></label><button id="toggleStationList" type="button" aria-controls="stationPanel" aria-expanded="false">Hiện danh sách trạm</button><button id="fitMap" class="small-button" title="Về toàn trục Sông Tiền">Toàn cảnh</button><div id="mapBaseTheme" class="map-basemap-switch" role="group" aria-label="Chọn nền bản đồ"><button type="button" data-theme="light" aria-pressed="true">Sáng</button><button type="button" data-theme="satellite" aria-pressed="false">Vệ tinh</button><button type="button" data-theme="dark" aria-pressed="false">Tối</button></div></div>
             </div>
             <div id="researchMap" aria-label="Bản đồ dòng sông, quan trắc và mức cảnh báo EC mô phỏng" tabindex="0"></div>
             <p id="simulationRasterStatus" class="raster-layer-status" role="status" hidden></p>
@@ -237,7 +225,7 @@
           <p id="siteWarning" class="notice">
           </p>
           <p id="stationComparisonStatus" class="subtle" role="status"></p>
-          <button id="openStationForecast" type="button" class="secondary" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo EC cho trạm này</button>
+          <button id="openStationForecast" type="button" class="secondary" hidden>Dự báo EC cho trạm này</button>
           <p id="stationForecastNote" class="subtle"></p>
           <form id="dateFilter" class="filters">
             <label>Từ ngày<input id="dateFrom" type="date" required>
@@ -276,6 +264,10 @@
           <summary>Phiếu đo EC thực địa đã duyệt (công khai · không phải quan trắc MRC)</summary>
           <div id="publicApprovedFieldMeasurementsHost"></div>
         </details>
+        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+          <summary>Nhập &amp; duyệt phiếu đo EC thực địa (cán bộ)</summary>
+          <div id="fieldMeasurementsHost"></div>
+        </details>
         <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc đã lưu</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
       </section>
       <section data-view="tien-analysis" id="tien-analysis" class="section" hidden>
@@ -283,195 +275,6 @@
       </section>
       <section data-view="data-explorer" id="data-explorer" class="section" hidden>
         <div id="dataExplorerHost"></div>
-      </section>
-      <div id="forecastTabs" data-view="forecasts" class="subtabs" role="tablist" aria-label="Loại dự báo">
-        <button type="button" role="tab" data-target="research-forecast">Đa trạm (nghiên cứu)</button>
-        <button type="button" role="tab" data-target="multivariate-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo tháng</button>
-        <button type="button" role="tab" data-target="daily-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Dự báo ngày</button>
-        <button type="button" role="tab" data-target="forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Đánh giá mô hình</button>
-      </div>
-      <section data-view="forecasts" id="research-forecast" class="section">
-        <div class="section-title"><div><h2>Dự báo đa trạm D+1, D+3, D+7.</h2></div><span class="badge">Hồi cứu · không phải bản tin dự báo</span></div>
-        <div id="researchForecastHost"></div>
-      </section>
-      <section data-view="forecasts" id="multivariate-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-        <div class="section-title"><div><h2>Dự báo EC theo trạm.</h2></div><span class="badge">Random Forest · mS/m</span></div>
-        <article class="panel"><p class="subtle">Mỹ Tho dùng khí tượng, lưu lượng Kratie và mực nước Tân Châu của tháng t−2 cùng chu kỳ tháng. Mỹ Thuận và Tân Châu dùng mô hình khí tượng riêng. Mỗi dự báo chỉ chạy khi có đủ đầu vào phù hợp.</p><div id="multivariateForecastHost"></div></article>
-      </section>
-      <section data-view="forecasts" id="daily-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-        <div class="section-title"><h2>Dự báo EC ngày tại cửa Tiểu</h2></div>
-        <article class="panel">
-          <p class="subtle">EC ngày V2 là thử nghiệm hồi cứu trên đỉnh triều từ bản tin. Chọn mô hình trên holdout đã xem nên chỉ số holdout lạc quan. Chỉ dùng mô hình khác persistence khi MAE giảm ít nhất 5% và số bỏ sót không tăng. EC quá 7 ngày không dự báo; thiếu đặc trưng thì dùng persistence nếu EC còn trong 7 ngày.</p>
-          <form id="dailyForecastForm" class="forecast-controls" hidden>
-            <label>Trạm<select id="dailyForecastStation" required></select></label>
-            <label>Ngày phát hành<input type="date" id="dailyForecastDate" required></label>
-            <label>Tầm dự báo<select id="dailyForecastHorizon" required></select></label>
-            <button type="submit">Tính dự báo ngày</button>
-          </form>
-          <p id="dailyForecastStatus" role="status"></p>
-          <div id="dailyForecastChart" class="daily-forecast-chart"></div>
-          <h3>Sổ dự báo triển vọng 2026–27</h3>
-          <p class="subtle">Kiểm định triển vọng V2 từ 01/12/2026: nhãn là max giá trị đầu tiên của đỉnh AM và PM cùng ngày; cần đủ hai đỉnh trước hết D+3. Thiếu hoặc đến muộn: PARTIAL, báo riêng ngoài điểm chính. Dự báo phải lưu trước thời điểm thấy sớm nhất của hai đỉnh. Giữ lần đầu mỗi trạm × tầm dự báo × ngày. Số mẫu là số dự báo được chấm, các tầm có thể dùng chung ngày đích.</p>
-          <p id="dailyIssueSummary" role="status"></p>
-          <div class="table-wrap"><table><thead><tr><th>Ngày phát hành</th><th>h (ngày)</th><th>Trạng thái</th><th>Mô hình</th><th>Dự báo (mS/m)</th><th>Quan trắc (mS/m)</th><th>Sai số tuyệt đối (mS/m)</th></tr></thead><tbody id="dailyIssueRows"></tbody></table></div>
-        </article>
-      </section>
-      <section data-view="forecasts" id="forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-        <details class="historical-forecast"><summary>Phụ lục nghiên cứu cũ: mô hình EC trễ và Persistence</summary>
-        <div class="section-title">
-          <div>
-            <h2>Mô hình máy học đối chiếu với thực đo lịch sử.</h2>
-          </div>
-        </div>
-        <article class="panel">
-          <div class="forecast-controls">
-            <label for="experimentSelect">Trạm đối chiếu<select id="experimentSelect">
-              </select>
-            </label>
-            <span class="badge">Horizon: 1 tháng lịch</span>
-          </div>
-          <p class="notice">MRC có mẫu EC theo tháng. Mô hình được chọn trên validation và đánh giá trên test từ 2022 đến 2023. Nguồn MRC, chuỗi lịch sử từ 1985 đến 2023; xem manifest để kiểm tra mốc train/validation/test. Đây là kiểm chứng hồi cứu cho dự báo mẫu EC tháng kế tiếp, chưa phải dự báo hiện tại.</p>
-          <button id="retryForecast" class="secondary">Tải lại thí nghiệm</button>
-          <div id="forecastStatus" role="status" class="subtle">
-          </div>
-          <div class="next-forecast-card">
-            <div class="panel-heading"><div><span class="tag">DỰ BÁO SAU MẪU CUỐI CỦA BỘ THÍ NGHIỆM</span><h3>EC tháng <span id="nextForecastTarget">…</span></h3></div><div class="latest-value"><strong id="nextForecastValue">…</strong><span>mS/m · kết quả mô hình</span></div></div>
-            <p id="nextForecastStatus" class="subtle" role="status"></p>
-            <p id="nextForecastModelInfo" class="subtle forecast-model-subtitle" hidden></p>
-            <div class="table-wrap"><table><thead><tr><th>Mô hình</th><th>EC dự báo (mS/m)</th><th>Tháng EC đầu vào mới nhất</th><th>Tuổi dữ liệu</th></tr></thead><tbody id="nextForecastRows"></tbody></table></div>
-            <button id="nextForecastDownload" type="button" class="text-button" disabled>Tải kết quả và đầu vào</button>
-            <div class="mv-actions"><button id="nextForecastApplyMap" type="button" disabled>Xem dự báo trên bản đồ</button><button id="nextForecastRestoreTimeline" type="button" class="secondary">Quay về Timeline</button></div>
-          </div>
-          <div id="modelAssessment" class="model-assessment">
-          </div>
-          <p id="forecastInsight" class="forecast-insight" role="status"></p>
-          <div class="legend">
-            <span>
-              <i class="legend-observed">
-              </i>Quan trắc</span>
-            <span>
-              <i class="legend-model">
-              </i>Mô hình chọn trên validation</span>
-            <span>
-              <i class="legend-persistence">
-              </i>Persistence</span>
-          </div>
-          <div id="forecastChart" class="chart">
-          </div>
-          <details open class="prediction-details">
-            <summary>Kết quả theo từng tháng</summary>
-            <div class="filters">
-              <label>Năm đối chiếu<select id="predictionYear"><option value="">Toàn bộ</option></select></label>
-              <button id="downloadPredictions" type="button" class="secondary" disabled>Tải bảng đang xem ↓</button>
-            </div>
-            <p id="predictionStatus" role="status" class="subtle"></p>
-            <div class="table-wrap"><table><thead><tr><th>Tháng mục tiêu</th><th>EC thực đo</th><th id="predictionModelHeading">Mô hình</th><th>Persistence</th><th>Sai số tuyệt đối mô hình</th></tr></thead><tbody id="predictionRows"></tbody></table></div>
-          </details>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Mô hình</th>
-                  <th>MAE (mS/m) ↓</th>
-                  <th>RMSE (mS/m) ↓</th>
-                  <th>Tháng đánh giá chung</th>
-                  <th>Chọn trên validation</th>
-                </tr>
-              </thead>
-              <tbody id="metricsRows">
-              </tbody>
-            </table>
-          </div>
-          <div id="artifactLinks" class="download-links">
-          </div>
-        </article>
-        </details>
-      </section>
-      <section id="hydro" data-view="hydro" class="section hydro-section">
-        <div class="section-title"><div><h2>Không gian phân tích thủy văn và xâm nhập mặn.</h2></div></div>
-        <div id="hydroExplorerHost"></div>
-      </section>
-      <div id="dataTabs" data-view="data-quality" class="subtabs" role="tablist" aria-label="Quản lý dữ liệu">
-        <button type="button" role="tab" data-target="availabilityHost">Độ phủ dữ liệu</button>
-        <button type="button" role="tab" data-target="data-quality">Chất lượng và tiếp nhận</button>
-        <button type="button" role="tab" data-target="future-forecast" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Ước tính lịch sử</button>
-      </div>
-      <section id="availabilityHost" data-view="data-quality" class="section"></section>
-      <section id="data-quality" data-view="data-quality" class="section">
-        <h2>Dữ liệu có thể tin đến đâu?</h2>
-        <p class="subtle">Xem nguồn, phạm vi và tình trạng xác minh trước khi dùng kết quả trên bản đồ.</p>
-        <button id="retryIntake" class="secondary">Làm mới thông tin dữ liệu</button>
-        <div id="sourceCatalogHost"></div>
-        <div id="fieldMeasurementsHost"></div>
-        <div id="meteoEtlHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
-        <div id="intakeHost"></div>
-      </section>
-      <section data-view="data-quality" id="future-forecast" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-        <details class="panel compact-details historical-estimates"><summary>Ước tính EC lịch sử từ khí tượng · xem thêm</summary>
-        <div class="section-title">
-          <div>
-            <h2>Mô hình máy học đa biến kết hợp khí tượng Open-Meteo.</h2>
-          </div>
-          <button id="downloadFutureCsv" class="small-button">Tải CSV hồi cứu</button>
-        </div>
-        <article class="panel">
-          <div class="forecast-controls">
-            <label for="futureStationSelect">Chọn trạm ước tính hồi cứu<select id="futureStationSelect">
-                <option value="TanChau">Trạm Tân Châu (Sông Tiền - Đầu nguồn Đồng Tháp)</option>
-                <option value="MyThuan">Trạm Mỹ Thuận (Trung lưu Sông Tiền)</option>
-                <option value="MyTho">Trạm Mỹ Tho (Hạ lưu Sông Tiền)</option>
-              </select>
-            </label>
-            <span class="badge estimate-period">Khoảng ước tính: 01/2024 đến 08/2026</span>
-          </div>
-          <div class="stats future-stats">
-            <article>
-              <span>EC ước tính cao nhất (mS/m)</span>
-              <strong id="kpiFutureMax">…</strong>
-              <small id="kpiFutureMaxMonth">…</small>
-            </article>
-            <article>
-              <span>Trung bình chu kỳ</span>
-              <strong id="kpiFutureAvg">…</strong>
-              <small>32 tháng (01/2024 đến 08/2026)</small>
-            </article>
-            <article>
-              <span>Kiểm chứng cùng kỳ</span>
-              <strong class="compact-value">Chưa có</strong>
-              <small>Chưa kết luận độ mặn / an toàn</small>
-            </article>
-            <article>
-              <span>Biến khí tượng đầu vào</span>
-              <strong style="font-size:18px">Mưa, Nhiệt, Gió</strong>
-              <small>Chuỗi khí hậu Open-Meteo</small>
-            </article>
-          </div>
-          <p id="futureStatus" role="status" class="notice">
-          </p>
-          <button id="retryFuture" class="secondary">Tải lại ước tính</button>
-          <div id="futureEcChart" class="chart">
-          </div>
-          <p class="subtle">Khí tượng lịch sử không phải thông tin dự báo thời tiết sẵn có tại thời điểm phát hành. Không dùng chuỗi này để chứng minh chất lượng dự báo ngoài mẫu.</p>
-          <details style="margin-top:14px">
-            <summary>Xem số liệu ước tính hồi cứu</summary>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Tháng</th>
-                    <th>EC ước tính (mS/m)</th>
-                    <th>Lượng mưa (mm)</th>
-                    <th>Nhiệt độ TB (°C)</th>
-                    <th>Gió TB (m/s)</th>
-                  </tr>
-                </thead>
-                <tbody id="futureTableRows">
-                </tbody>
-              </table>
-            </div>
-          </details>
-        </article>
-        </details>
       </section>
       <section data-view="gates" id="gates" class="section">
         <div class="section-title">
@@ -504,18 +307,9 @@
           <p id="publicGateNearby">Chọn công trình để xem vị trí và các trạm nghiên cứu lân cận có tọa độ.</p>
           <p>Chưa có dự báo tương lai đủ điều kiện để đánh giá công trình. Quan hệ gần nhau trên bản đồ chưa chứng minh liên thông thủy lực.</p>
           <p>Để đánh giá vận hành cần số đo EC, mực nước cùng hệ cao độ ở cả hai phía cống, thời điểm đo, trạng thái cơ khí và quy trình được đơn vị quản lý phê duyệt.</p>
-          <a href="#hydro" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Khám phá bối cảnh thủy văn</a> · <a href="#forecasts" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Xem kiểm định dự báo nghiên cứu</a>
         </article>
         <div id="gateIntakeScreeningHost"></div>
         <div id="gateDraftsHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
-      </section>
-      <section data-view="overview" class="section">
-        <details class="panel" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <summary>Nguồn dữ liệu, phạm vi và minh chứng</summary>
-          <div id="sourceList" class="source-list">
-          </div>
-          <p class="subtle">Ngày cập nhật giao diện khác ngày lấy mẫu. Các điểm RIA2 và trạm MRC giữ mã riêng, không ghép thành một chuỗi liên tục.</p>
-        </details>
       </section>
     </main>
     </div>

@@ -1,7 +1,11 @@
 """Unit tests for the read-only meteo_etl API router and paired bias math."""
+from datetime import datetime, timedelta
+import io
+import json
 import os
 import unittest
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 
@@ -9,7 +13,7 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
 from backend.main import app
 from backend.repositories import meteo_etl as repo
-from backend.services import map_factors
+from backend.services import map_factors, openmeteo_live
 
 
 class PairedMetricsMathTests(unittest.TestCase):
@@ -254,6 +258,54 @@ class MapFactorsMeteoIntegrationTests(unittest.TestCase):
             empty = client.get('/api/v1/workspace/station-research/map/meteo-day?date=2026-12-08')
             self.assertEqual(empty.status_code, 200)
             self.assertEqual(empty.json()['status'], 'NO_DATA')
+
+    def test_meteo_day_overlay_live_forecast_and_archive_csv_fallbacks(self):
+        tomorrow = (datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date() + timedelta(days=1)).isoformat()
+        fake_entries = [
+            {
+                'daily': {
+                    'time': [tomorrow],
+                    'temperature_2m_mean': [27.5],
+                    'temperature_2m_max': [31.2],
+                    'precipitation_sum': [0.4],
+                    'pressure_msl_mean': [1011.0],
+                    'wind_speed_10m_mean': [4.2],
+                    'wind_speed_10m_max': [6.1],
+                    'wind_direction_10m_dominant': [95.0],
+                }
+            }
+            for _ in openmeteo_live.MAP_METEO_STATIONS
+        ]
+
+        class _FakeResp(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        openmeteo_live.clear_live_cache()
+        try:
+            with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'snapshot', 'WEBGIS_OPENMETEO_LIVE': '1'}), \
+                 patch('backend.services.openmeteo_live.urllib.request.urlopen',
+                       return_value=_FakeResp(json.dumps(fake_entries).encode('utf-8'))):
+                live = map_factors.meteo_day_overlay(tomorrow)
+                self.assertEqual(live['status'], 'AVAILABLE')
+                self.assertEqual(len(live['stations']), 4)
+                self.assertEqual(live['summary']['source_label'], 'Open-Meteo Forecast (trực tiếp)')
+                self.assertIsNotNone(live['summary']['wind_u_ms'])
+                self.assertIsNotNone(live['summary']['wind_v_ms'])
+                self.assertIsNotNone(live['summary']['wind_onshore_ms'])
+        finally:
+            openmeteo_live.clear_live_cache()
+
+        with patch.dict(os.environ, {'WEBGIS_RESEARCH_MODE': 'snapshot', 'WEBGIS_OPENMETEO_LIVE': '0'}):
+            arch = map_factors.meteo_day_overlay('2026-12-05')
+            self.assertEqual(arch['status'], 'AVAILABLE')
+            self.assertEqual(len(arch['stations']), 4)
+            self.assertEqual(arch['summary']['source_label'], 'Open-Meteo Archive (lịch sử)')
+            self.assertIsNotNone(arch['summary']['wind_u_ms'])
+            self.assertIsNotNone(arch['summary']['temp_c'])
 
 
 if __name__ == '__main__':

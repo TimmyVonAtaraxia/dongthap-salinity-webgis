@@ -9,10 +9,9 @@
 .windy-map-panel { --hud-bg:rgba(9,20,28,.86); --hud-line:rgba(125,211,252,.15); --timeline-height:270px; background:#07131e; color:#dce9f6; border:1px solid #173044; border-radius:16px; overflow:hidden; box-shadow:0 20px 50px #0d233526; }
 .map-scene { position:relative; isolation:isolate; }
 .windy-map-panel #researchMap { position:relative; overflow:hidden; height:clamp(480px,calc(100dvh - var(--map-header-height,100px) - 100px),900px); min-height:480px; background:#071522; }
-.windy-map-panel[data-base-theme=light] .simulation-base-tiles { filter:saturate(55%) contrast(92%) brightness(105%); }
-.windy-map-panel[data-base-theme=dark] .simulation-base-tiles { filter:invert(100%) hue-rotate(195deg) saturate(35%) brightness(58%) contrast(115%); }
-.windy-map-panel[data-base-theme=satellite] .simulation-base-tiles { filter:brightness(65%) contrast(115%) saturate(85%); }
-.windy-map-panel[data-base-theme=dark] #researchMap::after { content:''; position:absolute; inset:0; background:#00335a20; mix-blend-mode:color; pointer-events:none; z-index:1; }
+.windy-map-panel[data-base-theme=light] .simulation-base-tiles { filter:none; }
+.windy-map-panel[data-base-theme=dark] .simulation-base-tiles { filter:none; }
+.windy-map-panel[data-base-theme=satellite] .simulation-base-tiles { filter:brightness(94%) contrast(104%); }
 .simulation-particle-canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2; }
 .windy-map-panel .map-toolbar { position:absolute; inset:0 0 auto; z-index:10; display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 16px; min-height:48px; color:#e7f6ff; background:linear-gradient(#06131ded, #06131d00); pointer-events:none; }
 .map-brand { display:flex; align-items:center; gap:12px; min-width:0; }

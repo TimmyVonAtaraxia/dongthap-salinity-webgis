@@ -179,8 +179,11 @@ test('CN16 role visibility separates INSPECTOR trigger from FIELD_STAFF ledger a
   withMockDom(t);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'forecasts'), false);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'data-quality'), false);
+  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'overview'), false);
+  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'data-explorer'), false);
+  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'tien-analysis'), false);
+  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'gates'), false);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'observations'), true);
-  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'gates'), true);
   assert.equal(roleCanViewSection(ROLE_FIELD_STAFF, 'forecasts'), true);
   assert.equal(roleCanViewSection(ROLE_INSPECTOR, 'forecasts'), true);
 

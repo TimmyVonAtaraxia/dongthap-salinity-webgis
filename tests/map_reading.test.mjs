@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, quantityLabel } from '../frontend/src/features/map-reading.js';
+import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, quantityLabel, splitStationPickerGroups, shouldHideSupplementInForecast, isPresentationStation, shouldShowStationOnMap, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from '../frontend/src/features/map-reading.js';
 import { dailyProfileData } from '../frontend/src/features/river-profile.js';
 
 const station = { station_id: 'A', name: 'Trạm A' };
@@ -183,4 +183,83 @@ test('quantityLabel, interpolationReading and missing model reading reflect acti
   assert.match(interpolationReading(dailyRecon, 'ec').label, /Tái dựng mô hình/);
   assert.match(interpolationReading(dailyFuture, 'salinity').label, /Dự báo mô hình/);
   assert.match(stationReading(station, { ...frame(), value_basis: 'model' }).value, /Chưa có kết quả mô hình/);
+});
+
+test('popupGroups keeps concise tide & meteo labels while retaining unit and source tooltip', () => {
+  const groups = popupGroups({
+    variables: [
+      { id: 'tide_max', group: 'HYDRO_TIDE', source: 'FES2022b', points: [{ status: 'OK', value: 145.2 }] },
+      { id: 'meteo_temp', group: 'METEO', source: 'Open-Meteo', points: [{ status: 'OK', value: 28.5 }] },
+      { id: 'meteo_precip', group: 'METEO', source: 'Open-Meteo', points: [{ status: 'OK', value: 1.8 }] },
+      { id: 'meteo_wind_speed', group: 'METEO', source: 'Open-Meteo', points: [{ status: 'OK', value: 3.1 }] },
+    ],
+  });
+  const tideRow = groups[0].rows[0];
+  assert.equal(tideRow.label, 'Đỉnh triều ngày');
+  assert.equal(tideRow.text, '145,2 cm');
+  assert.equal(tideRow.source, 'FES2022b');
+  const meteoRows = groups[1].rows;
+  assert.deepEqual(meteoRows.map(r => r.label), ['Nhiệt độ TB ngày', 'Lượng mưa ngày', 'Tốc độ gió TB']);
+  assert.ok(meteoRows.every(r => !r.label.includes('Open-Meteo theo tọa độ')));
+  assert.equal(meteoRows[0].text, '28,5 °C');
+  assert.equal(meteoRows[0].source, 'Open-Meteo');
+});
+
+test('splitStationPickerGroups separates primary daily stations from supplement & sparse sites', () => {
+  const { primary, secondary } = splitStationPickerGroups([
+    { station_id: 'SUP_1', name: 'Cống Xuân Hòa', supplement: true, days: 1, capabilities: {} },
+    { station_id: 'VK', name: 'Vàm Kênh', supplement: false, days: 500, capabilities: { F: true } },
+    { station_id: 'SPARSE', name: 'Điểm thưa', supplement: false, days: 3, capabilities: {} },
+    { station_id: 'LH', name: 'Long Hải', supplement: false, days: 400, capabilities: { E: true } },
+  ]);
+  assert.deepEqual(primary.map(s => s.station_id), ['LH', 'VK']);
+  assert.deepEqual(secondary.map(s => s.station_id), ['SUP_1', 'SPARSE']);
+});
+
+test('shouldHideSupplementInForecast hides unmeasured supplement markers in delivery/model mode unless selected or toggled', () => {
+  const sup = { station_id: 'AN_DINH_CONG_XUAN_HOA', supplement: true };
+  const main = { station_id: 'VAM_KENH', supplement: false };
+  const fcFrame = { observation_date: '2026-12-13', value_basis: 'delivery', daily_station_observations: [{ station: 'VAM_KENH', ec_mS_m: 100 }] };
+  const obsFrame = { observation_date: '2026-12-13', value_basis: 'observed', daily_station_observations: [] };
+  assert.equal(shouldHideSupplementInForecast(sup, fcFrame, null, false), true);
+  assert.equal(shouldHideSupplementInForecast(sup, fcFrame, 'AN_DINH_CONG_XUAN_HOA', false), false);
+  assert.equal(shouldHideSupplementInForecast(sup, fcFrame, null, true), false);
+  assert.equal(shouldHideSupplementInForecast(sup, obsFrame, null, false), false);
+  assert.equal(shouldHideSupplementInForecast(main, fcFrame, null, false), false);
+});
+
+test('isPresentationStation, shouldShowStationOnMap and stationOptionLabel unify readiness across pickers and map', () => {
+  const vk = { station_id: 'VAM_KENH', name: 'Vàm Kênh', branch: 'Cửa Tiểu', presentation_ready: true, has_rf: true, has_intraday_2h: true };
+  const sparse = { station_id: 'SPARSE', name: 'Điểm lẻ', presentation_ready: false, has_rf: false, has_intraday_2h: false };
+  assert.equal(isPresentationStation(vk), true);
+  assert.equal(isPresentationStation(sparse), false);
+  assert.equal(shouldShowStationOnMap(sparse, { showAll: false, selectedId: null }), false);
+  assert.equal(shouldShowStationOnMap(sparse, { showAll: false, selectedId: 'SPARSE' }), true);
+  assert.equal(shouldShowStationOnMap(sparse, { showAll: true, selectedId: null }), true);
+  assert.equal(stationOptionLabel(vk), 'Vàm Kênh · Cửa Tiểu · RF + Sóng 2h');
+  const grouped = splitStationPickerGroups([sparse, vk]);
+  assert.deepEqual(grouped.primary.map(s => s.station_id), ['VAM_KENH']);
+  assert.deepEqual(grouped.secondary.map(s => s.station_id), ['SPARSE']);
+});
+
+test('buildFocusMaskRings builds an inverted Mercator world polygon with CW province holes', () => {
+  assert.deepEqual(buildFocusMaskRings([]), []);
+  const ccwSquare = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
+  const cwSquare = [[20, 20], [20, 30], [30, 30], [30, 20], [20, 20]];
+  const rings = buildFocusMaskRings([ccwSquare, cwSquare]);
+  assert.equal(rings.length, 3);
+  const signedArea = r => r.slice(0, -1).reduce((s, p, i) => s + p[0] * r[i + 1][1] - r[i + 1][0] * p[1], 0) / 2;
+  assert.ok(signedArea(rings[0]) > 0);
+  assert.ok(signedArea(rings[1]) < 0);
+  assert.ok(signedArea(rings[2]) < 0);
+});
+
+test('sovereignty labels include Hoang Sa, Truong Sa and Bien Dong with zoom <= 7.5 threshold', () => {
+  assert.ok(SOVEREIGNTY_MIN_RESOLUTION >= 850 && SOVEREIGNTY_MIN_RESOLUTION <= 880);
+  const byId = new Map(SOVEREIGNTY_LABELS.map(item => [item.id, item]));
+  assert.match(byId.get('hoang_sa')?.text || '', /Quần đảo Hoàng Sa \(Việt Nam\).*TP\. Đà Nẵng/s);
+  assert.match(byId.get('truong_sa')?.text || '', /Quần đảo Trường Sa \(Việt Nam\).*Tỉnh Khánh Hòa/s);
+  assert.equal(byId.get('bien_dong')?.text, 'Biển Đông');
+  assert.ok(byId.get('hoang_sa').lat > 15 && byId.get('hoang_sa').lon > 110);
+  assert.ok(byId.get('truong_sa').lat < 12 && byId.get('truong_sa').lon > 112);
 });

@@ -101,44 +101,41 @@ def _resolved_presets(stations_map: dict) -> list[dict]:
 def catalog(internal: bool) -> dict:
     snap = research.snapshot()
     stations_map = snap['stations']
-    rf_stations = set()
-    try:
-        from backend.services import trained_daily
-        td = trained_daily.bundle()
-        if td:
-            rf_stations = {r['station_id'] for rows in td['index'].values() for r in rows}
-    except Exception:
-        pass
+    rf_ids, intraday_ids = research._readiness_sets()
 
-    ordered = sorted(
-        stations_map.values(),
-        key=lambda s: (
-            0 if s.get('river_system') == 'CUA_TIEU_SONG_TIEN' else 1,
-            float(s['chainage_km']) if s.get('chainage_km') is not None else 9999.0,
-            s.get('name', ''),
-        ),
-    )
     station_items = []
-    for s in ordered:
+    for s in stations_map.values():
         sid = s['station_id']
         cell, own_cell, dist = station_page.resolve_meteo_cell(s)
         live_count, live_last = station_page.live_station_meta(sid)
         effective_last = max((d for d in (s.get('last'), live_last) if d), default=None)
+        flags = research.station_readiness_flags(s, rf_ids, intraday_ids)
         station_items.append({
             'station_id': sid,
             'name': s['name'],
             'river_system': s.get('river_system'),
             'branch': s.get('branch'),
             'chainage_km': s.get('chainage_km'),
+            'days': int(s.get('days') or 0) + live_count,
             'rows': (s.get('rows', 0) or 0) + live_count,
             'public_rows': (s.get('public_rows', 0) or 0) + live_count,
             'first': s.get('first'),
             'last': effective_last,
-            'has_rf': sid in rf_stations,
+            'supplement': bool(s.get('supplement')),
+            **flags,
             'meteo_cell': cell,
             'meteo_own_cell': own_cell,
             'meteo_distance_km': dist,
         })
+    station_items.sort(
+        key=lambda s: (
+            0 if s['presentation_ready'] else 1,
+            0 if s.get('river_system') == 'CUA_TIEU_SONG_TIEN' else 1,
+            float(s['chainage_km']) if s.get('chainage_km') is not None else 9999.0,
+            -s['days'],
+            s.get('name', ''),
+        )
+    )
 
     def_from, def_to = station_page.default_continuous_window('VAM_KENH', 180)
     visible_cols = [c for c in DATA_DICTIONARY if internal or c['public']]

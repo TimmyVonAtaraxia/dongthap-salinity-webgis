@@ -1,7 +1,7 @@
 // Feature-first controls for the observation map: pick a quantity, a value basis and three layers.
 // Everything technical moves into one drawer that is closed by default; the existing controls are moved, not rebuilt.
 import { node } from '../shared/ui.js';
-import { interpolationReading, quantityLabel, quantityUnit } from './map-reading.js';
+import { interpolationReading, isPresentationStation, quantityLabel, quantityUnit } from './map-reading.js';
 
 export const FEATURE_GROUPS = [
   ['Chất lượng nước', [['salinity', 'Độ mặn'], ['ec', 'EC']]],
@@ -44,7 +44,7 @@ function spark(doc, series, day) {
   return svg;
 }
 
-export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
+export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScope }) {
   const scene = doc.querySelector('.map-scene'), timeline = doc.getElementById('simulationTimeline');
   if (!scene || !timeline) return null;
   const bar = node('div', undefined, 'feature-bar'); bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Đại lượng và lớp bản đồ');
@@ -86,6 +86,32 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   stationSelect.addEventListener('change', () => window.dispatchEvent(new CustomEvent('workspace:read-station', { detail: { station_id: stationSelect.value } })));
   const stationLabel = node('label', 'Tìm trạm'); stationLabel.append(stationSelect);
 
+  const scopeGroup = node('div', undefined, 'feature-scope');
+  scopeGroup.setAttribute('role', 'group');
+  scopeGroup.setAttribute('aria-label', 'Phạm vi hiển thị trạm');
+  const readyScopeBtn = node('button', 'Trạm đủ dữ liệu');
+  readyScopeBtn.type = 'button'; readyScopeBtn.dataset.scope = 'ready'; readyScopeBtn.setAttribute('aria-pressed', 'true');
+  const allScopeBtn = node('button', 'Tất cả trạm');
+  allScopeBtn.type = 'button'; allScopeBtn.dataset.scope = 'all'; allScopeBtn.setAttribute('aria-pressed', 'false');
+  const syncScopeButtons = showAll => {
+    readyScopeBtn.setAttribute('aria-pressed', String(!showAll));
+    allScopeBtn.setAttribute('aria-pressed', String(Boolean(showAll)));
+  };
+  readyScopeBtn.addEventListener('click', () => { syncScopeButtons(false); setStationScope?.(false); });
+  allScopeBtn.addEventListener('click', () => { syncScopeButtons(true); setStationScope?.(true); });
+  scopeGroup.append(readyScopeBtn, allScopeBtn);
+  doc.defaultView?.addEventListener?.('workspace:catalog-stations-ready', event => {
+    const list = event.detail?.stations || [];
+    const readyCount = list.filter(isPresentationStation).length;
+    if (list.length) {
+      readyScopeBtn.textContent = `Trạm đủ dữ liệu (${readyCount})`;
+      allScopeBtn.textContent = `Tất cả (${list.length})`;
+    }
+  });
+  doc.defaultView?.addEventListener?.('workspace:station-scope-changed', event => {
+    syncScopeButtons(Boolean(event.detail?.showAll));
+  });
+
   const toggles = node('div', undefined, 'feature-toggles');
   for (const [key, label] of [['stations', 'Trạm'], ['interpolation', 'Nội suy'], ['meteo', 'Khí tượng'], ['wind', 'Gió']]) {
     const input = node('input'); input.type = 'checkbox'; input.checked = key !== 'wind'; input.dataset.toggle = key;
@@ -115,6 +141,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   });
 
   const contribute = node('a', 'Gửi thông tin công trình', 'feature-contribute'); contribute.href = '#gates';
+  contribute.dataset.visibleForRoles = 'FIELD_STAFF INSPECTOR';
+  contribute.hidden = true;
   contribute.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:gate-submit', { detail: {} })));
   const legend = node('p', '', 'map-reading-legend'); legend.id = 'mapInterpolationReading'; legend.setAttribute('role', 'status');
   legend.addEventListener('click', () => { legendExpanded = !legendExpanded; legend.classList.toggle('is-expanded', legendExpanded); syncReading(); });
@@ -124,12 +152,12 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   scale.append(scaleTitle, scaleTicks, node('small', '● Trạm: xanh / vàng / đỏ theo ngưỡng cảnh báo'));
   const findGate = node('button', 'Tìm cống / công trình'); findGate.type = 'button';
   findGate.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:gate-panel')));
-  barBody.append(chips, modeLabel, stationLabel, toggles, more);
+  barBody.append(chips, modeLabel, stationLabel, scopeGroup, toggles, more);
   bar.append(barHead, barBody);
   scene.append(legend, scale);
 
   const section = (title, ...items) => { const box = node('section'); box.append(node('h4', title), ...items.filter(Boolean)); return box; };
-  const family = node('select'); family.id = 'mapModelFamily'; family.setAttribute('aria-label', 'Họ mô hình'); family.append(option('RF', 'Random Forest'), option('MLP', 'MLP'));
+  const family = node('select'); family.id = 'mapModelFamily'; family.setAttribute('aria-label', 'Họ mô hình'); family.append(option('RF', 'Random Forest'));
   const config = node('select'); config.id = 'mapModelConfig'; config.setAttribute('aria-label', 'Cấu hình đặc trưng');
   config.append(option('M1', 'M1 · lịch sử + mùa'), option('M2', 'M2 · thêm triều, thượng nguồn'), option('M3', 'M3 · thêm khí tượng'), option('M5', 'M5 · không dùng số đo tại trạm (bỏ sót đỉnh rất nhiều)'));
   const horizon = node('select'); horizon.id = 'mapModelH'; horizon.setAttribute('aria-label', 'Khoảng dự báo');
@@ -155,6 +183,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
     section('Công trình thủy lợi', gatesWrap, findGate, contribute),
     anchorSection,
     section('Ngưỡng cảnh báo & hiệu ứng', scene.querySelector('.simulation-hud')),
+    section('Hiển thị bản đồ', doc.getElementById('showBase')?.closest('label'), doc.getElementById('showBoundaries')?.closest('label')),
     section('Kênh và danh mục nghiên cứu', scene.querySelector('.map-waterway-picker'), doc.getElementById('researchCatalogToggle')),
   );
   const ecDots = node('input'); ecDots.type = 'checkbox'; ecDots.addEventListener('change', () => setLayer('ecGates', ecDots.checked));
@@ -170,13 +199,14 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible }) {
   function syncReading() {
     const water = active === 'ec' || active === 'salinity', unit = active === 'salinity' ? 'salinity' : 'ec';
     modelSection.hidden = !water || !['model', 'combined'].includes(basis.value);
-    familySection.hidden = !water || basis.value === 'observed';
+    familySection.hidden = true;
     futureSection.hidden = !water || basis.value !== 'delivery';
     trainingNote.textContent = frame?.training?.status === 'TRAINED_AND_EVALUATED'
       ? `${frame.model.family} đã huấn luyện mới; ${frame.training.artifact?.fit_rows || 0} mẫu đặc trưng (gồm tình huống thiếu lịch sử). Đã đánh giá riêng trên tập kiểm tra theo thời gian. Ngày tương lai dự báo trực tiếp; ngày quá khứ hiển thị kết quả mô hình, không bị số đo ghi đè.`
       : 'Đang chờ gói mô hình huấn luyện mới hoàn tất; không lấy số đo thay cho dự báo.';
     modeLabel.hidden = !water || Boolean(frame && !frame.observation_date);
     stationLabel.hidden = !water;
+    scopeGroup.hidden = !water;
     toggles.hidden = !water;
     const reading = interpolationReading(frame, unit, toggles.querySelector('[data-toggle="interpolation"]').checked);
     legend.hidden = !water;

@@ -16,4 +16,4 @@
 .tien-month-btn[aria-pressed="true"]:hover { background:#0d5f59; color:#fff; }
 .tien-kpis { display:flex; flex-wrap:wrap; gap:6px; }
 .tien-chart-wrap { position:relative; border:1px solid var(--color-rule); border-radius:8px; background:#fff; padding:8px; min-width:0; max-width:100%; overflow:hidden; }
-.tien-svg { width:100%; height:auto; display:block; }
+.tien-svg { width:100%; height:auto; max-height:380px; display:block; }

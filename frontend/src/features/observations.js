@@ -271,10 +271,17 @@ export function createObservations({ onForecast } = {}) {
     map.setMotionEnabled(enabled);
   });
   timeline.load();
-  $('mapBaseTheme').addEventListener('change', event => {
-    map.setBaseTheme(event.target.value);
-    document.querySelector('.windy-map-panel').dataset.baseTheme = event.target.value;
-  });
+  const mapPanelEl = document.querySelector('.windy-map-panel');
+  if (mapPanelEl) mapPanelEl.dataset.baseTheme = 'light';
+  const themeButtons = [...$('mapBaseTheme').querySelectorAll('button[data-theme]')];
+  for (const btn of themeButtons) {
+    btn.addEventListener('click', () => {
+      const theme = btn.dataset.theme;
+      themeButtons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      map.setBaseTheme(theme);
+      if (mapPanelEl) mapPanelEl.dataset.baseTheme = theme;
+    });
+  }
   $('stationDetails').addEventListener('toggle', () => {
     if ($('stationDetails').open && state.site && !state.filterDirty) renderObservations();
   });

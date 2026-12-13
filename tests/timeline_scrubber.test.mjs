@@ -1,4 +1,3 @@
-import { mountQuickScenarios } from '../frontend/src/features/overview.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ADVISORY_PRESETS, validateThresholds, createSimulationFrameLoader, createTimelineScrubber, renderSpatialSummary, simulationInputLabel, calendarDayWindow } from '../frontend/src/features/timeline-scrubber.js';
@@ -304,26 +303,6 @@ test('spatial summary counts simulated states and uses selected EC warning thres
   renderSpatialSummary(null);
   assert.equal(box.hidden, true);
   assert.deepEqual(box.children, []);
-});
-
-test('overview actions dispatch scenario contracts directly and navigate to forecast tool', t => {
-  const get = installDOM(t), actions = [], panels = [];
-  const workflow = { after(panel) { panels.push(panel); } };
-  document.querySelector = selector => selector === '.workflow-cards' ? workflow : null;
-  // This DOM stub ordinarily auto-creates IDs; mimic missing dynamically mounted panel.
-  const originalGet = document.getElementById;
-  document.getElementById = id => id === 'quickSpatialScenarios' ? panels[0] || null : originalGet(id);
-  const previousLocation = globalThis.location;
-  globalThis.location = { hash: '#overview' };
-  t.after(() => { if (previousLocation === undefined) delete globalThis.location; else globalThis.location = previousLocation; });
-  window.addEventListener('workspace:simulation-scenario', event => actions.push(event.detail));
-  mountQuickScenarios(); mountQuickScenarios();
-  assert.equal(panels.length, 1, 'summary reload must not duplicate quick actions');
-  const grid = panels[0].children.at(-1);
-  assert.equal(grid.children.length, 4);
-  for (const card of grid.children) card.children.at(-1).dispatchEvent(new Event('click'));
-  assert.deepEqual(actions, [{ month: '2024-04' }, { month: '2022-10' }, { preset: 'durian' }]);
-  assert.equal(location.hash, 'forecasts');
 });
 
 

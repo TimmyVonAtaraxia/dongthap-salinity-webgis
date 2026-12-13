@@ -11,11 +11,19 @@ const store = {
 export function initSidebar() {
   const app = document.getElementById('app'), toggle = document.getElementById('sideToggle');
   if (!app || !toggle) return;
+  let resizeTimer = null;
+  const notifyResize = () => window.dispatchEvent(new Event('resize'));
+  app.addEventListener('transitionend', event => {
+    if (event.target === app && event.propertyName === 'grid-template-columns') notifyResize();
+  });
   const apply = collapsed => {
     app.classList.toggle('side-collapsed', collapsed);
     toggle.setAttribute('aria-expanded', String(!collapsed));
     toggle.setAttribute('aria-label', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
-    window.dispatchEvent(new Event('resize'));        // maps and charts re-measure their container
+    notifyResize();
+    globalThis.requestAnimationFrame?.(notifyResize);
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(notifyResize, 220);
   };
   apply(store.get('webgis.side') === 'collapsed' || (store.get('webgis.side') === null && window.innerWidth < 1100));
   toggle.addEventListener('click', () => { const next = !app.classList.contains('side-collapsed'); store.set('webgis.side', next ? 'collapsed' : 'open'); apply(next); });
@@ -65,35 +73,16 @@ export function initSubtabs(barId, view, fallback, onShow) {
   return { show(target) { current = target; apply(); }, get current() { return current; } };
 }
 
-/** Observations: fold the secondary map controls into one "Lớp bản đồ" panel and turn station detail into a side drawer. */
+/** Observations: move saved observation history into #stationDetails and turn station detail into a side drawer. */
 export function initObservationsShell() {
-  const hud = document.querySelector('#observations .simulation-hud');
   const actions = document.querySelector('#observations .map-header-actions');
-  if (!hud || !actions || document.getElementById('layerPanel')) return;
-  const panel = document.createElement('div');
-  panel.id = 'layerPanel'; panel.className = 'layer-panel'; panel.hidden = true; panel.setAttribute('role', 'group'); panel.setAttribute('aria-label', 'Lớp bản đồ');
-  const heading = document.createElement('strong'); heading.textContent = 'Lớp bản đồ';
-  const col = document.createElement('div'); col.className = 'layer-col';
-  panel.append(heading, col);
-  const move = id => { const el = document.getElementById(id); if (el) col.append(el); return el; };
-  const pills = ['simulationRiverToggle', 'simulationWindToggle', 'simulationRasterToggle', 'simulationMotionToggle'].map(move);
-  const wrapLabel = id => document.getElementById(id)?.closest('label');
-  for (const id of ['showUnconfirmed', 'showBase', 'showBoundaries']) { const l = wrapLabel(id); if (l) col.append(l); }
-  const base = document.getElementById('mapBaseTheme')?.closest('label'); if (base) col.append(base);
-  const waterway = actions.querySelector('.map-waterway-picker'); if (waterway) col.append(waterway);
-  const toggle = document.createElement('button');
-  toggle.type = 'button'; toggle.id = 'layerPanelToggle'; toggle.className = 'layer-toggle'; toggle.textContent = 'Lớp bản đồ'; toggle.setAttribute('aria-expanded', 'false'); toggle.setAttribute('aria-controls', 'layerPanel');
-  toggle.addEventListener('click', () => { panel.hidden = !panel.hidden; toggle.setAttribute('aria-expanded', String(!panel.hidden)); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) { panel.hidden = true; toggle.setAttribute('aria-expanded', 'false'); toggle.focus(); } });
-  actions.prepend(toggle);
-  document.querySelector('#observations .map-scene')?.append(panel);
-  void pills;
+  if (!actions) return;
   const history = [...document.querySelectorAll('#observations > details.compact-details')].find(d => d.querySelector('#databaseHistoryHost'));
   if (history) { const sum = history.querySelector('summary'); if (sum) sum.textContent = 'Lịch sử quan trắc đã lưu'; document.getElementById('stationDetails')?.append(history); }
   // station drawer: only opens when user explicitly clicks the button
   const details = document.getElementById('stationDetails');
   const title = document.getElementById('siteTitle');
-  if (details && title) {
+  if (details && title && !document.getElementById('stationDrawerToggle')) {
     details.classList.add('drawer');
     details.open = false;
     const close = document.createElement('button'); close.type = 'button'; close.className = 'drawer-close'; close.textContent = 'Đóng'; close.setAttribute('aria-label', 'Đóng đối chiếu ngưỡng');

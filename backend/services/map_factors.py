@@ -4,12 +4,13 @@ import hashlib
 import json
 import math
 import os
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from backend.repositories import meteo_etl
-from backend.services import research_forecast
+from backend.services import openmeteo_live, research_forecast
 from backend.services import station_research as research
 from backend.services.workspace import WorkspaceError
 
@@ -424,6 +425,13 @@ def meteo_day_overlay(day: str) -> dict:
         })
 
     if not stations:
+        today_vn = datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date()
+        if today_vn - timedelta(days=3) <= target <= today_vn + timedelta(days=10):
+            live_by_day = openmeteo_live.fetch_map_forecast_daily()
+            if live_by_day and day in live_by_day:
+                stations = list(live_by_day[day])
+
+    if not stations:
         table, _ = _drivers()
         lagged = table.get((target + timedelta(days=1)).isoformat(), {})
         on = _finite(lagged.get('CUA_TIEU_SONG_TIEN:onshore1'))
@@ -502,6 +510,38 @@ def meteo_day_overlay(day: str) -> dict:
                 'wind_dir_dominant_deg': None,
                 'onshore_ms': None,
                 'alongshore_ms': None,
+            })
+
+    if not stations:
+        archive = openmeteo_live.load_archive_daily()
+        for code, name, lat, lon, quality, role in openmeteo_live.MAP_METEO_STATIONS:
+            row = archive.get(code, {}).get(day)
+            if not row:
+                continue
+            w_mean = _finite(row.get('wind_speed_mean_ms'))
+            w_dir = _finite(row.get('wind_dir_dominant_deg'))
+            u_val, v_val, onshore, alongshore = openmeteo_live.wind_uv_and_components(w_mean, w_dir)
+            stations.append({
+                'station_code': code,
+                'station_name': name,
+                'lat': lat,
+                'lon': lon,
+                'axis_role': role,
+                'coordinate_quality': quality,
+                'source_code': row.get('source_code') or 'OPENMETEO_ARCHIVE_CSV',
+                'issue_date': None,
+                'source_label': 'Open-Meteo Archive (lịch sử)',
+                'temp_mean_c': _finite(row.get('temp_mean_c')),
+                'temp_max_c': _finite(row.get('temp_max_c')),
+                'precip_sum_mm': _finite(row.get('precip_sum_mm')),
+                'msl_pressure_mean_hpa': _finite(row.get('msl_pressure_mean_hpa')),
+                'wind_speed_mean_ms': w_mean,
+                'wind_speed_max_ms': _finite(row.get('wind_speed_max_ms')),
+                'wind_dir_dominant_deg': w_dir,
+                'wind_u_ms': u_val,
+                'wind_v_ms': v_val,
+                'onshore_ms': onshore,
+                'alongshore_ms': alongshore,
             })
 
     by_code = {s['station_code']: s for s in stations}

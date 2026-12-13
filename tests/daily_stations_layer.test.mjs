@@ -53,4 +53,8 @@ test('daily stations layer updates label unit and custom station names cleanly',
   stationLayer.setUnit('ec');
   feature = stationLayer.layer.getSource().getFeatures()[0];
   assert.equal(feature.getStyle().getText().getText(), 'Vàm Kênh · 312,5 mS/m');
+  stationLayer.setTheme('dark');
+  feature = stationLayer.layer.getSource().getFeatures()[0];
+  assert.equal(feature.getStyle().getText().getFill().getColor(), '#f8fafc');
+  assert.equal(feature.getStyle().getImage().getFill().getColor(), '#ef4444');
 });

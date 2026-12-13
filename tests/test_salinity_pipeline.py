@@ -12,63 +12,11 @@ sys.path.insert(0, str(ROOT / 'scripts/research'))
 
 
 @unittest.skipUnless((SUP / 'manifest.json').is_file(), 'staging supplement not built')
-class SourceCompareTests(unittest.TestCase):
+class HistoryEcKindTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.environ.pop('WEBGIS_STATION_RESEARCH_DIR', None)
         os.environ.pop('WEBGIS_STAGING_SUPPLEMENT_DIR', None)
-        from backend.services import source_compare
-        cls.C = source_compare
-
-    def test_each_source_and_statistic_is_its_own_series(self):
-        r = self.C.compare('VAM_KENH', True, '2025-01-01', '2025-12-31', 'day')
-        ids = {s['id'] for s in r['series']}
-        self.assertIn('app_dbscl_v2_hist_20261208|app_daily_max', ids)
-        self.assertIn('tiengiang_dry_bulletins_20261129|tidal_peak_am', ids)
-        labels = {s['statistic']: s['statistic_label'] for s in r['series']}
-        self.assertEqual(labels['tidal_peak_am'], 'Đỉnh sáng')
-        self.assertEqual(labels['tidal_peak_pm'], 'Đỉnh chiều')
-        self.assertEqual(labels['app_daily_max'], 'Cực đại ngày (app)')
-        # app daily max vs bulletin peaks: side by side only, never an error score
-        for p in r['pairs']:
-            if p['a'].split('|')[1] != p['b'].split('|')[1]:
-                self.assertFalse(p['comparable'])
-                self.assertNotIn('MAE', p)
-
-    def test_error_only_for_same_statistic_and_same_time(self):
-        def pt(day, time, value):
-            return dict(date=day, time_local=time, period_start='', period_end='', value_g_l=value)
-        series = {
-            'a|tidal_peak_am': [pt('2026-01-01', '08:10', 4.0), pt('2026-01-02', '09:00', 5.0)],
-            'b|tidal_peak_am': [pt('2026-01-01', '08:10', 4.5), pt('2026-01-02', '09:30', 9.9)],
-            'c|app_daily_max': [pt('2026-01-01', '', 6.0)],
-        }
-        pairs = {(p['a'], p['b']): p for p in self.C._pairs(series)}
-        same = pairs[('a|tidal_peak_am', 'b|tidal_peak_am')]
-        self.assertEqual((same['n'], same['MAE']), (1, 0.5))   # 09:00 vs 09:30 is not the same reading
-        other = pairs[('a|tidal_peak_am', 'c|app_daily_max')]
-        self.assertFalse(other['comparable'])
-        self.assertNotIn('MAE', other)
-
-    def test_month_view_is_max_with_counts(self):
-        r = self.C.compare('VAM_KENH', True, '2025-03-01', '2025-03-31', 'month', ['app_dbscl_v2_hist_20261208|app_daily_max'])
-        self.assertEqual(r['month_label'], 'Lớn nhất ghi nhận trong tháng')
-        point = r['series'][0]['points'][0]
-        self.assertEqual(point['max_g_l'], 21.6)
-        self.assertEqual(point['max_day'], '2025-03-16')
-        self.assertGreaterEqual(point['n_samples'], point['n_days'])
-
-    def test_real_reading_time_day_precision_and_notes_survive_export(self):
-        text = self.C.compare_csv(self.C.compare('MEKONG_CONG_XUAN_HOA_CG_TG', True, '2026-11-30', '2026-11-30', 'day'))
-        self.assertIn(',2026-11-30,06:45,', text)
-        nmt = self.C.compare('NMT_MT3', True, '2025-01-01', '2025-12-31', 'day')
-        self.assertTrue(all(p['time_precision'] == 'DAY_ONLY' and not p['time_local'] for s in nmt['series'] for p in s['points']))
-        vg = self.C.compare('VAM_GIONG', True, '2025-12-14', '2025-12-14', 'day', ['app_dbscl_v2_hist_20261208|app_daily_max'])
-        point = vg['series'][0]['points'][0]
-        self.assertEqual(point['value_g_l'], 0.1)
-        self.assertEqual(point['value_note'], 'giá trị app hiển thị, chưa kiểm chứng')
-        mrc = self.C.compare('MYTHO', True, '2019-01-01', '2020-12-31', 'day', ['mrc_raw|monthly_sample'])
-        self.assertTrue(all(p['conversion'].startswith('EC thực đo') and p['unit_native'] == 'mS/m' for p in mrc['series'][0]['points']))
 
     def test_history_marks_measured_and_converted_ec(self):
         from backend.services import station_research
@@ -76,11 +24,6 @@ class SourceCompareTests(unittest.TestCase):
         self.assertEqual(kinds.get('EC'), 'MEASURED_EC')
         app = station_research.history('APP_MYTHO', True, limit=5)['items']
         self.assertTrue(app and all(i['ec_kind'] == 'CONVERTED_FROM_SALINITY' and i['unit_native'] == 'g/L' for i in app))
-
-    def test_anonymous_sees_no_internal_values(self):
-        r = self.C.compare('APP_MYTHO', False, '2025-01-01', '2026-12-31', 'day')
-        self.assertFalse(r['series'])
-        self.assertTrue(r['withheld'])
 
 
 @unittest.skipUnless((SUP / 'manifest.json').is_file(), 'staging supplement not built')

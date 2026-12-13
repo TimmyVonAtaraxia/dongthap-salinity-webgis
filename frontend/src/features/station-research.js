@@ -12,6 +12,7 @@ import { seriesChart, splitSeries, stationMatches, mapCounts, CAPABILITY_TEXT, S
 import { LABEL_TEXT, resultLine } from './research-public.js';
 import { compareChart } from './compare-chart.js';
 import { ecWarningLevel } from './gated-waterways.js';
+import { isPresentationStation, shouldShowStationOnMap } from './map-reading.js';
 import { streakPieces, STREAK_LEGEND } from './station-streaks.js';
 
 // Research station catalogue on the observation map: positions, rights-checked history, survey, gauge and model points.
@@ -22,7 +23,7 @@ const QUALITY = { VERIFIED: ['#0f4c5c', '#fff'], APPROXIMATE: ['#0d9488', '#fff'
 const displayOnlyStyle = () => new Style({ image: new Circle({ radius: 5.5, fill: new Fill({ color: 'rgba(255,255,255,0.15)' }), stroke: new Stroke({ color: '#64748b', width: 2, lineDash: [2, 3] }) }) });
 const stationStyle = quality => {
   const [fill, stroke] = QUALITY[quality] || QUALITY.PENDING;
-  return new Style({ image: new Circle({ radius: 5.5, fill: new Fill({ color: fill }), stroke: new Stroke({ color: stroke, width: 2, lineDash: quality === 'PENDING' ? [3, 2] : undefined }) }) });
+  return new Style({ image: new Circle({ radius: 6.5, fill: new Fill({ color: fill }), stroke: new Stroke({ color: quality === 'PENDING' ? stroke : '#ffffff', width: 2.2, lineDash: quality === 'PENDING' ? [3, 2] : undefined }) }) });
 };
 const shape = (points, angle, fill, stroke, radius = 6) => new Style({ image: new RegularShape({ points, angle, radius, fill: new Fill({ color: fill }), stroke: new Stroke({ color: stroke, width: 1.5 }) }) });
 const LAYER_STYLES = {
@@ -76,6 +77,21 @@ export function createStationResearch(map, target, externalLayers = {}) {
       updateCounter();
     });
   }
+  let showAllStations = false;
+  const showSupplementInput = node('input');
+  showSupplementInput.type = 'checkbox';
+  showSupplementInput.checked = false;
+  showSupplementInput.dataset.layer = 'showAllStations';
+  const showSupplementWrap = node('label');
+  showSupplementWrap.append(showSupplementInput, doc.createTextNode(' Hiện cả trạm ít dữ liệu & điểm bổ sung'));
+  layerBox.append(showSupplementWrap);
+  function setShowAllStations(next) {
+    showAllStations = Boolean(next);
+    showSupplementInput.checked = showAllStations;
+    render();
+    doc.defaultView?.dispatchEvent?.(new CustomEvent('workspace:station-scope-changed', { detail: { showAll: showAllStations } }));
+  }
+  showSupplementInput.addEventListener('change', () => setShowAllStations(showSupplementInput.checked));
   const scope = node('select'); scope.setAttribute('aria-label', 'Phạm vi');
   scope.append(option('dongthap', 'Đồng Tháp mới (trong và giáp)'), option('all', 'Toàn bộ dữ liệu'));
   const branch = node('select'); branch.setAttribute('aria-label', 'Nhánh sông'); branch.append(option('', 'Mọi nhánh'));
@@ -201,6 +217,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
   function renderStreaks() {
     if (!frame?.observation_date) return;
     for (const station of catalog.stations) {
+      if (!shouldShowStationOnMap(station, { showAll: showAllStations, selectedId: selected })) continue;
       const reading = frame.daily_station_observations?.find(r => r.station === station.station_id);
       // only with a value at this station on the chosen day; the colour is that value, never a value between stations
       if (!station.location || !station.streak || !Number.isFinite(reading?.ec_mS_m) || reading?.value_withheld) continue;
@@ -220,27 +237,31 @@ export function createStationResearch(map, target, externalLayers = {}) {
     sources.stations.clear(); sources.anchors.clear(); sources.streaks.clear();
     const anchorIds = new Set(Object.values(catalog.systems).flatMap(s => s.anchors));
     for (const station of items) {
+      if (!shouldShowStationOnMap(station, { showAll: showAllStations, selectedId: selected })) continue;
+      const subtleExtra = showAllStations && !isPresentationStation(station);
       if (!station.location && station.display_location) {
         const shown = new Feature({ geometry: new Point(fromLonLat([station.display_location.lon, station.display_location.lat])), researchStation: station });
         const style = displayOnlyStyle();
-        if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -14, font: '600 12px "Be Vietnam Pro", sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: '#fff', width: 3 }) }));
+        if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -15, font: '600 12px "Be Vietnam Pro", "Inter", system-ui, sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: 'rgba(255,255,255,0.96)', width: 3.5 }) }));
         shown.setStyle(style);
         sources.stations.addFeature(shown);
         continue;
       }
       if (!station.location) continue;
-      if (anchorIds.has(station.station_id)) {
+      if (anchorIds.has(station.station_id) && !subtleExtra) {
         const ring = new Feature({ geometry: new Point(fromLonLat([station.location.lon, station.location.lat])), researchStation: station });
         ring.setStyle(new Style({ image: new Circle({ radius: 9, stroke: new Stroke({ color: '#7c3aed', width: 2 }) }) }));
         sources.anchors.addFeature(ring);
       }
       const feature = new Feature({ geometry: new Point(fromLonLat([station.location.lon, station.location.lat])), researchStation: station });
-      // in day mode a station without a value that day is grey; observed and model markers are drawn on top by the day layer
+      // in day mode a station without a value that day is subtle grey; observed and model markers are drawn on top by the day layer
       const missing = frame?.observation_date && !frame.daily_station_observations?.some(r => r.station === station.station_id);
       const reading=frame?.daily_station_observations?.find(r=>r.station===station.station_id);
       const color=DAY_COLORS[ecWarningLevel(reading?.ec_mS_m,frame?.thresholds)];
-      const style = frame?.observation_date ? new Style({image:new Circle({radius:5.5,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:1.5})})}) : stationStyle(station.location.coordinate_quality);
-      if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -14, font: '600 12px "Be Vietnam Pro", sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: '#fff', width: 3 }) }));
+      const style = frame?.observation_date
+        ? new Style({image:new Circle({radius:subtleExtra ? 3.5 : (missing ? 4.5 : 6.5),fill:new Fill({color:missing?'#cbd5e1':color}),stroke:new Stroke({color:'#ffffff',width:(missing || subtleExtra)?1.2:2.2})})})
+        : (subtleExtra ? greyStyle() : stationStyle(station.location.coordinate_quality));
+      if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -15, font: '600 12px "Be Vietnam Pro", "Inter", system-ui, sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: 'rgba(255,255,255,0.96)', width: 3.5 }) }));
       feature.setStyle(style);
       sources.stations.addFeature(feature);
     }
@@ -401,6 +422,8 @@ export function createStationResearch(map, target, externalLayers = {}) {
     stationAt(event) { return map.forEachFeatureAtPixel(event.pixel, f => f.get('researchStation') || f.get('forecastStation') || null,
       { layerFilter: layer => [layers.stations, layers.anchors, layers.forecast].includes(layer), hitTolerance: 8 }); },
     setFrame(value) { frame = value; render(); updateCounter(); },
+    setShowAllStations,
+    getShowAllStations() { return showAllStations; },
     setStationsVisible(visible) { layers.stations.setVisible(visible); layers.streaks.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
     showStation(id) { const station = catalog?.stations.find(s => s.station_id === id); if (station) show(station); },
     async showStationHistory(id) {

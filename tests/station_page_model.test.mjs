@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   chooseResolution, spanDays, monthRange, csvName, continuousCsvName, continuousQuery,
-  formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange,
+  formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange, effectiveAnchorDate,
   PERIOD_PRESETS, periodRange, shiftRange, paginateRows,
 } from '../frontend/src/features/station-page-model.js';
 
@@ -48,6 +48,12 @@ test('a missing day breaks the line and is marked; zero stays a real value', () 
 
 test('default range is the 30 days ending at the requested day', () => {
   assert.deepEqual(defaultRange('2026-03-31'), { date_from: '2026-03-02', date_to: '2026-03-31' });
+});
+
+test('effectiveAnchorDate anchors stale seasonal stations to stationLast unless requestedDay is set', () => {
+  assert.equal(effectiveAnchorDate({ today: '2026-12-13', stationLast: '2026-12-07' }), '2026-12-13');
+  assert.equal(effectiveAnchorDate({ today: '2026-12-13', stationLast: '2026-05-27' }), '2026-05-27');
+  assert.equal(effectiveAnchorDate({ requestedDay: '2026-03-15', today: '2026-12-13', stationLast: '2026-05-27' }), '2026-03-15');
 });
 
 test('continuous dataset csv name, query, wind direction and bucket labels', () => {

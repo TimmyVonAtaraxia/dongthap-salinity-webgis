@@ -20,6 +20,15 @@ export function defaultRange(endDay, days = 30) {
   return { date_from: iso(utc(endDay) - (days - 1) * DAY), date_to: endDay };
 }
 
+export function effectiveAnchorDate({ requestedDay = null, today = null, stationLast = null, staleAfterDays = 45 } = {}) {
+  if (requestedDay) return requestedDay;
+  const live = today || stationLast || new Date().toISOString().slice(0, 10);
+  if (stationLast && live && stationLast < live && spanDays(stationLast, live) > staleAfterDays) {
+    return stationLast;
+  }
+  return live;
+}
+
 export const csvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}.csv`;
 
 export const continuousCsvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}_continuous.csv`;
