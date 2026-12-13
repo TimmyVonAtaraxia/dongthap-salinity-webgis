@@ -176,8 +176,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   }
   const familySection = section('Mô hình đã huấn luyện', wrap('Họ', family));
   const modelSection = section('Tùy chọn mô hình hồi cứu cũ', wrap('Cấu hình', config), wrap('Khoảng', horizon));
-  const trainingNote = node('p', 'Đang đọc kết quả huấn luyện và thử nghiệm.');
-  const futureSection = section('Dự báo trực tiếp từ mô hình mới', trainingNote);
+  const trainingNote = node('p', 'Đang cập nhật dữ liệu dự báo độ mặn.');
+  const futureSection = section('Thông tin dự báo', trainingNote);
   drawer.append(
     familySection, modelSection, futureSection,
     section('Công trình thủy lợi', gatesWrap, findGate, contribute),
@@ -189,7 +189,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   const ecDots = node('input'); ecDots.type = 'checkbox'; ecDots.addEventListener('change', () => setLayer('ecGates', ecDots.checked));
   const ecDotsLabel = node('label'); ecDotsLabel.append(ecDots, doc.createTextNode(' Màu mức EC tại cống (kịch bản tháng)'));
   drawer.lastElementChild.append(ecDotsLabel);
-  drawer.append(node('p', 'Triều FES2022b, lượng mưa, nhiệt độ và gió chi tiết theo từng trạm đã nằm ở panel Chi tiết trạm & Kho dữ liệu phía dưới bản đồ.', 'research-small'));
+  drawer.append(node('p', 'Biểu đồ độ mặn, thủy triều, mưa, gió chi tiết theo từng trạm nằm ở mục Chi tiết trạm bên dưới bản đồ.', 'research-small'));
   scene.append(bar, drawer);
 
   for (const control of [basis, family, config, horizon]) {
@@ -202,8 +202,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     familySection.hidden = true;
     futureSection.hidden = !water || basis.value !== 'delivery';
     trainingNote.textContent = frame?.training?.status === 'TRAINED_AND_EVALUATED'
-      ? `${frame.model.family} đã huấn luyện mới; ${frame.training.artifact?.fit_rows || 0} mẫu đặc trưng (gồm tình huống thiếu lịch sử). Đã đánh giá riêng trên tập kiểm tra theo thời gian. Ngày tương lai dự báo trực tiếp; ngày quá khứ hiển thị kết quả mô hình, không bị số đo ghi đè.`
-      : 'Đang chờ gói mô hình huấn luyện mới hoàn tất; không lấy số đo thay cho dự báo.';
+      ? 'Dự báo độ mặn 7 ngày tới theo từng trạm, tách riêng với số liệu quan trắc thực tế để người dân và cán bộ vận hành cống dễ theo dõi.'
+      : 'Đang cập nhật dữ liệu dự báo độ mặn; không lấy số ước tính thay cho số đo thực tế.';
     modeLabel.hidden = !water || Boolean(frame && !frame.observation_date);
     stationLabel.hidden = !water;
     scopeGroup.hidden = !water;

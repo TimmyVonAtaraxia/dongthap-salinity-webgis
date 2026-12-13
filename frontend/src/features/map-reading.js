@@ -228,6 +228,20 @@ export function splitStationPickerGroups(stations = []) {
   secondary.sort(byName);
   return { primary, secondary };
 }
+export function sortStationsByCoverage(stations = []) {
+  return [...(stations || [])].sort((a, b) => {
+    const locA = a?.location ? 0 : 1, locB = b?.location ? 0 : 1;
+    if (locA !== locB) return locA - locB;
+    const readyA = isPresentationStation(a) ? 0 : 1, readyB = isPresentationStation(b) ? 0 : 1;
+    if (readyA !== readyB) return readyA - readyB;
+    const daysDiff = (b?.days || 0) - (a?.days || 0);
+    if (daysDiff !== 0) return daysDiff;
+    const kmA = Number.isFinite(a?.chainage_km) ? a.chainage_km : 999;
+    const kmB = Number.isFinite(b?.chainage_km) ? b.chainage_km : 999;
+    if (kmA !== kmB) return kmA - kmB;
+    return String(a?.name || a?.station_id || '').localeCompare(String(b?.name || b?.station_id || ''), 'vi');
+  });
+}
 export function shouldHideSupplementInForecast(station, frame, selectedId = null, showSupplements = false) {
   if (!station?.supplement || showSupplements) return false;
   if (selectedId && selectedId === station.station_id) return false;

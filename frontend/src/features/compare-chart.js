@@ -1,4 +1,6 @@
 // Observed, stored out-of-sample predictions and hindcast of one station, rendered as a readable interactive chart.
+import { plotPointerRatio } from './station-page-model.js';
+
 const day = stamp => Date.parse(`${stamp}T00:00:00Z`);
 const fmt = (value, digits = 2) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
 
@@ -190,10 +192,12 @@ export function compareChart(doc, data) {
   tip.hidden = true;
   const cursor = add('line', { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, stroke: '#0f172a', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
   const hit = add('rect', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: 'transparent' });
-  hit.addEventListener('pointermove', ev => {
+  svg.addEventListener('pointermove', ev => {
     if (!timeline.length) return;
-    const rect = svg.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
+    const rect = hit.getBoundingClientRect();
+    const ratio = plotPointerRatio(ev.clientX, ev.clientY, rect);
+    if (ratio === null) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
+    const px = M.l + ratio * (W - M.l - M.r);
     let best = timeline[0], bestDist = Infinity;
     for (const item of timeline) {
       const dist = Math.abs(x(item.d) - px);
@@ -216,9 +220,12 @@ export function compareChart(doc, data) {
     }
     tip.replaceChildren(...nodes);
     tip.hidden = false;
-    tip.style.left = `${Math.min(68, Math.max(6, (cx / W) * 100))}%`;
+    const wrapRect = wrap.getBoundingClientRect();
+    const xRatio = (cx - M.l) / Math.max(1, W - M.l - M.r);
+    const tipPct = ((rect.left - wrapRect.left + xRatio * rect.width) / Math.max(1, wrapRect.width)) * 100;
+    tip.style.left = `${Math.min(68, Math.max(6, tipPct))}%`;
   });
-  hit.addEventListener('pointerleave', () => {
+  svg.addEventListener('pointerleave', () => {
     cursor.setAttribute('visibility', 'hidden');
     tip.hidden = true;
   });

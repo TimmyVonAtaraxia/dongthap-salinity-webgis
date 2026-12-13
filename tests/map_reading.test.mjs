@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, quantityLabel, splitStationPickerGroups, shouldHideSupplementInForecast, isPresentationStation, shouldShowStationOnMap, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from '../frontend/src/features/map-reading.js';
+import { stationReading, interpolationReading, stationPageUrl, popupGroups, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, quantityLabel, splitStationPickerGroups, sortStationsByCoverage, shouldHideSupplementInForecast, isPresentationStation, shouldShowStationOnMap, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from '../frontend/src/features/map-reading.js';
 import { dailyProfileData } from '../frontend/src/features/river-profile.js';
 
 const station = { station_id: 'A', name: 'Trạm A' };
@@ -262,4 +262,14 @@ test('sovereignty labels include Hoang Sa, Truong Sa and Bien Dong with zoom <= 
   assert.equal(byId.get('bien_dong')?.text, 'Biển Đông');
   assert.ok(byId.get('hoang_sa').lat > 15 && byId.get('hoang_sa').lon > 110);
   assert.ok(byId.get('truong_sa').lat < 12 && byId.get('truong_sa').lon > 112);
+});
+
+test('sortStationsByCoverage orders geolocated ready stations by coverage days descending then chainage', () => {
+  const ordered = sortStationsByCoverage([
+    { station_id: 'NO_LOC', name: 'A', location: null, days: 999, presentation_ready: false },
+    { station_id: 'SP', name: 'B', location: { lat: 10, lon: 106 }, days: 20, presentation_ready: false },
+    { station_id: 'MID', name: 'C', location: { lat: 10, lon: 106 }, days: 500, chainage_km: 19, presentation_ready: true },
+    { station_id: 'TOP', name: 'D', location: { lat: 10, lon: 106 }, days: 1200, chainage_km: 2, presentation_ready: true },
+  ]);
+  assert.deepEqual(ordered.map(s => s.station_id), ['TOP', 'MID', 'SP', 'NO_LOC']);
 });

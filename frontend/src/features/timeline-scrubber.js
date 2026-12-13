@@ -191,9 +191,10 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   function frameStatus(frame) {
     const ecConversionNote = state.unit === 'ec' ? ' EC hiển thị được quy đổi tham khảo từ độ mặn (0,0064 g/L = 1 mS/m).' : '';
     if (frame.value_basis === 'delivery' && frame.training?.status === 'TRAINED_AND_EVALUATED') {
-      const score = frame.training.scores?.find(s => s.split === 'test' && s.scenario === 'NATURAL');
-      const paired = frame.training.paired_test;
-      return `${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${frame.delivery_kind === 'FUTURE_FORECAST' ? 'Dự báo' : 'Ước lượng quá khứ'} từ ${frame.model.family}. Bấm trạm để xem giá trị, nguồn và loại ước lượng. ${frame.forecast.nature}${score ? ` Sai số kiểm tra mô hình: ${num(score.station_macro_MAE)} g/L.` : ''}${paired && paired.model_macro_MAE >= paired.persistence_macro_MAE ? ' Mô hình thử nghiệm chưa vượt mốc giữ số đo gần nhất.' : ''}${ecConversionNote}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
+      const statusTxt = frame.delivery_kind === 'FUTURE_FORECAST'
+        ? 'Dự báo độ mặn tham khảo. Bấm vào từng trạm để xem diễn biến và khung giờ nước ngọt; nên đo kiểm tra thực tế tại cống trước khi lấy nước.'
+        : 'Ước tính độ mặn từ mô hình (tách riêng với số đo thực tế). Bấm vào từng trạm để đối chiếu chi tiết.';
+      return `${frame.observation_date} · ${typeLabel(frame.observation_type)} · ${statusTxt}${ecConversionNote}${frame.values_withheld ? ' Một số số liệu chỉ hiển thị cho tài khoản cán bộ.' : ''}`;
     }
     if (frame.value_basis === 'observed' && frame.daily_station_observations?.length) return `Số đo ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}. Bấm trạm để đọc giá trị và nguồn; bật Nội suy để xem đoạn sông đủ điều kiện.${ecConversionNote}${frame.values_withheld ? ' Một số giá trị hạn chế công bố.' : ''}`;
     if (frame.observation_date && !frame.daily_station_observations?.length && frame.delivery_kind !== 'FUTURE_FORECAST') return `Ngày ${frame.observation_date} · ${typeLabel(frame.observation_type)}: chưa có số đo hoặc ước tính bổ khuyết trong phạm vi mô hình đã kiểm tra. Chọn ngày khác.`;

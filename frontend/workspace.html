@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="WebGIS Đồng Tháp: quan sát EC trên sông Tiền, kênh có cống, dự báo theo tháng và nguồn dữ liệu nghiên cứu.">
+    <meta name="description" content="WebGIS Đồng Tháp: giám sát độ mặn Sông Tiền, dự báo ngày và sóng 2 giờ theo pha triều trên nền tảng PostgreSQL/PostGIS bảo mật RLS.">
     <meta name="theme-color" content="#fcfefe">
     <title>WebGIS Đồng Tháp · Không gian làm việc</title>
     <link rel="icon" href="data:,">
@@ -60,19 +60,19 @@
           <small>Tuyến Sông Tiền &amp; nhánh liên quan</small>
         </article>
         <article>
-          <span>Dự báo đỉnh ngày (Tầng 1)</span>
+          <span>Dự báo độ mặn ngày</span>
           <strong>Hôm nay + 7 ngày</strong>
-          <small>Random Forest · Triều FES2022b + Open-Meteo</small>
+          <small>Cảnh báo sớm theo trạm dọc Sông Tiền</small>
         </article>
         <article>
-          <span>Dự báo sóng 2 giờ (Tầng 2)</span>
-          <strong>3 trạm</strong>
-          <small>Vàm Kênh · Hòa Bình · An Định (12 mốc giờ lẻ)</small>
+          <span>Diễn biến theo giờ (2h)</span>
+          <strong>3 trạm cửa sông</strong>
+          <small>Vàm Kênh · Hòa Bình · An Định (xem khung giờ lấy nước ngọt)</small>
         </article>
         <article>
-          <span>Khí tượng &amp; gió bản đồ</span>
-          <strong>Trực tiếp</strong>
-          <small>Open-Meteo Forecast API · Cập nhật 15 phút</small>
+          <span>Thời tiết &amp; gió bản đồ</span>
+          <strong>Cập nhật trực tiếp</strong>
+          <small>Nhiệt độ, mưa, gió làm mới mỗi 15 phút</small>
         </article>
       </section>
       <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
@@ -84,7 +84,7 @@
       <section data-view="observations" id="observations" class="section">
         <div class="section-title">
           <div>
-            <h2 id="mapQuantityHeading">EC tại trạm và dọc sông</h2>
+            <h2 id="mapQuantityHeading">Độ mặn tại trạm và dọc sông</h2>
           </div>
           <span class="subtle">Sông Tiền · Quan trắc &amp; dự báo ngày</span>
         </div>

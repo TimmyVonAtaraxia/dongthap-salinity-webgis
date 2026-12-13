@@ -126,3 +126,11 @@ export function segments(points) {
   if (current.length) runs.push(current);
   return { segments: runs, gaps };
 }
+
+// Horizontal pointer ratio [0, 1] over the actual rendered plot rect (ignores SVG letterbox margins).
+export function plotPointerRatio(clientX, clientY, plotRect, padX = 12, padY = 8) {
+  if (!plotRect || plotRect.width <= 0) return null;
+  if (clientX < plotRect.left - padX || clientX > plotRect.right + padX) return null;
+  if (clientY < plotRect.top - padY || clientY > plotRect.bottom + padY) return null;
+  return Math.min(1, Math.max(0, (clientX - plotRect.left) / plotRect.width));
+}

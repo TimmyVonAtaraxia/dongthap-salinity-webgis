@@ -362,7 +362,11 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     stationResearch.closePanel?.();
     const sd = document.getElementById('stationDetails'); if (sd) sd.open = false;
     readingStation = station;
+    stationResearch.setSelected?.(station.station_id);
     if (!showAllStations) dailyStations.setAllowedStations(readyStationIds(), station.station_id);
+    if (stationDock.isOpen?.() && stationDock.getActiveId?.() !== station.station_id) {
+      stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
+    }
     const reqId = ++readingRequestId;
     readingCard.hidden = false;
     window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: station.station_id } }));
@@ -372,6 +376,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     close.addEventListener('click', () => {
       readingStation = null;
       readingCard.hidden = true;
+      stationResearch.setSelected?.(null);
       window.dispatchEvent(new CustomEvent('workspace:active-station-changed', { detail: { station_id: null } }));
     });
     const headRow = node('div', undefined, 'map-reading-head');
@@ -447,7 +452,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
     const place = station.location || station.display_location;
-    if (move && place) map.getView().animate({ center: fromLonLat([place.lon, place.lat]), zoom: Math.max(11, map.getView().getZoom()), duration: 350 });
+    if (move && place) map.getView().animate({ center: fromLonLat([place.lon, place.lat]), zoom: Math.max(11.5, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
     const catalogStations = stationResearch.getStations();
@@ -462,7 +467,10 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     window.dispatchEvent(new CustomEvent('workspace:catalog-stations-ready', { detail: { stations: catalogStations } }));
   });
   window.addEventListener('workspace:read-station', event => {
-    const open = () => readStation(stationResearch.getStations().find(s => s.station_id === event.detail.station_id), true);
+    const open = () => {
+      const resolved = resolveCatalogStation(event.detail?.station_id, stationResearch.getStations());
+      if (resolved) readStation(resolved, true);
+    };
     if (stationResearch.getStations().length) open();
     else stationResearch.ready?.then(open);
   });
@@ -845,7 +853,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       readStation(resolved, move);
       return true;
     },
-    closeReadingCard() { readingStation = null; readingCard.hidden = true; },
+    closeReadingCard() { readingStation = null; readingCard.hidden = true; stationResearch.setSelected?.(null); },
     focusSite(code) {
       const feature = collection.features?.find(f => f.properties.site_code === code);
       const coords = feature?.geometry?.coordinates;

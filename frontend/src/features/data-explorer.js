@@ -46,7 +46,7 @@ export function createDataExplorer(host) {
   const root = node('div', undefined, 'de-root');
   root.append(
     node('h2', 'Kho dữ liệu dùng chung (Self-Service Data Explorer)'),
-    node('p', 'Truy cập, lọc nhiều trạm cùng lúc và tải về dữ liệu sạch đã chuẩn hóa (độ mặn g/L & EC, dự báo RF, triều FES2022b, khí tượng Open-Meteo theo tọa độ) để tự phân tích báo cáo hoặc huấn luyện mô hình (LSTM, XGBoost, tương quan).', 'station-small'),
+    node('p', 'Tra cứu, lọc dữ liệu nhiều trạm cùng lúc (độ mặn, dự báo, thủy triều, thời tiết) và xuất CSV/Excel phục vụ theo dõi và vận hành cống.', 'station-small'),
   );
 
   // ---- Use-case scenario bar (Self-Service)

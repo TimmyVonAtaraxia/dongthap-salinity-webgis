@@ -14,13 +14,14 @@ import {
   monthRange,
   paginateRows,
   periodRange,
+  plotPointerRatio,
   segments,
   seriesQuery,
   shiftRange,
   spanDays,
   unitFrames,
 } from './station-page-model.js';
-import { splitStationPickerGroups, stationOptionLabel } from './map-reading.js';
+import { sortStationsByCoverage, splitStationPickerGroups, stationOptionLabel } from './map-reading.js';
 
 // Station data panel & standalone page: 4-layer RYNAN-inspired layout + Continuous Data Explorer.
 // Everything shown comes from /station-research/stations/{id}/*; no value is invented on missing days.
@@ -84,11 +85,28 @@ function select(options, value, label) {
 function badge(text, tone = 'muted') {
   return node('span', text, `st-badge st-badge-${tone}`);
 }
+function fmtStampVi(raw) {
+  if (!raw) return '—';
+  const s = String(raw);
+  const d = /^\d{4}-\d{2}-\d{2}/.test(s) ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : s;
+  return s.length >= 16 && s[10] === 'T' ? `${d} ${s.slice(11, 16)}` : d;
+}
+function isTideVar(item) {
+  return ['tide_max', 'tide_range', 'tide_hourly'].includes(item.variable);
+}
 function roleTag(item) {
-  if (item.direct_daily_v2_input) return Object.assign(badge('Đầu vào mô hình', 'input'), { title: 'Đầu vào mô hình RF DIRECT_DAILY_V2' });
-  if (item.scientific_group === 'MODEL_OUTPUT') return Object.assign(badge('Dự báo mô hình', 'model'), { title: 'Mô hình dự báo ngày RF DIRECT_DAILY_V2' });
-  if (item.scientific_group === 'METEO_REFERENCE') return Object.assign(badge('Khí tượng tham khảo', 'ref'), { title: 'Nguồn khí tượng Open-Meteo' });
-  return badge('Thủy văn tham khảo', 'muted');
+  if (item.variable === 'rf_today' || item.scientific_group === 'MODEL_OUTPUT') return badge('Dự báo', 'model');
+  if (item.availability === 'LIVE') return badge('Trực tiếp', 'ok');
+  if (isTideVar(item)) return badge('Thủy triều', 'info');
+  if (item.kind === 'MEASURED') return badge('Thực đo', 'input');
+  return badge('Tham khảo', 'muted');
+}
+function originTag(item) {
+  if (item.variable === 'rf_today' || item.scientific_group === 'MODEL_OUTPUT') return 'Dự báo tham khảo';
+  if (item.availability === 'LIVE') return 'Cập nhật trực tiếp';
+  if (isTideVar(item)) return 'Triều thiên văn';
+  if (item.kind === 'MEASURED') return 'Bản tin quan trắc';
+  return 'Tham khảo';
 }
 function formatLatestValue(item) {
   if (item.variable === 'meteo_wind_dir') return formatWindDir(item.value);
@@ -138,7 +156,7 @@ function kpiHeader(info, latest) {
   const metaRow = node('div', undefined, 'station-title-row');
   metaRow.append(
     titleEl,
-    badge(s.chainage_km != null ? `Chainage: ${fmt(s.chainage_km, 2)} km từ cửa` : 'Chưa có chainage km', 'info'),
+    ...(s.chainage_km != null ? [badge(`Cách cửa biển ${fmt(s.chainage_km, 2)} km`, 'info')] : []),
     ...(s.lat != null && s.lon != null ? [badge(`${Number(s.lat).toFixed(4)}°N, ${Number(s.lon).toFixed(4)}°E`, 'muted')] : []),
     ...(s.branch ? [badge(s.branch, 'muted')] : []),
   );
@@ -147,10 +165,14 @@ function kpiHeader(info, latest) {
   const bigNum = node('strong', primaryVal != null ? fmt(primaryVal, 2) : '--', `st-kpi-value tone-${isStaleObs ? 'stale' : salinityTone(primaryVal)}`);
   readoutRow.append(bigNum, node('span', 'g/L', 'st-kpi-unit'));
 
-  const ageText = nr.latest_observed_age_days != null ? ` · cách ${nr.latest_observed_age_days} ngày` : '';
+  const ageLine = nr.latest_observed_age_days != null
+    ? (nr.latest_observed_age_days === 0
+      ? 'Bản tin mới nhất hôm nay'
+      : `Bản tin gần nhất cách ${nr.latest_observed_age_days} ngày`)
+    : 'Số liệu theo bản tin quan trắc';
   const honestyText = hasObs
-    ? `Đo thực tế gần nhất: ${nr.latest_observed_salinity_date || '—'}${ageText} (không giả lập cảm biến live)`
-    : `Đo thực tế gần nhất: chưa có bản tin công khai${nr.latest_observed_salinity_date ? ` (${nr.latest_observed_salinity_date})` : ''}`;
+    ? ageLine
+    : `Chưa có bản tin công khai${nr.latest_observed_salinity_date ? ` (${nr.latest_observed_salinity_date})` : ''}`;
 
   const pillRow = node('div', undefined, 'station-nrt-pills');
   if (isStaleObs) pillRow.append(badge(`Dữ liệu cũ (cách ${nr.latest_observed_age_days} ngày) · không phải hiện tại`, 'warn'));
@@ -214,11 +236,10 @@ function sparkline(points) {
 
 function latestCards(latest) {
   const section = node('section', undefined, 'station-latest');
-  const nr = latest.near_realtime_summary || {};
   const banner = node('div', undefined, 'station-honesty-banner');
   banner.append(
-    node('strong', `Chi tiết Near Real-time & dự báo hôm nay (${latest.today})`),
-    node('p', nr.honesty_note || latest.note, 'station-small'),
+    node('strong', `Tổng hợp tình hình & dự báo hôm nay (${fmtStampVi(latest.today)})`),
+    node('p', 'Độ mặn thực đo theo bản tin gần nhất, kết hợp dự báo độ mặn hôm nay, mực thủy triều và thời tiết hiện tại; nên đo kiểm tra thực tế tại cống trước khi lấy nước.', 'station-small'),
   );
   section.append(banner);
 
@@ -229,19 +250,23 @@ function latestCards(latest) {
     for (const item of group.items) {
       const row = node('div', undefined, `station-item status-${item.status.toLowerCase()}`);
       const top = node('div', undefined, 'station-item-head');
-      top.append(node('span', item.label, 'station-item-label'), roleTag(item));
+      const itemLabel = item.variable === 'rf_today' ? 'Độ mặn dự báo hôm nay' : item.label;
+      top.append(node('span', itemLabel, 'station-item-label'), roleTag(item));
       row.append(top);
       if (item.status === 'AVAILABLE') {
         const ageNote = item.age_days != null ? ` · cách ${item.age_days} ngày` : '';
         row.append(
           node('strong', formatLatestValue(item)),
-          node('small', `${item.time}${ageNote} · ${item.source} · ${KIND[item.kind] || item.kind} · ${AVAILABILITY[item.availability] || item.availability}`),
+          node('small', `${fmtStampVi(item.time)}${ageNote} · ${originTag(item)}`),
         );
         if (item.hourly?.length > 1) row.append(sparkline(item.hourly));
       } else {
+        const reason = item.reason && item.reason.includes('DIRECT_DAILY_V2')
+          ? 'Trạm chưa có dữ liệu dự báo.'
+          : item.reason;
         row.append(
           node('strong', item.status === 'WITHHELD' ? 'Hạn chế công bố' : 'Chưa có số liệu'),
-          ...(item.reason ? [node('small', item.reason)] : []),
+          ...(reason ? [node('small', reason)] : []),
         );
       }
       card.append(row);
@@ -324,10 +349,10 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
   const tip = node('div', undefined, 'st-tip'); tip.hidden = true;
   const cursor = add('line', { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, stroke: '#0f172a', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
   const hit = add('rect', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: 'transparent' });
-  hit.addEventListener('pointermove', ev => {
-    const rect = svg.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
-    const ratio = Math.min(1, Math.max(0, (px - M.l) / Math.max(1, W - M.l - M.r)));
+  svg.addEventListener('pointermove', ev => {
+    const rect = hit.getBoundingClientRect();
+    const ratio = plotPointerRatio(ev.clientX, ev.clientY, rect);
+    if (ratio === null) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
     const idx = Math.round(ratio * (n - 1));
     const r = rows[idx];
     if (!r) return;
@@ -345,9 +370,12 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
       node('span', `Triều Max: ${fmt(r.tide_max_peak_cm, 1)} cm · Mưa: ${fmt(r.precip_total_mm, 1)} mm · Nhiệt: ${fmt(r.temp_avg_c, 1)} °C`),
     );
     tip.hidden = false;
-    tip.style.left = `${Math.min(72, Math.max(6, (x(idx) / W) * 100))}%`;
+    const wrapRect = wrap.getBoundingClientRect();
+    const xRatio = n <= 1 ? 0.5 : idx / (n - 1);
+    const tipPct = ((rect.left - wrapRect.left + xRatio * rect.width) / Math.max(1, wrapRect.width)) * 100;
+    tip.style.left = `${Math.min(72, Math.max(6, tipPct))}%`;
   });
-  hit.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  svg.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
 
   const legend = node('div', undefined, 'st-chart-legend');
   legend.append(
@@ -428,19 +456,22 @@ function continuousDriverChart(rows, tabKey) {
   const tip = node('div', undefined, 'st-tip'); tip.hidden = true;
   const cursor = add('line', { x1: M.l, x2: M.l, y1: M.t, y2: H - M.b, stroke: '#0f172a', 'stroke-width': 1, 'stroke-dasharray': '3 3', visibility: 'hidden' });
   const hit = add('rect', { x: M.l, y: M.t, width: W - M.l - M.r, height: H - M.t - M.b, fill: 'transparent' });
-  hit.addEventListener('pointermove', ev => {
-    const rect = svg.getBoundingClientRect();
-    const px = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
-    const ratio = Math.min(1, Math.max(0, (px - M.l) / Math.max(1, W - M.l - M.r)));
+  svg.addEventListener('pointermove', ev => {
+    const rect = hit.getBoundingClientRect();
+    const ratio = plotPointerRatio(ev.clientX, ev.clientY, rect);
+    if (ratio === null) { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; return; }
     const idx = Math.round(ratio * (n - 1));
     const r = rows[idx];
     if (!r) return;
     cursor.setAttribute('x1', String(x(idx))); cursor.setAttribute('x2', String(x(idx))); cursor.setAttribute('visibility', 'visible');
     tip.replaceChildren(node('strong', r.bucket_date), node('span', cfg.tipExtra(r)));
     tip.hidden = false;
-    tip.style.left = `${Math.min(72, Math.max(6, (x(idx) / W) * 100))}%`;
+    const wrapRect = wrap.getBoundingClientRect();
+    const xRatio = n <= 1 ? 0.5 : idx / (n - 1);
+    const tipPct = ((rect.left - wrapRect.left + xRatio * rect.width) / Math.max(1, wrapRect.width)) * 100;
+    tip.style.left = `${Math.min(72, Math.max(6, tipPct))}%`;
   });
-  hit.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
+  svg.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
 
   const tabMeta = PARAM_TABS.find(t => t[0] === tabKey);
   const legend = node('div', undefined, 'st-chart-legend');
@@ -785,22 +816,10 @@ function intradayWaveSection() {
       const fwText = data.freshwater_windows?.length
         ? data.freshwater_windows.join(', ')
         : 'Chưa có mốc < 1,0 g/L';
-      const v23 = data.validation_2023 || {};
-      const valLabel = data.mode === 'DIRECT_TRAINED'
-        ? (Number.isFinite(v23.end_to_end_d1_mae_g_L)
-            ? `MAE test 2023: ${fmt(v23.end_to_end_d1_mae_g_L, 2)} g/L (hình sóng: ${fmt(v23.oracle_saline_mae_g_L, 2)})`
-            : null)
-        : (Number.isFinite(v23.loso_hoabinh_mae_g_L)
-            ? `MAE kiểm định chéo Hòa Bình 2023: ${fmt(v23.loso_hoabinh_mae_g_L, 2)} g/L`
-            : null);
-      const issueNote = data.issue_date
-        ? `Mốc Tầng 1: ${data.issue_date.slice(8)}/${data.issue_date.slice(5, 7)}${data.own_history_missing ? ' · thiếu bản tin mặn >7 ngày' : ''}`
-        : null;
       meta.append(
-        node('span', `Đỉnh Tầng 1: ${fmt(data.stage1_peak_g_L, 2)} g/L (${data.peak_source === 'INTERPOLATED_DAILY_PEAK2' ? 'nội suy tuyến' : 'trực tiếp RF'})`),
-        node('span', `Cửa sổ ngọt (< 1 g/L): ${fwText}`),
-        ...(valLabel ? [node('span', valLabel)] : []),
-        ...(issueNote ? [node('span', issueNote)] : []),
+        node('span', `Đỉnh mặn dự báo: ${fmt(data.stage1_peak_g_L, 2)} g/L`),
+        node('span', `Khung giờ nước ngọt (< 1 g/L): ${fwText}`),
+        ...(data.own_history_missing ? [node('span', 'Lưu ý: trạm thiếu bản tin đo gần nhất >7 ngày')] : []),
       );
 
       const pts = data.points;
@@ -840,7 +859,7 @@ function intradayWaveSection() {
         const cx = xAt(i), cy = yS(p.salinity_g_L);
         const dot = svgEl('circle', { cx, cy, r: 3.5, fill: p.salinity_g_L < 1.0 ? '#0f766e' : '#b91c1c', stroke: '#fff', 'stroke-width': 1 });
         const tip = svgEl('title');
-        tip.textContent = `${p.time}: ${fmt(p.salinity_g_L, 2)} g/L (tỷ lệ ${fmt(p.ratio, 2)}, triều ${fmt(p.tide_cm, 0)} cm)`;
+        tip.textContent = `${p.time}: ${fmt(p.salinity_g_L, 2)} g/L · mực triều ${fmt(p.tide_cm, 0)} cm`;
         dot.append(tip);
         svg.append(dot);
         if (i % 2 === 0 || i === pts.length - 1) {
@@ -850,8 +869,8 @@ function intradayWaveSection() {
         }
       });
 
-      const legend = node('p', 'Đường đỏ liền: mặn 2h dự báo (g/L) · Đường xám đứt: mực triều FES_CUA_TIEU · Vùng xanh: < 1,0 g/L', 'station-small');
-      const note = node('p', data.honesty_note || '', 'station-small');
+      const legend = node('p', 'Đường đỏ liền: độ mặn dự báo (g/L) · Đường xám đứt: mực thủy triều · Vùng xanh: dưới 1,0 g/L (ngưỡng xem xét lấy nước)', 'station-small');
+      const note = node('p', 'Đường cong ước tính theo chu kỳ triều để tham khảo; cần đo kiểm tra độ mặn thực tế tại cống trước khi mở lấy nước.', 'station-small');
       wrap.replaceChildren(head, meta, svg, legend, note);
     } catch {
       wrap.hidden = true;
@@ -940,9 +959,18 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
 
   const stationList = (catalogStations && catalogStations.length ? catalogStations : [info.station]);
   const { primary, secondary } = splitStationPickerGroups(stationList);
+  const sortedPrimary = sortStationsByCoverage(primary);
+  const sortedSecondary = sortStationsByCoverage(secondary);
+  const showAllPicker = standalone || Boolean(mountOptions.showAllStations);
+  const shownSecondary = showAllPicker
+    ? sortedSecondary
+    : sortedSecondary.filter(s => s.station_id === stationId);
   const stationPicker = node('select'); stationPicker.setAttribute('aria-label', 'Đổi nhanh sang trạm khác');
   if (!standalone) stationPicker.id = 'stationDockPicker';
-  for (const [label, list] of [['Trạm đủ dữ liệu', primary], ['Trạm ít dữ liệu & điểm bổ sung', secondary]]) {
+  for (const [label, list] of [
+    ['Trạm đủ dữ liệu', sortedPrimary],
+    [showAllPicker ? 'Trạm ít dữ liệu & điểm bổ sung' : 'Trạm đang xem', shownSecondary],
+  ]) {
     if (!list.length) continue;
     const grp = node('optgroup'); grp.label = label;
     for (const s of list) {

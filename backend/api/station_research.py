@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from backend.auth.current_user import AuthenticatedUser, read_optional_user, require_role
 from backend.auth.roles import Role
+from backend.repositories import salinity_warehouse
 from backend.services import data_explorer, intraday_forecast, map_factors, research_forecast, station_page, tien_river_analysis
 from backend.services import station_research as research
 
@@ -70,10 +71,11 @@ def station_page_series(station_id: str, internal: Internal, date_from: Day, dat
 
 
 @router.get('/stations/{station_id}/series.csv')
-def station_page_csv(station_id: str, internal: Internal, _staff: StaffOnly, date_from: Day, date_to: Day, vars: VarList = 'salinity',
+def station_page_csv(station_id: str, internal: Internal, staff: StaffOnly, date_from: Day, date_to: Day, vars: VarList = 'salinity',
                      resolution: Resolution = 'auto', statistic: Statistic = 'at_07h'):
     result = station_page.series(station_id, internal, vars, date_from, date_to, resolution, statistic)
     name = station_page.csv_filename(station_id, date_from, date_to, result['resolution'])
+    salinity_warehouse.audit_access(staff.username, 'EXPORT_CSV', 'dss_reference.salinity_daily_obs', f'{station_id}:{date_from}:{date_to}')
     return Response(station_page.series_csv(result, internal), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'})
 
@@ -97,7 +99,7 @@ def station_continuous_dataset(
 def station_continuous_csv(
     station_id: str,
     internal: Internal,
-    _staff: StaffOnly,
+    staff: StaffOnly,
     date_from: Day | None = None,
     date_to: Day | None = None,
     resolution: ContinuousResolution = 'day',
@@ -105,6 +107,7 @@ def station_continuous_csv(
 ):
     result = station_page.continuous_dataset(station_id, internal, date_from, date_to, resolution, statistic)
     name = f"{station_id}_{result['date_from']}_{result['date_to']}_{result['resolution']}_continuous.csv"
+    salinity_warehouse.audit_access(staff.username, 'EXPORT_CSV', 'dss_reference.salinity_daily_obs', f"{station_id}:{result['date_from']}:{result['date_to']}")
     return Response(
         station_page.continuous_dataset_csv_bytes(result),
         media_type='text/csv; charset=utf-8',
@@ -270,7 +273,7 @@ def data_explorer_query(
 @router.get('/data-explorer/export.csv')
 def data_explorer_export_csv(
     internal: Internal,
-    _staff: StaffOnly,
+    staff: StaffOnly,
     stations: StationList = None,
     date_from: Day | None = None,
     date_to: Day | None = None,
@@ -280,6 +283,7 @@ def data_explorer_export_csv(
 ):
     payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
     name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.csv"
+    salinity_warehouse.audit_access(staff.username, 'EXPORT_CSV', 'dss_reference.salinity_daily_obs', f"explorer:{payload['date_from']}:{payload['date_to']}:{len(payload['station_ids'])}st")
     return Response(
         data_explorer.export_csv_bytes(payload),
         media_type='text/csv; charset=utf-8',
@@ -290,7 +294,7 @@ def data_explorer_export_csv(
 @router.get('/data-explorer/export.xlsx')
 def data_explorer_export_xlsx(
     internal: Internal,
-    _staff: StaffOnly,
+    staff: StaffOnly,
     stations: StationList = None,
     date_from: Day | None = None,
     date_to: Day | None = None,
@@ -300,6 +304,7 @@ def data_explorer_export_xlsx(
 ):
     payload = data_explorer.query_dataset(internal, stations, date_from, date_to, resolution, statistic, row_filter, for_export=True)
     name = f"webgis_kho_du_lieu_{payload['date_from']}_{payload['date_to']}_{payload['resolution']}.xlsx"
+    salinity_warehouse.audit_access(staff.username, 'EXPORT_XLSX', 'dss_reference.salinity_daily_obs', f"explorer:{payload['date_from']}:{payload['date_to']}:{len(payload['station_ids'])}st")
     return Response(
         data_explorer.export_xlsx_bytes(payload),
         media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

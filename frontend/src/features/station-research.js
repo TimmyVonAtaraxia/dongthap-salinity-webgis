@@ -261,7 +261,13 @@ export function createStationResearch(map, target, externalLayers = {}) {
       const style = frame?.observation_date
         ? new Style({image:new Circle({radius:subtleExtra ? 3.5 : (missing ? 4.5 : 6.5),fill:new Fill({color:missing?'#cbd5e1':color}),stroke:new Stroke({color:'#ffffff',width:(missing || subtleExtra)?1.2:2.2})})})
         : (subtleExtra ? greyStyle() : stationStyle(station.location.coordinate_quality));
-      if (selected === station.station_id) style.setText(new Text({ text: station.name, offsetY: -15, font: '600 12px "Be Vietnam Pro", "Inter", system-ui, sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: 'rgba(255,255,255,0.96)', width: 3.5 }) }));
+      if (selected === station.station_id) {
+        const halo = new Feature({ geometry: new Point(fromLonLat([station.location.lon, station.location.lat])) });
+        halo.setStyle(new Style({ zIndex: 1, image: new Circle({ radius: 12, fill: new Fill({ color: 'rgba(15,118,110,0.16)' }), stroke: new Stroke({ color: '#0f766e', width: 3.5 }) }) }));
+        sources.stations.addFeature(halo);
+        style.setZIndex(2);
+        style.setText(new Text({ text: station.name, offsetY: -16, font: '600 12px "Be Vietnam Pro", "Inter", system-ui, sans-serif', fill: new Fill({ color: '#0f172a' }), stroke: new Stroke({ color: 'rgba(255,255,255,0.96)', width: 3.5 }) }));
+      }
       feature.setStyle(style);
       sources.stations.addFeature(feature);
     }
@@ -422,6 +428,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
     stationAt(event) { return map.forEachFeatureAtPixel(event.pixel, f => f.get('researchStation') || f.get('forecastStation') || null,
       { layerFilter: layer => [layers.stations, layers.anchors, layers.forecast].includes(layer), hitTolerance: 8 }); },
     setFrame(value) { frame = value; render(); updateCounter(); },
+    setSelected(id) { selected = id || null; render(); },
     setShowAllStations,
     getShowAllStations() { return showAllStations; },
     setStationsVisible(visible) { layers.stations.setVisible(visible); layers.streaks.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },

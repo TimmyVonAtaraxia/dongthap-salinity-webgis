@@ -8,6 +8,7 @@ import { ecComparison, setECComparison, comparisonLines } from "../shared/ec-sce
 import { loadThresholdPresets, populateThresholdPresets, presetReference } from "../shared/threshold-presets.js";
 import { createTimelineScrubber, renderSpatialSummary } from "./timeline-scrubber.js";
 import { formatWater } from "../shared/simulation-display.js";
+import { isPresentationStation, sortStationsByCoverage } from './map-reading.js';
 import { createRiverProfile } from './river-profile.js';
 import { createObservationLoader } from '../shared/observation-contract.js';
 import { validPrediction } from '../shared/forecast-contract.js';
@@ -17,7 +18,7 @@ import { createForecastMapBridge, loadMultivariateForecastContext, forecastModel
   normalizeForecastContext, FORECAST_SPATIAL_DISCLAIMER } from '../shared/forecast-map-overlay.js';
 
 export function createObservations({ onForecast } = {}) {
-  const state = { collection: { features: [] }, catalogStations: [], selectedKey: null, summary: { sources: [] }, rows: [], shown: [], rowsStatus: 'idle', filterDirty: false };
+  const state = { collection: { features: [] }, catalogStations: [], selectedKey: null, showAllStations: false, summary: { sources: [] }, rows: [], shown: [], rowsStatus: 'idle', filterDirty: false };
   const loadRequests = createRequestGate();
   const stationLoader = createObservationLoader({
     onResult(result) {
@@ -42,6 +43,10 @@ export function createObservations({ onForecast } = {}) {
       state.site = null;
       map.select(null);
     }
+    renderStations();
+  });
+  window.addEventListener('workspace:station-scope-changed', event => {
+    state.showAllStations = Boolean(event.detail?.showAll);
     renderStations();
   });
   map.setGateVisible(false);
@@ -343,34 +348,39 @@ export function createObservations({ onForecast } = {}) {
   function renderStations() {
     const search = fold($("stationSearch").value);
     $("stationList").replaceChildren();
-    const catalogMatches = state.catalogStations
-      .filter(s => fold(`${s.name} ${s.station_id} ${s.branch || ''}`).includes(search))
-      .slice()
-      .sort((a, b) => (a.location ? 0 : 1) - (b.location ? 0 : 1) || a.name.localeCompare(b.name, 'vi'));
-    if (catalogMatches.length) {
-      $("stationList").append(node("p", "Trạm mặn & khí tượng (danh mục nghiên cứu)", "subtle station-list-heading"));
-      for (const s of catalogMatches) {
+    const matches = state.catalogStations.filter(s => fold(`${s.name} ${s.station_id} ${s.branch || ''}`).includes(search));
+    const ready = sortStationsByCoverage(matches.filter(isPresentationStation));
+    const extra = sortStationsByCoverage(matches.filter(s => !isPresentationStation(s)));
+    const appendCatalogGroup = (heading, list) => {
+      if (!list.length) return;
+      $("stationList").append(node("p", heading, "subtle station-list-heading"));
+      for (const s of list) {
         const active = state.selectedKey === s.station_id;
         const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
         button.type = "button";
         button.setAttribute("aria-pressed", String(active));
-        const meta = `${s.branch || 'Chưa rõ nhánh'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
+        const tags = [s.has_rf ? 'RF' : null, s.has_intraday_2h ? 'Sóng 2h' : null].filter(Boolean).join(' · ');
+        const meta = `${s.branch || 'Sông Tiền'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${tags ? ` · ${tags}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
         button.append(node("strong", s.name), node("small", meta));
         button.addEventListener("click", () => map.readStationById?.(s.station_id, true));
         $("stationList").append(button);
       }
-    }
-    const baseMatches = state.collection.features.filter(f2 => fold(`${f2.properties.site_name} ${f2.properties.site_code} ${f2.properties.provider || ''}`).includes(search));
-    if (baseMatches.length) {
-      $("stationList").append(node("p", "Điểm quan trắc gốc PostgreSQL (MRC / RIA2)", "subtle station-list-heading"));
-      for (const f of baseMatches) {
-        const p = f.properties, active = state.selectedKey === p.site_code;
-        const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
-        button.type = "button";
-        button.setAttribute("aria-pressed", String(active));
-        button.append(node("strong", p.site_name), node("small", `${p.provider} · ${p.observation_count} mẫu · ${dateOnly(p.last_observed_date)}`), node('span', formatWater(p.latest_ec_mS_m), 'station-water-value'));
-        button.addEventListener("click", () => selectStation(p.site_code, { userAction: true }));
-        $("stationList").append(button);
+    };
+    appendCatalogGroup(`Trạm đủ dữ liệu (${ready.length})`, ready);
+    if (state.showAllStations) {
+      appendCatalogGroup(`Trạm ít dữ liệu & điểm bổ sung (${extra.length})`, extra);
+      const baseMatches = state.collection.features.filter(f2 => fold(`${f2.properties.site_name} ${f2.properties.site_code} ${f2.properties.provider || ''}`).includes(search));
+      if (baseMatches.length) {
+        $("stationList").append(node("p", "Điểm lưu trữ lịch sử EC (MRC / RIA2)", "subtle station-list-heading"));
+        for (const f of baseMatches) {
+          const p = f.properties, active = state.selectedKey === p.site_code;
+          const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
+          button.type = "button";
+          button.setAttribute("aria-pressed", String(active));
+          button.append(node("strong", p.site_name), node("small", `${p.provider} · ${p.observation_count} mẫu · ${dateOnly(p.last_observed_date)}`), node('span', formatWater(p.latest_ec_mS_m), 'station-water-value'));
+          button.addEventListener("click", () => selectStation(p.site_code, { userAction: true }));
+          $("stationList").append(button);
+        }
       }
     }
     if (!$("stationList").children.length) {

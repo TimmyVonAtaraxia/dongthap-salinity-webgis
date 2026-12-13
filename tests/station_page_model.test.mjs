@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   chooseResolution, spanDays, monthRange, csvName, continuousCsvName, continuousQuery,
   formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange, effectiveAnchorDate,
-  PERIOD_PRESETS, periodRange, shiftRange, paginateRows,
+  PERIOD_PRESETS, periodRange, plotPointerRatio, shiftRange, paginateRows,
 } from '../frontend/src/features/station-page-model.js';
 
 test('auto resolution follows the span and whether any chosen variable has hourly data', () => {
@@ -89,4 +89,13 @@ test('periodRange, shiftRange with maxDate clamp, and paginateRows for 4-layer s
   const pOver = paginateRows(sample, 99, 25);
   assert.equal(pOver.page, 3);
   assert.equal(pOver.items.length, 10);
+});
+
+test('plotPointerRatio maps pointer on letterboxed SVG plot rect accurately to [0, 1]', () => {
+  const plotRect = { left: 220, right: 1020, top: 40, bottom: 320, width: 800 };
+  assert.equal(plotPointerRatio(620, 150, plotRect), 0.5);
+  assert.equal(plotPointerRatio(1020, 150, plotRect), 1);
+  assert.equal(plotPointerRatio(1030, 150, plotRect), 1);
+  assert.equal(plotPointerRatio(210, 150, plotRect), 0);
+  assert.equal(plotPointerRatio(1040, 150, plotRect), null);
 });

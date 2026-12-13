@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from backend.domain import publication
-from backend.repositories import meteo_etl
+from backend.repositories import meteo_etl, salinity_warehouse
 from backend.services import map_factors, openmeteo_live, research_forecast
 from backend.services import station_research as research
 from backend.services.workspace import WorkspaceError
@@ -352,8 +352,16 @@ def mapping(station):
         meteo=dict(cell=cell, kind='GRID', own_cell=own_cell, distance_km=distance, note=note))
 
 
+def _use_postgres_warehouse() -> bool:
+    return (
+        os.getenv('WEBGIS_RESEARCH_MODE', 'snapshot').lower() == 'postgres'
+        and not os.getenv('WEBGIS_EC_LIVE_FILE')
+        and not os.getenv('WEBGIS_STATION_RESEARCH_DIR')
+    )
+
+
 @lru_cache(maxsize=4)
-def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
+def _fes_daily_map_file(point: str) -> dict[str, dict[str, float]]:
     """Compute daily tide_max and tide_range (cm) from FES2022b hourly astronomical tide (2015..2027)."""
     days = _fes_days(point)
     out = {}
@@ -365,12 +373,26 @@ def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
     return out
 
 
+def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
+    if _use_postgres_warehouse():
+        try:
+            return salinity_warehouse.fes_daily_map(point)
+        except salinity_warehouse.SalinityWarehouseUnavailable:
+            pass
+    return _fes_daily_map_file(point)
+
+
 def _rf_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str, tuple[float, str]]:
     """Return {day: (salinity_g_l, model_tag)} for RF predictions (historical h=1 + future D+1..D+7)."""
     target_kind = RF_TARGET_BY_STATISTIC.get(statistic)
     out: dict[str, tuple[float, str]] = {}
     if target_kind is None:
         return out
+    if _use_postgres_warehouse():
+        try:
+            return salinity_warehouse.rf_daily_map(station_id, target_kind)
+        except salinity_warehouse.SalinityWarehouseUnavailable:
+            pass
     # 1. Hindcast M3/M1 fallback (for historical stations/days before DIRECT_DAILY_V2)
     by_day: dict[str, dict[str, float]] = defaultdict(dict)
     for row in research_forecast.hindcast_rows():
@@ -583,9 +605,15 @@ def page(station_id, internal):
 
 
 # ------------------------------------------------------------------ values
-def _salinity_days(station_id, internal, statistic, field):
-    held, chosen = set(), {}
+def _salinity_days_with_backend(station_id, internal, statistic, field):
     allowed_stats = SALINITY_ROWS[statistic]
+    if _use_postgres_warehouse():
+        try:
+            chosen, held = salinity_warehouse.salinity_days(station_id, internal, allowed_stats, statistic, field)
+            return chosen, held, 'POSTGRESQL_RLS'
+        except salinity_warehouse.SalinityWarehouseUnavailable:
+            pass
+    held, chosen = set(), {}
     for is_live, rows in ((False, research.snapshot()['by_unit'].get(station_id, [])), (True, _live_salinity_rows(station_id))):
         for row in rows:
             if row['statistic'] not in allowed_stats:
@@ -612,7 +640,13 @@ def _salinity_days(station_id, internal, statistic, field):
             if better:
                 chosen[day] = (value, row['source_dataset'], None, row.get('value_note'))
     return ({d: (v[0], f'{v[1]} · {v[3]}' if v[3] else v[1]) for d, v in chosen.items()},
-            {d for d in held if d not in chosen})
+            {d for d in held if d not in chosen},
+            'SNAPSHOT_FILE')
+
+
+def _salinity_days(station_id, internal, statistic, field):
+    chosen, held, _ = _salinity_days_with_backend(station_id, internal, statistic, field)
+    return chosen, held
 
 
 def _timed_source(row):
@@ -1236,7 +1270,7 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
         meteo_buckets = [dict(b, **{k: None for k in b if k not in ('bucket_date', 'total_days', 'meteo_days', 'meteo_source_flag')},
                               meteo_days=0, meteo_source_flag=None) for b in meteo_buckets]
     tide_map = {} if borrowed else _fes_daily_map(FES_POINT[mouth_key])
-    obs_map, held_days = _salinity_days(station_id, internal, statistic, 'value_native')
+    obs_map, held_days, sal_backend = _salinity_days_with_backend(station_id, internal, statistic, 'value_native')
     rf_map = _rf_daily_map(station_id, statistic)
 
     tide_max_vals: dict[str, list[float]] = defaultdict(list)
@@ -1333,6 +1367,7 @@ def continuous_dataset(station_id, internal, date_from=None, date_to=None, resol
         'statistic': statistic,
         'statistic_meaning': STATISTIC_MEANING.get(statistic),
         'aggregation_engine': engine,
+        'salinity_backend': sal_backend,
         'summary': {
             'buckets': len(rows),
             'total_days': sum(r['total_days'] for r in rows),
