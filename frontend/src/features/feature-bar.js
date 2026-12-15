@@ -104,7 +104,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     const list = event.detail?.stations || [];
     const readyCount = list.filter(isPresentationStation).length;
     if (list.length) {
-      readyScopeBtn.textContent = `Trạm đủ dữ liệu (${readyCount})`;
+      readyScopeBtn.textContent = `Đủ dữ liệu (${readyCount})`;
       allScopeBtn.textContent = `Tất cả (${list.length})`;
     }
   });
@@ -127,11 +127,13 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   toggles.append(gatesWrap);
   toggles.prepend(node('strong', 'Lớp bản đồ'));
 
-  const more = node('button', 'Nâng cao'); more.type = 'button'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'featureDrawer');
+  const more = node('button', 'Tùy chọn nâng cao', 'feature-more-btn'); more.type = 'button'; more.setAttribute('aria-expanded', 'false'); more.setAttribute('aria-controls', 'featureDrawer');
   more.addEventListener('click', () => { drawer.hidden = !drawer.hidden; more.setAttribute('aria-expanded', String(!drawer.hidden)); });
-  const closeDrawer = node('button', 'Đóng nâng cao', 'feature-drawer-close'); closeDrawer.type = 'button';
+  const drawerHead = node('div', undefined, 'feature-drawer-head');
+  const closeDrawer = node('button', 'Đóng', 'feature-drawer-close'); closeDrawer.type = 'button';
   closeDrawer.addEventListener('click', () => { drawer.hidden = true; more.setAttribute('aria-expanded', 'false'); more.focus(); });
-  drawer.append(closeDrawer);
+  drawerHead.append(node('strong', 'Tùy chọn bản đồ'), closeDrawer);
+  drawer.append(drawerHead);
 
   barToggle.addEventListener('click', () => {
     const collapsed = !barBody.hidden;
@@ -160,44 +162,54 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
 
   const section = (title, ...items) => { const box = node('section'); box.append(node('h4', title), ...items.filter(Boolean)); return box; };
   const family = node('select'); family.id = 'mapModelFamily'; family.setAttribute('aria-label', 'Họ mô hình'); family.append(option('RF', 'Random Forest'));
-  // MLP stays on the research pages only: on the paired test its MAE is several times that of persistence.
   family.title = 'MLP chỉ còn ở trang nghiên cứu: trên tập kiểm tra ghép cặp, sai số MLP gấp nhiều lần persistence.';
+  const familyHold = node('div'); familyHold.hidden = true; familyHold.append(family);
   const config = node('select'); config.id = 'mapModelConfig'; config.setAttribute('aria-label', 'Cấu hình đặc trưng');
   config.append(option('M1', 'M1 · lịch sử + mùa'), option('M2', 'M2 · thêm triều, thượng nguồn'), option('M3', 'M3 · thêm khí tượng'), option('M5', 'M5 · không dùng số đo tại trạm (bỏ sót đỉnh rất nhiều)'));
   const horizon = node('select'); horizon.id = 'mapModelH'; horizon.setAttribute('aria-label', 'Tầm dự báo');
   horizon.append(option('1', 'Trước 1 ngày'), option('3', 'Trước 3 ngày'), option('7', 'Trước 7 ngày'));
   const wrap = (label, element) => { const item = node('label', label); item.append(element); return item; };
-  const anchorSection = section('Chế độ thời gian');
-  // The day controls are created by the timeline, possibly after this bar: adopt them as soon as they exist.
-  const thresholdSection = section('Đối chiếu ngưỡng EC');
+  const anchorSection = node('div', undefined, 'drawer-subblock');
+  const summarySection = section('Tóm tắt khung đang xem');
+  summarySection.className = 'drawer-summary-box';
   function adopt() {
-    const comparison = doc.querySelector('.comparison-panel');
-    if (comparison && comparison.parentElement !== thresholdSection) thresholdSection.append(comparison);
-    // the station and anchor counter stays on the map, not inside the drawer
     const counter = doc.getElementById('mapCatalogCount');
-    if (counter && counter.parentElement !== drawer) { counter.classList.remove('map-counter'); drawer.append(counter); }
+    if (counter && counter.parentElement !== summarySection) { counter.classList.remove('map-counter'); summarySection.append(counter); }
     for (const id of ['simulationModeMonth', 'simulationModeDay', 'simulationAnchorPolicyControl', 'simulationMethodControl', 'simulationSubsetControl']) {
       const element = doc.getElementById(id);
       if (element && element.parentElement !== anchorSection) anchorSection.append(element);
     }
   }
-  const familySection = section('Mô hình đã huấn luyện', wrap('Họ', family));
-  const modelSection = section('Tùy chọn mô hình hồi cứu cũ', wrap('Cấu hình', config), wrap('Tầm dự báo', horizon));
-  const trainingNote = node('p', 'Đang cập nhật dữ liệu dự báo độ mặn.');
-  const futureSection = section('Thông tin dự báo', trainingNote);
-  drawer.append(
-    familySection, modelSection, futureSection,
-    section('Công trình thủy lợi', findGate, contribute),
-    anchorSection,
-    thresholdSection,
-    section('Ngưỡng cảnh báo & hiệu ứng', scene.querySelector('.simulation-hud')),
-    section('Hiển thị bản đồ', doc.getElementById('showBase')?.closest('label'), doc.getElementById('showBoundaries')?.closest('label')),
-    section('Kênh và danh mục nghiên cứu', scene.querySelector('.map-waterway-picker'), doc.getElementById('researchCatalogToggle')),
-  );
+  const modelSection = node('div', undefined, 'drawer-subblock');
+  modelSection.append(wrap('Cấu hình hồi cứu cũ', config), wrap('Tầm dự báo cũ', horizon));
+  const modeAndThresholdSection = section('Chế độ & Ngưỡng màu', anchorSection, scene.querySelector('.simulation-hud'), modelSection, familyHold);
+
+  const actionRow = node('div', undefined, 'drawer-action-row');
+  const catalogBtn = doc.getElementById('researchCatalogToggle');
+  findGate.textContent = 'Tìm cống';
+  actionRow.append(...[findGate, catalogBtn, contribute].filter(Boolean));
+  const baseLayersRow = node('div', undefined, 'drawer-check-grid');
+  baseLayersRow.append(...[doc.getElementById('showBase')?.closest('label'), doc.getElementById('showBoundaries')?.closest('label')].filter(Boolean));
+
+  const legacyDetails = node('details', undefined, 'drawer-legacy');
+  legacyDetails.append(node('summary', 'Lớp EC tháng cũ (MRC / RIA2)'));
   const ecDots = node('input'); ecDots.type = 'checkbox'; ecDots.addEventListener('change', () => setLayer('ecGates', ecDots.checked));
   const ecDotsLabel = node('label'); ecDotsLabel.append(ecDots, doc.createTextNode(' Màu mức EC tại cống (kịch bản tháng)'));
-  drawer.lastElementChild.append(ecDotsLabel);
-  drawer.append(node('p', 'Biểu đồ độ mặn, thủy triều, mưa, gió chi tiết theo từng trạm nằm ở mục Chi tiết trạm bên dưới bản đồ.', 'research-small'));
+  const mrcLayer = node('input'); mrcLayer.type = 'checkbox'; mrcLayer.dataset.toggle = 'mrcStations';
+  mrcLayer.addEventListener('change', () => setLayer('mrcStations', mrcLayer.checked));
+  const mrcLayerLabel = node('label'); mrcLayerLabel.append(mrcLayer, doc.createTextNode(' Trạm quan trắc MRC / RIA2 (chế độ EC tháng)'));
+  const legacyGrid = node('div', undefined, 'drawer-legacy-grid');
+  legacyGrid.append(ecDotsLabel, mrcLayerLabel);
+  legacyDetails.append(legacyGrid);
+
+  const layersSection = section(
+    'Công trình & Lớp bản đồ',
+    actionRow,
+    scene.querySelector('.map-waterway-picker'),
+    baseLayersRow,
+    legacyDetails,
+  );
+  drawer.append(modeAndThresholdSection, layersSection, summarySection);
   scene.append(bar, drawer);
 
   for (const control of [basis, family, config, horizon]) {
@@ -207,11 +219,6 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   function syncReading() {
     const water = active === 'ec' || active === 'salinity', unit = active === 'salinity' ? 'salinity' : 'ec';
     modelSection.hidden = !water || !['model', 'combined'].includes(basis.value);
-    familySection.hidden = true;
-    futureSection.hidden = !water || basis.value !== 'delivery';
-    trainingNote.textContent = frame?.training?.status === 'TRAINED_AND_EVALUATED'
-      ? 'Dự báo độ mặn 7 ngày tới theo từng trạm, tách riêng với số liệu quan trắc thực tế để người dân và cán bộ vận hành cống dễ theo dõi.'
-      : 'Đang cập nhật dữ liệu dự báo độ mặn; không lấy số ước tính thay cho số đo thực tế.';
     modeLabel.hidden = !water || Boolean(frame && !frame.observation_date);
     stationLabel.hidden = !water;
     scopeGroup.hidden = !water;
@@ -223,10 +230,12 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     legend.title = reading.detail;
     scaleTitle.textContent = unit === 'salinity' ? 'Đường sông: Độ mặn (g/L)' : 'Đường sông: EC (mS/m)';
     scaleTicks.textContent = unit === 'salinity' ? '0 · 1 · 4 · 6 · ≥8' : '0 · 156 · 625 · 938 · ≥1250';
+    const compactTitle = water ? `${quantityLabel(unit, frame)} · ${quantityUnit(unit)}` : buttons.get(active)?.textContent;
     const modeSuffix = frame && !frame.observation_date ? 'Bối cảnh tháng' : (basis.options[basis.selectedIndex]?.textContent || '');
-    title.textContent = water ? `${quantityLabel(unit, frame)} · ${quantityUnit(unit)}${modeSuffix ? ` · ${modeSuffix}` : ''}` : buttons.get(active)?.textContent;
-    const mapTitle = doc.getElementById('mapQuantityHeading'); if (mapTitle) { mapTitle.textContent = water ? `${quantityLabel(unit, frame)} tại trạm và dọc sông` : title.textContent; }
-    const map = doc.getElementById('researchMap'); if (map) map.setAttribute('aria-label', title.textContent);
+    title.textContent = compactTitle;
+    const fullAriaTitle = water && modeSuffix ? `${compactTitle} · ${modeSuffix}` : compactTitle;
+    const mapTitle = doc.getElementById('mapQuantityHeading'); if (mapTitle) { mapTitle.textContent = water ? `${quantityLabel(unit, frame)} tại trạm và dọc sông` : compactTitle; }
+    const map = doc.getElementById('researchMap'); if (map) map.setAttribute('aria-label', fullAriaTitle);
   }
 
   function select(key) {

@@ -238,7 +238,7 @@ export function createTienAnalysis(host) {
   const metric2 = select([['max', 'Đỉnh tháng (Max g/L)'], ['avg', 'Trung bình tháng (Avg g/L)']], 'max', 'Chỉ số mặt cắt');
   const stat2 = select(STAT_OPTIONS, 'at_07h', 'Kiểu số đo');
   const simToggle = node('input'); simToggle.type = 'checkbox'; simToggle.checked = false;
-  const simLabel = node('label', undefined, 'tien-check'); simLabel.append(simToggle, document.createTextNode(' Hiện đường mô phỏng tham khảo (Tier 2)'));
+  const simLabel = node('label', undefined, 'tien-check'); simLabel.append(simToggle, document.createTextNode(' Hiện đường xu thế tham khảo'));
 
   let activeMonth = 3;
   const monthBar = node('div', undefined, 'tien-month-bar');

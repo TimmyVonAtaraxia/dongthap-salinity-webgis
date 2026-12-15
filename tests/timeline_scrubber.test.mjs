@@ -406,3 +406,79 @@ test('delivery loader rejects a frame calculated from a different reference date
   assert.equal(h.frames.length,0);
   assert.equal(h.errors.length,1);
 });
+
+test('day mode loads daily frame immediately while /timeline is still pending, and late /timeline never overwrites day UI', async t => {
+  const get = installDOM(t), frames = [], modes = [];
+  get('simulationOpenBelow').value = '100'; get('simulationCloseAbove').value = '150';
+  get('simulationAnchorPolicy').value = 'EXPANDED'; get('simulationSubset').value = 'all';
+  get('simulationObservationType').value = 'at_07h';
+  window.addEventListener('workspace:simulation-frame', event => frames.push(event.detail));
+  window.addEventListener('workspace:simulation-mode', event => modes.push(event.detail.mode));
+  let releaseTimeline;
+  t.mock.method(globalThis, 'fetch', async path => {
+    const url = new URL(path, 'https://test.invalid');
+    if (url.pathname.endsWith('/timeline')) {
+      return new Promise(resolve => {
+        releaseTimeline = () => resolve({ ok: true, json: async () => ({ items: [{ year_month: '2025-01' }, { year_month: '2026-12' }] }) });
+      });
+    }
+    if (url.pathname.endsWith('/corridor')) return { ok: true, json: async () => ({ gates: [], corridor: {} }) };
+    if (url.pathname.endsWith('/dates')) return { ok: true, json: async () => ({ items: ['2026-12-11', '2026-12-12'], default_date: '2026-12-12' }) };
+    return { ok: true, json: async () => ({ ...frame(url.searchParams.get('date').slice(0, 7)), observation_date: url.searchParams.get('date'), daily_station_observations: [] }) };
+  });
+  const scrubber = createTimelineScrubber();
+  const loadPromise = scrubber.load();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].observation_date, '2026-12-12');
+  assert.equal(get('simulationMonth').textContent, '2026-12-12');
+  assert.equal(get('simulationSlider').max, 1);
+  assert.equal(get('simulationStart').textContent, '2026-12-11');
+  assert.equal(get('simulationEnd').textContent, '2026-12-12');
+  assert.equal(get('simulationPlay').disabled, false);
+  assert.equal(modes.at(-1), 'day');
+
+  releaseTimeline();
+  await loadPromise;
+  assert.equal(get('simulationMonth').textContent, '2026-12-12');
+  assert.equal(get('simulationSlider').max, 1);
+  assert.equal(get('simulationStart').textContent, '2026-12-11');
+  assert.equal(get('simulationEnd').textContent, '2026-12-12');
+  scrubber.stop();
+});
+
+test('day mode survives /timeline failure and switching to month mode emits mode and reloads timeline on demand', async t => {
+  const get = installDOM(t), frames = [], modes = [];
+  get('simulationOpenBelow').value = '100'; get('simulationCloseAbove').value = '150';
+  get('simulationAnchorPolicy').value = 'EXPANDED'; get('simulationSubset').value = 'all';
+  get('simulationObservationType').value = 'at_07h';
+  window.addEventListener('workspace:simulation-frame', event => frames.push(event.detail));
+  window.addEventListener('workspace:simulation-mode', event => modes.push(event.detail.mode));
+  let timelineShouldFail = true;
+  t.mock.method(globalThis, 'fetch', async path => {
+    const url = new URL(path, 'https://test.invalid');
+    if (url.pathname.endsWith('/timeline')) {
+      if (timelineShouldFail) throw new Error('timeline failed');
+      return { ok: true, json: async () => ({ items: [{ year_month: '2025-01' }, { year_month: '2026-12' }] }) };
+    }
+    if (url.pathname.endsWith('/corridor')) return { ok: true, json: async () => ({ gates: [], corridor: {} }) };
+    if (url.pathname.endsWith('/dates')) return { ok: true, json: async () => ({ items: ['2026-12-12'], default_date: '2026-12-12' }) };
+    const month = url.searchParams.get('year_month') || url.searchParams.get('date').slice(0, 7);
+    return { ok: true, json: async () => ({ ...frame(month), ...(url.searchParams.get('date') ? { observation_date: url.searchParams.get('date'), daily_station_observations: [] } : {}) }) };
+  });
+  const scrubber = createTimelineScrubber();
+  await scrubber.load();
+  assert.equal(frames.length, 1);
+  assert.equal(frames[0].observation_date, '2026-12-12');
+
+  timelineShouldFail = false;
+  get('simulationModeMonth').dispatchEvent(new Event('click'));
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(modes.at(-1), 'month');
+  assert.equal(frames.length, 2);
+  assert.equal(frames[1].year_month, '2026-12');
+  assert.equal(get('simulationMonth').textContent, '2026-12');
+  scrubber.stop();
+});

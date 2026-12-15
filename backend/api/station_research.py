@@ -1,13 +1,14 @@
 """HTTP adapter for the research station catalogue. Rights are decided here and in the service, never in the browser."""
-from typing import Annotated
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from backend.auth.current_user import AuthenticatedUser, read_optional_user, require_role
 from backend.auth.roles import Role
 from backend.repositories import salinity_warehouse
-from backend.services import data_explorer, intraday_forecast, map_factors, research_forecast, station_page, tien_river_analysis
+from backend.services import data_explorer, intraday_forecast, live_bulletins, map_factors, research_forecast, station_page, tien_river_analysis
 from backend.services import map_drawer, model_vs_observed
 from backend.services import station_research as research
 
@@ -334,3 +335,81 @@ def data_explorer_export_xlsx(
         media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'private, no-store'},
     )
+
+
+class LiveBulletinSyncRequest(BaseModel):
+    since_days: Annotated[int, Field(ge=1, le=90)] = 30
+    max_articles: Annotated[int, Field(ge=1, le=30)] = 15
+
+
+class LiveBulletinPreviewRequest(BaseModel):
+    filename: Annotated[str | None, Field(max_length=160)] = None
+    content_base64: Annotated[str | None, Field(max_length=7_500_000)] = None
+    pasted_text: Annotated[str | None, Field(max_length=200_000)] = None
+    report_date: Annotated[str | None, Field(pattern=r'^\d{4}-\d{2}-\d{2}$')] = None
+
+
+class LiveBulletinCommitRow(BaseModel):
+    station: Annotated[str, Field(min_length=2, max_length=64)]
+    observation_date: Annotated[str, Field(pattern=r'^\d{4}-\d{2}-\d{2}$')]
+    aggregation: Literal['spot_07h', 'tidal_peak_am', 'tidal_peak_pm', 'max_to_morning']
+    value_g_l: Annotated[float, Field(ge=0.0, le=45.0)]
+    station_label: Annotated[str | None, Field(max_length=120)] = None
+    clock_text: Annotated[str | None, Field(max_length=32)] = None
+
+
+class LiveBulletinCommitRequest(BaseModel):
+    rows: Annotated[list[LiveBulletinCommitRow], Field(min_length=1, max_length=500)]
+    source_note: Annotated[str, Field(max_length=240)] = ''
+
+
+@router.get('/live-bulletins/status')
+def live_bulletins_status(response: Response, _staff: StaffOnly):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return live_bulletins.status()
+
+
+@router.post('/live-bulletins/sync')
+async def live_bulletins_sync(body: LiveBulletinSyncRequest, response: Response, staff: StaffOnly):
+    response.headers['Cache-Control'] = 'private, no-store'
+    result = await run_in_threadpool(
+        live_bulletins.sync_tiengiang,
+        since_days=body.since_days,
+        max_articles=body.max_articles,
+        actor=staff.username,
+    )
+    salinity_warehouse.audit_access(
+        staff.username,
+        'SYNC_LIVE_BULLETIN',
+        'data/live/ec_live_2026_27.csv',
+        f"articles={result['fetched_articles']}:added={result['added_rows']}",
+    )
+    return result
+
+
+@router.post('/live-bulletins/preview')
+def live_bulletins_preview(body: LiveBulletinPreviewRequest, response: Response, _staff: StaffOnly):
+    response.headers['Cache-Control'] = 'private, no-store'
+    return live_bulletins.preview_manual(
+        filename=body.filename,
+        content_base64=body.content_base64,
+        pasted_text=body.pasted_text,
+        report_date=body.report_date,
+    )
+
+
+@router.post('/live-bulletins/commit')
+def live_bulletins_commit(body: LiveBulletinCommitRequest, response: Response, staff: StaffOnly):
+    response.headers['Cache-Control'] = 'private, no-store'
+    result = live_bulletins.commit_manual(
+        [row.model_dump() for row in body.rows],
+        source_note=body.source_note,
+        actor=staff.username,
+    )
+    salinity_warehouse.audit_access(
+        staff.username,
+        'COMMIT_MANUAL_BULLETIN',
+        'data/live/ec_live_2026_27.csv',
+        f"added={result['added_rows']}",
+    )
+    return result

@@ -6,13 +6,14 @@ import "../styles/tien-analysis.css";
 import "../styles/data-explorer.css";
 import { $ } from "../shared/ui.js";
 import { workspaceAPI as api } from "../shared/workspace-api.js";
-import { createRequestGate } from "../api.js";
+import { createRequestGate, requestJSON } from "../api.js";
 import { createGateDossiers } from "../features/gate-dossiers.js";
 import { createGateSubmissions } from "../features/gate-submissions.js";
 import { renderOverview, bindDatabaseCheck } from "../features/overview.js";
 import { bindNavigation } from "./navigation.js";
 import { createDatabaseHistory } from "../features/database-history.js";
 import { createFieldMeasurements, createPublicApprovedFieldMeasurements } from "../features/field-measurements.js";
+import { createLiveBulletinPanel } from "../features/live-bulletin-panel.js";
 import { createLoginPanel } from '../auth/login-panel.js';
 import { getCurrentRole, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { roleCanViewSection, ROLE_PUBLIC } from '../auth/auth-roles.js';
@@ -38,6 +39,13 @@ window.addEventListener("workspace:simulation-frame", event => {
 const approvedFieldMeasurements = createPublicApprovedFieldMeasurements($("publicApprovedFieldMeasurementsHost"));
 let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE_PUBLIC, {
   reloadApproved: () => approvedFieldMeasurements.reload(),
+});
+let liveBulletins = createLiveBulletinPanel($("liveBulletinHost"), ROLE_PUBLIC);
+$("openLiveBulletinBtn")?.addEventListener("click", () => {
+  const panel = $("liveBulletinPanel");
+  if (!panel) return;
+  panel.open = !panel.open;
+  if (panel.open) panel.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
 });
 const tienAnalysis = createTienAnalysis($("tienAnalysisHost"));
 const dataExplorer = createDataExplorer($("dataExplorerHost"));
@@ -86,7 +94,19 @@ const mapBridge = {
   setCandidates(...args) { pendingCandidates = args; observations?.map.setCandidates(...args); },
   setGates(...args) { pendingGates = args; observations?.map.setGates(...args); },
 };
-let gates = createGateDossiers(mapBridge, ROLE_PUBLIC);
+function loadDailyGateContext({ gateCode, stationId, lat, lon, signal } = {}) {
+  const params = new URLSearchParams();
+  if (gateCode) params.set('gate_code', gateCode);
+  if (stationId) params.set('station_id', stationId);
+  if (Number.isFinite(lat) && Number.isFinite(lon)) {
+    params.set('lat', String(lat));
+    params.set('lon', String(lon));
+  }
+  const query = params.toString();
+  return requestJSON(`/gate-screening/daily-context${query ? `?${query}` : ''}`, { signal, timeoutMs: 30_000 });
+}
+
+let gates = createGateDossiers(mapBridge, ROLE_PUBLIC, { loadDailyContext: loadDailyGateContext });
 let gateSubmissions = createGateSubmissions($('gateSubmitHost'), { role: ROLE_PUBLIC });
 
 window.addEventListener('workspace:viewchange', event => {
@@ -112,8 +132,29 @@ window.addEventListener('workspace:auth-changed', () => {
   fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), role, {
     reloadApproved: () => approvedFieldMeasurements.reload(),
   });
+  liveBulletins.destroy?.();
+  if ($("openLiveBulletinBtn")) $("openLiveBulletinBtn").textContent = "Cập nhật bản tin mặn";
+  liveBulletins = createLiveBulletinPanel($("liveBulletinHost"), role, {
+    onStatus(info) {
+      const btn = $("openLiveBulletinBtn");
+      const iso = info?.latest_observation_date;
+      if (btn && iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+        const [, mm, dd] = iso.split("-");
+        btn.textContent = `Cập nhật bản tin · ${dd}/${mm}`;
+      }
+    },
+    onUpdated() {
+      if (role !== ROLE_PUBLIC) {
+        tienAnalysis.reload();
+        dataExplorer.reload();
+      }
+    },
+  });
   gates.destroy();
-  gates = createGateDossiers(mapBridge, role, { initialSimulationFrame: latestSimulationFrame });
+  gates = createGateDossiers(mapBridge, role, {
+    initialSimulationFrame: latestSimulationFrame,
+    loadDailyContext: loadDailyGateContext,
+  });
   gateSubmissions?.destroy();
   gateSubmissions = createGateSubmissions($('gateSubmitHost'), { role });
   if (role !== ROLE_PUBLIC && !databaseHistory) databaseHistory = createDatabaseHistory();

@@ -41,7 +41,7 @@
       <section id="overview" data-view="overview" class="ov-head">
         <div class="ov-lead">
           <h2 class="ov-title">Cảnh báo xâm nhập mặn &amp; Kho dữ liệu Sông Tiền</h2>
-          <p>Theo dõi độ mặn thực đo theo bản tin, dự báo ngắn hạn, diễn biến dọc Sông Tiền và tải dữ liệu tổng hợp (độ mặn, thủy triều, khí tượng) phục vụ tra cứu và vận hành.</p>
+          <p>Giám sát độ mặn thực đo, dự báo 7 ngày dọc Sông Tiền và hỗ trợ kiểm tra lấy nước tại cống.</p>
         </div>
         <div class="ov-actions"><a class="btn primary" href="#observations">Mở bản đồ quan trắc</a><a class="btn" href="#tien-analysis">Phân tích Sông Tiền</a><a class="btn" href="#data-explorer">Kho dữ liệu</a></div>
         <aside class="scope" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
@@ -76,18 +76,25 @@
         </article>
       </section>
       <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
-        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Chọn trạm hoặc ngày trên bản đồ, xem EC, thời tiết, triều và dự báo 7 ngày.</span></a>
-        <a class="quick" href="#tien-analysis"><strong>Phân tích Sông Tiền</strong><span>Diễn biến 12 tháng &amp; mặt cắt dọc theo chainage km với ngưỡng 1 &amp; 4 g/L.</span></a>
-        <a class="quick" href="#data-explorer"><strong>Kho dữ liệu</strong><span>Bảng dữ liệu sạch đa trạm (mặn, RF, triều, khí tượng), lọc &amp; xuất CSV/Excel.</span></a>
-        <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Rà soát điều kiện xem xét lấy nước tại công trình.</span></a>
+        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Bản đồ độ mặn, thời tiết, triều và dự báo 7 ngày theo trạm.</span></a>
+        <a class="quick" href="#tien-analysis"><strong>Phân tích Sông Tiền</strong><span>Diễn biến 12 tháng và mặt cắt dọc theo ngưỡng 1 &amp; 4 g/L.</span></a>
+        <a class="quick" href="#data-explorer"><strong>Kho dữ liệu</strong><span>Lọc bảng dữ liệu đa trạm và xuất CSV / Excel / PDF.</span></a>
+        <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Kiểm tra điều kiện xem xét lấy nước tại công trình.</span></a>
       </section>
       <section data-view="observations" id="observations" class="section">
         <div class="section-title">
           <div>
             <h2 id="mapQuantityHeading">Độ mặn tại trạm và dọc sông</h2>
           </div>
-          <span class="subtle">Sông Tiền · Quan trắc &amp; dự báo ngày</span>
+          <div class="section-title-actions">
+            <span class="subtle">Sông Tiền · Quan trắc &amp; dự báo ngày</span>
+            <button id="openLiveBulletinBtn" type="button" class="btn-live-sync" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Cập nhật bản tin mặn</button>
+          </div>
         </div>
+        <details id="liveBulletinPanel" class="panel compact-details live-bulletin-top" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+          <summary>Cập nhật bản tin mặn mới (cán bộ)</summary>
+          <div id="liveBulletinHost"></div>
+        </details>
         <div id="mapLayout" class="map-layout stations-collapsed">
           <aside id="stationPanel" class="panel station-panel" hidden>
             <label for="stationSearch">Tìm điểm quan trắc</label>
@@ -101,7 +108,7 @@
             <div class="map-scene">
             <div class="map-toolbar">
             <aside class="simulation-hud" aria-label="Điều khiển bản đồ mô phỏng">
-              <span id="mapCount" class="map-station-count" role="status" title="Số trạm có tọa độ đang hiển thị; không phải số trạm có số đo trong tháng đang xem.">Đang tải tọa độ…</span>
+              <span id="mapCount" class="map-station-count" role="status" hidden title="Số trạm có tọa độ đang hiển thị; không phải số trạm có số đo trong tháng đang xem.">Đang tải tọa độ…</span>
                 <fieldset class="simulation-units"><legend class="visually-hidden">Đơn vị lớp mô phỏng sông và cống</legend>
                 <label title="Độ dẫn điện của nước, đơn vị mS/m. Đây là đại lượng gốc của mô hình và các mốc cảnh báo."><input type="radio" name="simulationUnit" value="ec" aria-label="Độ dẫn điện EC (mS/m)"><span>EC <small>mS/m</small></span></label>
                 <label title="Độ mặn g/L chỉ là ước tính quy đổi từ EC; hệ số quy đổi phụ thuộc thành phần nước và nhiệt độ. Mức cảnh báo vẫn tính theo EC."><input type="radio" name="simulationUnit" value="salinity" aria-label="Độ mặn ước tính (g/L)" checked><span>Độ mặn <small>g/L</small></span></label>
@@ -114,18 +121,18 @@
               </select></label>
               <button id="simulationThresholdToggle" type="button" aria-expanded="false" aria-controls="simulationThresholdPopover" title="Xem và chỉnh hai mốc EC: dưới mốc xem xét lấy nước, từ mốc ngăn mặn.">Mốc cảnh báo</button>
               <span class="hud-divider" aria-hidden="true" hidden></span>
-              <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt sáng chuyển động theo hướng mô phỏng của kịch bản EC; không phải hướng hay vận tốc dòng chảy đo thực tế." hidden>Hướng mô phỏng trên sông</button>
-              <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng: dữ liệu ERA5 của tháng khi có, hoặc hướng điển hình cùng tháng giai đoạn 2010–2023 cho tháng tương lai; đây là minh họa, không phải dự báo gió vận hành." hidden>Hướng gió</button>
-              <button id="simulationRasterToggle" type="button" class="layer-pill" aria-pressed="false" title="Giá trị mô hình hóa tại tọa độ trạm từ raster Zenodo 20003854, các tháng năm 2020 và 2024." hidden>Ước tính Zenodo</button>
-              <button id="simulationMotionToggle" type="button" class="layer-pill" aria-pressed="true" title="Tạm dừng vệt chuyển động để xem ký hiệu hướng tĩnh." hidden>Tạm dừng hoạt ảnh</button>
+              <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt chuyển động trên sông." hidden>Hướng dòng trên sông</button>
+              <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng." hidden>Hướng gió</button>
+              <button id="simulationRasterToggle" type="button" class="layer-pill" aria-pressed="false" title="Giá trị ước tính tại tọa độ trạm từ raster Zenodo (2020, 2024)." hidden>Ước tính Zenodo</button>
+              <button id="simulationMotionToggle" type="button" class="layer-pill" aria-pressed="true" title="Tạm dừng chuyển động." hidden>Tạm dừng hoạt ảnh</button>
               <div id="simulationThresholdPopover" class="threshold-popover" hidden>
-                <strong>Ngưỡng kịch bản · mS/m</strong>
+                <strong>Ngưỡng cảnh báo · mS/m</strong>
                 <form id="simulationThresholdForm" class="simulation-thresholds">
                   <label>Xem xét lấy dưới<input id="simulationOpenBelow" name="open_below_ec" type="number" min="0" step="any" value="100" required aria-label="Ngưỡng xem xét lấy nước dưới (mS/m)"></label>
                   <label>Ngăn mặn từ<input id="simulationCloseAbove" name="close_above_ec" type="number" min="0" step="any" value="150" required aria-label="Ngưỡng ngăn mặn từ (mS/m)"></label>
                   <button type="submit">Áp dụng</button>
                 </form>
-                <p>Ngưỡng kịch bản theo mục đích. Kỹ sư kiểm tra hiện trường và quyết định.</p>
+                <p>Điều chỉnh cặp mốc xanh / vàng / đỏ trên bản đồ.</p>
               </div>
             </aside>
               <div class="map-header-actions"><label class="map-waterway-picker">Kênh có cống<select id="simulationWaterwayPicker" aria-label="Chọn kênh có cống để xem trên bản đồ" disabled><option value="">Đang tải kênh…</option></select></label><button id="toggleStationList" type="button" aria-controls="stationPanel" aria-expanded="false">Hiện danh sách trạm</button><button id="fitMap" class="small-button" title="Về toàn trục Sông Tiền">Toàn cảnh</button><div id="mapBaseTheme" class="map-basemap-switch" role="group" aria-label="Chọn nền bản đồ"><button type="button" data-theme="light" aria-pressed="true">Sáng</button><button type="button" data-theme="satellite" aria-pressed="false">Vệ tinh</button><button type="button" data-theme="dark" aria-pressed="false">Tối</button></div></div>
@@ -136,7 +143,7 @@
                 <p id="mapRiverDirectionStatus" hidden><span class="direction-river-symbol" aria-hidden="true">➤</span><span>Vệt sáng chạy trên sông: hướng lan mặn/nước ngọt theo kịch bản EC; không phải dòng chảy đo thực.</span></p>
                 <p id="mapWindDirectionStatus" hidden><span id="mapWindDirectionArrow" class="direction-wind-symbol" aria-hidden="true" hidden>↑</span><span id="mapWindDirectionText"></span></p>
               </aside>
-              <div class="map-warning-dock" hidden><button id="mapWarningToggle" type="button" aria-expanded="false" aria-controls="mapWarningContent" title="Hiện hoặc ẩn chú giải dải màu mức cảnh báo EC"><span class="warning-toggle-label"><span class="warning-toggle-swatches" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span>Chú thích dải màu mặn (EC)</span><span class="warning-toggle-caret" aria-hidden="true">▾</span></button><div id="mapWarningContent" class="map-water-legend" aria-label="Chú giải dải màu mức cảnh báo EC trên sông, nhánh kênh và chấm cống" hidden><strong id="simulationLegendTitle">Dải màu cảnh báo EC mô phỏng · mS/m</strong><div class="map-water-bar" aria-hidden="true"><span class="bar-safe"></span><span class="bar-caution"></span><span class="bar-risk"></span></div><div id="simulationLegendTicks" class="map-water-ticks"><span class="ec-level-safe">An toàn · Dưới 100 mS/m</span><span class="ec-level-caution">Chú ý · 100 đến dưới 150 mS/m</span><span class="ec-level-risk">Nguy cơ mặn · Từ 150 mS/m</span></div><small id="simulationLegendGateThresholds">EC càng cao nước càng mặn · Xem xét lấy &lt;100 mS/m; ngăn mặn từ 150 mS/m.</small><small id="simulationConversionNote" hidden></small></div></div>
+              <div class="map-warning-dock" hidden><button id="mapWarningToggle" type="button" aria-expanded="false" aria-controls="mapWarningContent" title="Hiện hoặc ẩn chú giải dải màu mức cảnh báo"><span class="warning-toggle-label"><span class="warning-toggle-swatches" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span>Chú thích dải màu mặn (EC)</span><span class="warning-toggle-caret" aria-hidden="true">▾</span></button><div id="mapWarningContent" class="map-water-legend" aria-label="Chú giải dải màu mức cảnh báo trên sông và trạm" hidden><strong id="simulationLegendTitle">Dải màu cảnh báo · mS/m</strong><div class="map-water-bar" aria-hidden="true"><span class="bar-safe"></span><span class="bar-caution"></span><span class="bar-risk"></span></div><div id="simulationLegendTicks" class="map-water-ticks"><span class="ec-level-safe">An toàn · Dưới 100 mS/m</span><span class="ec-level-caution">Chú ý · 100 đến dưới 150 mS/m</span><span class="ec-level-risk">Nguy cơ mặn · Từ 150 mS/m</span></div><small id="simulationLegendGateThresholds">EC càng cao nước càng mặn · Xem xét lấy &lt;100 mS/m; ngăn mặn từ 150 mS/m.</small><small id="simulationConversionNote" hidden></small></div></div>
             <aside id="simulationGateCard" class="simulation-gate-card" aria-label="Điều kiện mô phỏng tại cống" tabindex="-1" hidden></aside>
             <div id="simulationTimeline" class="simulation-timeline" aria-label="Ngày dự báo và bổ khuyết"></div>
             <div class="map-legend-control">
@@ -145,22 +152,22 @@
             <strong>Cách đọc bản đồ &amp; nguồn thông tin</strong>
 
             <section class="legend-section" aria-label="Màu sắc cảnh báo độ mặn">
-              <p class="legend-heading">Màu sắc mức độ mặn trên sông</p>
+              <p class="legend-heading">Màu mức độ mặn trên sông</p>
               <ul class="legend-list">
-                <li><span class="legend-swatch safe" aria-hidden="true"></span><span><strong>Xanh lá — An toàn (nước ngọt):</strong> Độ mặn thấp, thuận lợi lấy nước tưới tiêu và sinh hoạt.</span></li>
-                <li><span class="legend-swatch caution" aria-hidden="true"></span><span><strong>Vàng — Cần chú ý:</strong> Nước bắt đầu có dấu hiệu mặn, nên đo kiểm lại trước khi lấy nước.</span></li>
-                <li><span class="legend-swatch risk" aria-hidden="true"></span><span><strong>Đỏ — Nguy cơ mặn cao:</strong> Độ mặn vượt ngưỡng, cần theo dõi sát và đóng cống ngăn mặn.</span></li>
-                <li><span class="strict-legend-nodata legend-dash-slot" aria-hidden="true"></span><span><strong>Nét đứt xám — Chưa đủ số liệu:</strong> Đoạn sông nằm ngoài vùng có trạm đo trong ngày, hệ thống để trống thay vì tự ước đoán.</span></li>
+                <li><span class="legend-swatch safe" aria-hidden="true"></span><span><strong>Xanh lá — An toàn:</strong> Độ mặn thấp, thuận lợi lấy nước.</span></li>
+                <li><span class="legend-swatch caution" aria-hidden="true"></span><span><strong>Vàng — Cần chú ý:</strong> Độ mặn tăng, nên đo kiểm lại trước khi lấy.</span></li>
+                <li><span class="legend-swatch risk" aria-hidden="true"></span><span><strong>Đỏ — Nguy cơ cao:</strong> Độ mặn vượt ngưỡng, cần đóng cống ngăn mặn.</span></li>
+                <li><span class="strict-legend-nodata legend-dash-slot" aria-hidden="true"></span><span><strong>Nét đứt xám — Thiếu số liệu:</strong> Đoạn sông chưa đủ trạm đo trong ngày.</span></li>
               </ul>
             </section>
 
             <section class="legend-section" aria-label="Ký hiệu điểm trên bản đồ">
               <p class="legend-heading">Ký hiệu trên bản đồ</p>
               <ul class="legend-list legend-symbol-list">
-                <li><span class="legend-symbol-slot"><span class="point-symbol station">Mỹ Tho</span></span><span><strong>Trạm đo chính:</strong> Điểm quan trắc cố định dọc sông — bấm vào để xem chi tiết độ mặn và thời tiết.</span></li>
-                <li><span class="legend-symbol-slot"><span class="point-symbol station-secondary" aria-hidden="true"></span></span><span><strong>Điểm đo bổ sung:</strong> Các vị trí đo tham khảo thêm trên sông, rạch.</span></li>
-                <li><span class="legend-symbol-slot"><span class="point-symbol field-approved" aria-hidden="true"></span></span><span><strong>Đo tại hiện trường:</strong> Số liệu cán bộ trực tiếp đo ngoài thực địa đã được kiểm duyệt.</span></li>
-                <li><span class="legend-symbol-slot"><span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span></span><span><strong>Vị trí cống thủy lợi:</strong> Màu sắc thể hiện mức mặn <em>ước tính ngoài sông</em> gần cống, <strong>không</strong> cho biết cống đang đóng hay mở. Chấm xám là chưa đủ dữ liệu ước tính.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol station">Mỹ Tho</span></span><span><strong>Trạm đo chính:</strong> Bấm để xem chi tiết độ mặn và thời tiết.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol station-secondary" aria-hidden="true"></span></span><span><strong>Điểm đo bổ sung:</strong> Vị trí tham khảo thêm trên sông, rạch.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol field-approved" aria-hidden="true"></span></span><span><strong>Đo tại hiện trường:</strong> Phiếu đo thực địa đã duyệt.</span></li>
+                <li><span class="legend-symbol-slot"><span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span></span><span><strong>Vị trí cống:</strong> Mức mặn ước tính ngoài sông (chấm xám là chưa có số liệu).</span></li>
               </ul>
             </section>
 
@@ -173,16 +180,14 @@
               </div>
             </section>
 
-
-
             <details class="map-legend-details">
-              <summary>Nguồn và ghi chú của bản đồ</summary>
-              <p id="simulationModeLegend" class="map-note"><strong>Xem theo Ngày hay theo Tháng?</strong> Chế độ <em>Ngày</em> hiển thị số đo thực tế và dự báo cho từng ngày (chỉ tô màu đoạn sông giữa hai trạm có đo trong ngày). Chế độ <em>Tháng</em> giúp nhìn nhanh xu hướng xâm nhập mặn chung giữa các tháng và các năm.</p>
-              <p id="simulationSourceNotice" class="map-note map-legend-summary"><strong>Nguồn thông tin:</strong> Tổng hợp từ bản tin độ mặn địa phương khu vực Tiền Giang – Đồng Tháp, dữ liệu quan trắc lưu vực sông Mê Kông, số liệu đo thực địa đã kiểm duyệt, kết hợp thông tin thủy triều và thời tiết công khai. Các giá trị ước tính và dự báo chỉ mang tính tham khảo hỗ trợ vận hành, không thay thế kiểm tra thực tế tại cống.</p>
+              <summary>Nguồn dữ liệu</summary>
+              <p id="simulationModeLegend" class="map-note"><strong>Ngày / Tháng:</strong> <em>Ngày</em> xem số đo và dự báo 7 ngày; <em>Tháng</em> xem xu hướng theo tháng.</p>
+              <p id="simulationSourceNotice" class="map-note map-legend-summary"><strong>Nguồn:</strong> Bản tin Tiền Giang – Đồng Tháp, quan trắc MRC, phiếu đo thực địa đã duyệt, thủy triều và thời tiết công khai. Chỉ mang tính tham khảo hỗ trợ vận hành.</p>
               <p id="mapForecastStatus" class="map-note" hidden></p>
-              <p id="coordinateNotice" class="map-note">Một số điểm đo bổ sung có viền đứt sử dụng tọa độ ước lượng gần đúng chỉ để tham khảo vị trí trên bản đồ.</p>
-              <p id="mapComparisonLegend" class="map-note">Có thể mở mục Đối chiếu ngưỡng ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.</p>
-              <ul id="simulationFrameLegend" class="spatial-context-notes map-frame-legend" aria-label="Thông tin kỹ thuật của khung đang xem"></ul>
+              <p id="coordinateNotice" class="map-note">Điểm viền đứt dùng tọa độ tham khảo gần đúng.</p>
+              <p id="mapComparisonLegend" class="map-note">Mở <em>Chi tiết trạm</em> bên dưới để xem biểu đồ đầy đủ.</p>
+              <ul id="simulationFrameLegend" class="spatial-context-notes map-frame-legend" aria-label="Thông tin khung đang xem"></ul>
             </details>
             </div>
             </div>
@@ -260,7 +265,7 @@
         </article>
         </details>
         <details id="approvedFieldMeasurementsPanel" class="panel compact-details">
-          <summary>Phiếu đo EC thực địa đã duyệt (công khai · không phải quan trắc MRC)</summary>
+          <summary>Phiếu đo EC thực địa đã duyệt</summary>
           <div id="publicApprovedFieldMeasurementsHost"></div>
         </details>
         <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
@@ -278,7 +283,7 @@
       <section data-view="gates" id="gates" class="section">
         <div class="section-title">
           <div>
-            <h2>Kiểm tra điều kiện xem xét lấy nước.</h2>
+            <h2>Kiểm tra điều kiện lấy nước</h2>
           </div>
           <div class="download-links">
             <span id="gateGuideHost"></span>
@@ -302,7 +307,7 @@
             <div id="gateTemplatesHost"></div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
-        <article class="panel" id="publicGateContext" data-visible-for-roles="PUBLIC">
+        <article class="panel" id="publicGateContext">
           <p id="publicGateNearby">Chọn công trình để xem các trạm lân cận.</p>
         </article>
         <div id="gateIntakeScreeningHost"></div>

@@ -29,10 +29,10 @@ export function createGateTemplates(
 
   const section = node('details', undefined, 'gate-templates-block');
   section.append(
-    node('summary', 'Tệp mẫu hồ sơ cống (nâng cao)'),
+    node('summary', 'Tệp mẫu JSON'),
     node(
       'p',
-      'Tải tệp mẫu định dạng JSON (khác với tài liệu PDF “Danh mục gốc” ở góc trên). Khi đã chọn cống, mã cống sẽ được gắn sẵn vào tệp mẫu.',
+      'Tải mẫu JSON cho hồ sơ cống (tự gắn mã cống đang chọn).',
       'subtle',
     ),
   );

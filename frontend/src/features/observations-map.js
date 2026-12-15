@@ -58,6 +58,32 @@ function glassLabel(text, zIndex = 25) {
   return new Style({ image: new Icon({ src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, anchor: [.5, 35 / 52], displacement: [0, 18] }), zIndex });
 }
 
+export function defaultMrcLayerVisible(mode, stationsEnabled = true) {
+  return mode === 'month' && Boolean(stationsEnabled);
+}
+
+export function pointInspectionStations(frame, collection, showUnconfirmed = true) {
+  if (frame?.mode === 'DAILY_STRICT') {
+    return (frame.daily_station_observations || [])
+      .filter(row => Array.isArray(row?.coordinate) && row.coordinate.length === 2 && row.coordinate.every(Number.isFinite))
+      .map(row => ({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: row.coordinate },
+        properties: {
+          site_code: row.station,
+          site_name: row.name || String(row.station || '').replaceAll('_', ' '),
+          last_observed_date: row.observation_date || frame.observation_date || null,
+          latest_ec_mS_m: row.value_withheld ? null : row.ec_mS_m,
+          value_withheld: Boolean(row.value_withheld),
+          value_basis: row.value_basis || null,
+          source_ids: row.source_ids || (row.source_id ? [row.source_id] : []),
+          daily_row: true,
+        },
+      }));
+  }
+  return mapFeatures(collection, showUnconfirmed).features;
+}
+
 export function createResearchMap(target, { onSelect, onTileError }) {
   const token = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const warningColors = { safe: token('--ec-safe'), caution: token('--ec-caution'), risk: token('--ec-risk'), unknown: token('--ec-unknown') };
@@ -139,6 +165,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     declutter: false,
   });
   let frame = null, corridor = null, displayUnit = 'salinity', selectedGate = null, intakeGate = null, disposed = false;
+  let mapMode = 'day', stationsLayerEnabled = true;
   let dailyWind = null, lastSmoothedSegments = [];
   let riverDirectionVisible = true, windDirectionVisible = false;
   let initialSimulationFit = false, hoveredSegment = null, hoveredGate = null, inspectedCoordinate = null;
@@ -187,7 +214,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const formatter = new GeoJSON(), cache = new globalThis.Map();
   const options = { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' };
   const boundaries = new VectorLayer({ source: boundarySource, style: new Style({ stroke: new Stroke({ color: 'rgba(15,118,110,0.55)', width: 1.5, lineDash: [5, 4] }) }), zIndex: 6 });
-  const stations = new VectorLayer({ source, declutter: true, style(f) {
+  const stations = new VectorLayer({ source, visible: false, declutter: true, style(f) {
     const comparison = ecComparison(), ec = f.get('latest_ec_mS_m');
     const exceeds = comparison && Number.isFinite(ec) ? ec >= comparison.threshold : null;
     const stationLabel = primaryStationLabels.get(f.get('site_code')) || f.get('site_name');
@@ -196,7 +223,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       : formatWater(ec);
     const sampleDate = f.get('last_observed_date') || 'chưa có ngày';
     // In day mode the monthly sample (often years older) must not read as the value of the chosen day.
-    const dayMode = frame?.mode === 'DAILY_STRICT';
+    const dayMode = frame ? frame.mode === 'DAILY_STRICT' : mapMode === 'day';
     const key = `${f.get('site_code')}:${f.get('site_code') === selected}:${f.get('assumed_crs')}:${exceeds}:${ec}:${sampleDate}:${displayUnit}:${dayMode}`;
     if (!cache.has(key)) {
       const active = f.get('site_code') === selected;
@@ -323,7 +350,13 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   if (scene && target.ownerDocument?.querySelector) {
     createFeatureBar(target.ownerDocument, {
       setLayer(key, visible) {
-        if (key === 'stations') { stations.setVisible(visible); dailyStations.layer.setVisible(visible); stationResearch.setStationsVisible?.(visible); }
+        if (key === 'stations') {
+          stationsLayerEnabled = Boolean(visible);
+          dailyStations.layer.setVisible(stationsLayerEnabled);
+          stationResearch.setStationsVisible?.(stationsLayerEnabled);
+          if (mapMode === 'month') stations.setVisible(stationsLayerEnabled);
+        }
+        if (key === 'mrcStations') stations.setVisible(Boolean(visible));
         if (key === 'interpolation') { dailyStrict.layer.setVisible(visible); referenceRiverLayer.setVisible(visible && frame?.mode === 'DAILY_STRICT'); riverLayer.setVisible(visible); riverDiffusion.setVisible(visible); window.dispatchEvent(new CustomEvent('workspace:interpolation-visible', { detail: { visible } })); }
         if (key === 'gates') gateReview.layer.setVisible(visible);
         if (key === 'meteo') meteoMap?.setVisible(visible);
@@ -335,6 +368,16 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       setStationScope: applyStationScope,
     });
   }
+  function syncMrcLayerUi() {
+    const visible = stations.getVisible();
+    const mapCount = document.getElementById('mapCount');
+    if (mapCount) mapCount.hidden = !visible;
+    const mrcToggle = scene?.querySelector('[data-toggle="mrcStations"]');
+    if (mrcToggle) mrcToggle.checked = visible;
+    stationResearch.syncLayerCheckbox?.('observations', visible);
+  }
+  stations.on('change:visible', syncMrcLayerUi);
+  syncMrcLayerUi();
   window.addEventListener('workspace:station-scope-changed', event => {
     const next = Boolean(event.detail?.showAll);
     if (next !== showAllStations) {
@@ -508,7 +551,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     // Unified station check across ALL layers (daily, catalog, base MRC, non-offshore meteo) in BOTH Daily & Monthly modes
     const daily = map.forEachFeatureAtPixel(event.pixel, f => f.get('dailyObservation'), { layerFilter: l => l === dailyStations.layer, hitTolerance: 8 });
     const research = stationResearch.stationAt?.(event);
-    const base = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations, hitTolerance: 8 });
+    const base = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations && stations.getVisible(), hitTolerance: 8 });
     const meteoHit = meteoMap?.stationAt?.(event);
     const meteoStationCode = meteoHit && meteoHit.station_code !== 'CUA_TIEU_OFFSHORE' ? meteoHit.station_code : null;
     const rawId = daily?.station || research?.station_id || base?.get('site_code') || meteoStationCode;
@@ -561,7 +604,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     if (found) { selectSimulationGate(found.get('gate').gate_code, false); return; }
     const branch = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === canalLayer, hitTolerance: 8 });
     if (branch?.get('gate_code')) { selectSimulationGate(branch.get('gate_code'), false); return; }
-    const station = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations, hitTolerance: 7 });
+    const station = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations && stations.getVisible(), hitTolerance: 7 });
     if (station) { selectSimulationGate(null, false); onSelect(station.get('site_code')); return; }
     selectSimulationGate(null, false);
     inspectedCoordinate = toLonLat(event.coordinate);
@@ -605,7 +648,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       riverTooltip.hidden = false;
       riverTooltip.textContent = `${item.gate_name || item.gate_code} · EC ngoài cống ${frame?.observation_date || frame?.year_month || ''}: ${gateEstimateText(item, displayUnit)}${item.simulated_outside_ec_mS_m == null ? '' : ` · ${item.advisory_label_vi || item.advisory_label || 'Mức cảnh báo EC chưa xác định'}`}`;
     }
-    const station = map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === stations, hitTolerance: 14 });
+    const station = map.forEachFeatureAtPixel(event.pixel, feature => feature, { layerFilter: layer => layer === stations && stations.getVisible(), hitTolerance: 14 });
     if (station) {
       if (frame?.observation_date) {
         const id = station.get('site_code');
@@ -662,7 +705,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     close.addEventListener('click', () => { inspectedCoordinate = null; inspectSource.clear(); card.hidden = true; target.focus({ preventScroll: true }); });
     add('span', 'TRA CỨU NGUỒN NƯỚC LÂN CẬN', 'tag');
     add('h3', `Điểm chọn ${inspectedCoordinate[1].toFixed(4)}°B, ${inspectedCoordinate[0].toFixed(4)}°Đ`, 'simulation-gate-heading');
-    const context = inspectWaterPoint(inspectedCoordinate, frame, mapFeatures(collection, showUnconfirmed).features);
+    const context = inspectWaterPoint(inspectedCoordinate, frame, pointInspectionStations(frame, collection, showUnconfirmed));
     if (!context) {
       add('p', 'Chưa có khung mô phỏng phù hợp. Hãy chọn tháng hoặc thử tải lại trên dòng thời gian.', 'inspect-context-note');
       return;
@@ -674,32 +717,53 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const water = add('div', '', 'inspect-water-highlight');
     const strict = frame.mode === 'DAILY_STRICT';
     const label = document.createElement('small'); label.textContent = `${strict ? frame.delivery_kind === 'FUTURE_FORECAST' ? 'DỰ BÁO TƯƠNG LAI · ĐOẠN TUYẾN LÂN CẬN' : 'THỰC ĐO / BỔ KHUYẾT · ĐOẠN TUYẾN LÂN CẬN' : 'BỐI CẢNH THÁNG · ĐOẠN SÔNG LÂN CẬN'} · ${frame.observation_date || context.yearMonth}`;
-    const value = document.createElement('strong'); value.textContent = properties.ec_mS_m == null ? 'Không có giá trị' : `EC ${formatWater(properties.ec_mS_m)}`;
+    const value = document.createElement('strong'); value.textContent = properties.ec_mS_m == null ? 'Không có giá trị' : formatWater(properties.ec_mS_m, displayUnit, properties.salinity_g_l);
     water.append(label, value);
-    if (strict) add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km · ${strictSegmentLabel(properties)}`);
-    else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
+    if (strict) {
+      const anchors = [properties.left_anchor, properties.right_anchor]
+        .filter(Boolean)
+        .map(anchor => anchor.name || String(anchor.station || '').replaceAll('_', ' '));
+      add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km${properties.system_label || properties.grit_name ? ` · ${properties.system_label || properties.grit_name}` : ''}${Number.isFinite(properties.chainage_km) ? ` · km ${Number(properties.chainage_km).toFixed(2)}` : ''}${anchors.length ? ` · giữa ${anchors.join(' và ')}` : ''}`);
+      const techDetails = document.createElement('details');
+      techDetails.className = 'inspect-tech-details';
+      const techSummary = document.createElement('summary');
+      techSummary.textContent = 'Chi tiết kỹ thuật đoạn sông';
+      const techBody = document.createElement('p');
+      techBody.textContent = strictSegmentLabel(properties, displayUnit);
+      techBody.className = 'inspect-context-note';
+      techDetails.append(techSummary, techBody);
+      card.append(techDetails);
+    } else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
     if (gate) add('p', `Cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} · ${gate.distanceKm.toFixed(2)} km`);
-    else add('p', 'Chưa có tọa độ cống để đối chiếu.');
     if (station) {
       const site = station.item.properties || {};
-      add('p', `Trạm gần nhất: ${site.site_name || site.site_code} · ${station.distanceKm.toFixed(2)} km${site.assumed_crs ? ' · tọa độ tham khảo, CRS chưa xác nhận' : ''}`);
-      add('p', `Quan trắc trạm ${site.last_observed_date || 'chưa rõ ngày'}: ${formatWater(site.latest_ec_mS_m)}. Đây là kỳ đo riêng của trạm.`, 'inspect-context-note');
-    } else add('p', 'Chưa có trạm có tọa độ trong lớp đang hiển thị.');
-    add('p', 'Giá trị thuộc đoạn sông lân cận, chưa phải số đo tại điểm chọn. Khoảng cách là đường chim bay; chưa xác lập kết nối thủy lực trạm–cống–ruộng.', 'inspect-context-note');
-    add('p', 'EC ở đây được nội suy trên trục sông; kênh sau cống cần số đo riêng.', 'inspect-context-note');
+      const stationTitle = (site.daily_row && resolveCatalogStation(site.site_code, stationResearch.getStations())?.name) || site.site_name || site.site_code;
+      add('p', `Trạm gần nhất: ${stationTitle} · ${station.distanceKm.toFixed(2)} km${site.assumed_crs ? ' · tọa độ tham khảo, CRS chưa xác nhận' : ''}`);
+      if (site.daily_row) {
+        const valueText = site.value_withheld ? 'giá trị hạn chế công bố' : formatWater(site.latest_ec_mS_m, displayUnit);
+        const basisText = ['MODEL', 'INTERPOLATED_FORECAST'].includes(site.value_basis) ? ' · mô hình / dự báo' : '';
+        add('p', `Số liệu trạm (${site.last_observed_date || 'ngày đang xem'}): ${valueText}${basisText}.`, 'inspect-context-note');
+      } else {
+        add('p', `Quan trắc trạm ${site.last_observed_date || 'chưa rõ ngày'}: ${formatWater(site.latest_ec_mS_m, displayUnit)}. Đây là kỳ đo riêng của trạm.`, 'inspect-context-note');
+      }
+    } else if (!strict) add('p', 'Chưa có trạm có tọa độ trong lớp đang hiển thị.');
+    add('p', 'Giá trị nội suy trên tuyến sông (khoảng cách đường chim bay), chưa phải số đo tại điểm chọn hay sau cống.', 'inspect-context-note');
     const fitNote = estuaryFitNote(frame);
     if (fitNote) add('p', fitNote, 'inspect-context-note');
     if (river.distanceKm > 12) add('p', 'Điểm chọn cách trục sông trên 12 km. Nước nội đồng còn phụ thuộc kênh nhánh và vận hành cống; cần đo trực tiếp tại vị trí sử dụng.', 'inspect-distance-warning');
-    add('h4', 'Đối chiếu ngưỡng EC theo cây trồng');
+    add('h4', displayUnit === 'salinity' ? 'Đối chiếu ngưỡng theo cây trồng' : 'Đối chiếu ngưỡng EC theo cây trồng');
+    const formatThreshold = ec => displayUnit === 'salinity'
+      ? `${(Number(ec) * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} g/L`
+      : `${Number(ec).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} mS/m`;
     const crops = add('div', '', 'inspect-crop-list');
     for (const item of cropAdvisories(properties.ec_mS_m)) {
       const row = document.createElement('div'); row.className = `inspect-crop-item crop-${item.status}`;
       const heading = document.createElement('strong'); heading.textContent = item.label;
-      const limit = document.createElement('small'); limit.textContent = `Ngưỡng kịch bản ${item.openBelowEc}/${item.closeAboveEc} mS/m`;
+      const limit = document.createElement('small'); limit.textContent = `Tham khảo ${formatThreshold(item.openBelowEc)} – ${formatThreshold(item.closeAboveEc)}`;
       const result = document.createElement('span'); result.textContent = item.text;
       row.append(heading, limit, result); crops.append(row);
     }
-    add('p', 'Các ngưỡng là ví dụ để so sánh; cần đo kiểm tại chỗ và hướng dẫn chuyên môn trước khi tưới.', 'inspect-context-note');
+    add('p', 'Các ngưỡng chỉ để tham khảo; cần đo kiểm tại chỗ trước khi lấy nước.', 'inspect-context-note');
     if (gate) {
       const actions = add('div', '', 'simulation-card-actions');
       const button = document.createElement('button'); button.type = 'button'; button.textContent = `Xem cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} →`;
@@ -767,7 +831,11 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         feature.properties.gate_path_index > 0 &&
         feature.properties.gate_path_index < feature.geometry.coordinates.length - 1);
       selectable.forEach((feature, index) => {
-        const option = document.createElement('option'); option.value = String(index); option.textContent = feature.properties?.name || feature.properties?.id || `Kênh ${index + 1}`; picker.append(option);
+        const option = document.createElement('option');
+        option.value = String(index);
+        const rawName = feature.properties?.name || feature.properties?.id || `Kênh ${index + 1}`;
+        option.textContent = rawName.replace(/^Kênh mô phỏng\s*[-–—]\s*/i, 'Kênh ');
+        picker.append(option);
       });
       picker.disabled = picker.options.length < 2;
       picker.onchange = () => {
@@ -838,6 +906,14 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     ['workspace:approved-field-measurements', event => {
       fieldSource.clear();
       fieldSource.addFeatures(formatter.readFeatures(fieldMeasurementFeatureCollection(event.detail), options));
+    }],
+    ['workspace:simulation-mode', event => {
+      const nextMode = event.detail?.mode === 'month' ? 'month' : 'day';
+      if (nextMode === mapMode) return;
+      mapMode = nextMode;
+      stations.setVisible(defaultMrcLayerVisible(mapMode, stationsLayerEnabled));
+      cache.clear();
+      stations.changed();
     }],
     ['workspace:viewchange', event => { if (event.detail?.view === 'observations') resumeVisibleMap(); else { particles.stop(); map.setTarget(undefined); } }],
   ];

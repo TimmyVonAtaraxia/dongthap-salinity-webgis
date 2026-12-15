@@ -67,3 +67,16 @@ test('a midstream gate receives the third anchor and activates the tightened sam
     assert.equal(project({ ...context, mythuanEc: null }, { chainage_km }).projectedGateEc, null);
   }
 });
+
+test('daily 7-day forecast context passes through without monthly 3-station axis interpolation', () => {
+  const daily = Object.freeze({
+    contextKind: 'DAILY_7D_FORECAST',
+    sourceModel: 'DAILY_RF_7D',
+    stationId: 'VAM_NGUYEN_TAN_THANH',
+    referenceStationEc: 225.62,
+    projectedGateEc: null,
+  });
+  const projected = project(daily, { gate_code: 'GATE_TG_000', chainage_km: 50 });
+  assert.deepEqual(projected, daily);
+  assert.notEqual(projected, daily);
+});

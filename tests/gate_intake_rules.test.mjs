@@ -191,3 +191,38 @@ test('evaluation is deterministic, preserves input/profile/context and never rep
   }
   assert.equal(evaluate(null, RULE, {}, NOW).status, 'INSUFFICIENT_OR_EXPIRED_DATA');
 });
+
+test('daily 7-day forecast context sets referenceStationEc vigilance and honors custom p90ReferenceEcMsM', () => {
+  const dailyHigh = advisory({
+    contextKind: 'DAILY_7D_FORECAST',
+    sourceModel: 'DAILY_RF_7D',
+    stationId: 'HOADINH',
+    stationName: 'Hòa Định',
+    selectionBasis: 'NEAREST_FORECAST_STATION',
+    distanceKm: 2.5,
+    originDate: '2026-12-11',
+    peakDate: '2026-12-13',
+    peakSalinityGL: 0.5,
+    nextDayDate: '2026-12-12',
+    nextDaySalinityGL: 0.45,
+    trend: 'RISING',
+    referenceStationEc: 78.13,
+    projectedGateEc: null,
+  });
+  assert.equal(dailyHigh.hasForecastContext, true);
+  assert.equal(dailyHigh.contextKind, 'DAILY_7D_FORECAST');
+  assert.equal(dailyHigh.referenceStationId, 'HOADINH');
+  assert.equal(dailyHigh.projectionBasis, 'NEAREST_FORECAST_STATION');
+  assert.equal(dailyHigh.highByStationP90, true);
+  assert.equal(dailyHigh.effectiveMaxSampleAgeHours, 2);
+
+  const dailyNormal = advisory({
+    contextKind: 'DAILY_7D_FORECAST',
+    sourceModel: 'DAILY_RF_7D',
+    stationId: 'HOADINH',
+    stationName: 'Hòa Định',
+    referenceStationEc: 78.13,
+  }, { ...RULE, p90ReferenceEcMsM: 125 });
+  assert.equal(dailyNormal.highByStationP90, false);
+  assert.equal(dailyNormal.effectiveMaxSampleAgeHours, 6);
+});

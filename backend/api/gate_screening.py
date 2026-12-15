@@ -1,16 +1,17 @@
 import json
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from backend.domain.gate_intake_rules import evaluate
 from backend.domain.gate_intake_rules import DEFAULT_PROFILE
-from backend.auth.current_user import read_optional_user
-from fastapi import Depends
+from backend.auth.current_user import AuthenticatedUser, read_optional_user
+from backend.auth.roles import Role
+from backend.services import gate_screening_context
 
 router = APIRouter(tags=['Gate screening'])
 DAILY_P90_REFERENCE = Path(__file__).resolve().parents[2] / 'data/models/gate_alert_reference_daily_20261210.json'
@@ -33,6 +34,28 @@ def gate_screening_reference_p90():
         return json.loads(DAILY_P90_REFERENCE.read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
         raise HTTPException(503, 'Không đọc được tệp tham chiếu P90 chuỗi ngày.') from exc
+
+
+@router.get('/gate-screening/daily-context')
+def gate_screening_daily_context(
+    response: Response,
+    gate_code: Annotated[str | None, Query(max_length=64, pattern=r'^[A-Za-z0-9_-]+$')] = None,
+    station_id: Annotated[str | None, Query(max_length=120, pattern=r'^[A-Za-z0-9_-]+$')] = None,
+    lat: Annotated[float | None, Query(ge=8, le=12, allow_inf_nan=False)] = None,
+    lon: Annotated[float | None, Query(ge=104, le=108, allow_inf_nan=False)] = None,
+    user: AuthenticatedUser | None = Depends(read_optional_user),
+):
+    if (lat is None) != (lon is None):
+        raise HTTPException(422, 'Cần gửi đủ cả vĩ độ và kinh độ.')
+    response.headers['Cache-Control'] = 'private, no-store'
+    internal = user is not None and user.role in (Role.FIELD_STAFF, Role.INSPECTOR)
+    return gate_screening_context.daily_context(
+        gate_code=gate_code,
+        station_id=station_id,
+        lat=lat,
+        lon=lon,
+        internal=internal,
+    )
 
 
 @router.post('/gate-screening/evaluate')

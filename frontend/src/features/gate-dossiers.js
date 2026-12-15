@@ -9,15 +9,53 @@ import { createGateDrafts } from './gate-drafts.js';
 import { sourceLocatorText } from '../shared/source-locator.js';
 import { guideButton } from '../shared/help.js';
 
-export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null } = {}) {
+const LEGACY_MRC_IDS = new Set(['MYTHO', 'MYTHUAN', 'TANCHAU']);
+
+export function nearbyCurrentStations(gate, researchStations = [], { maxKm = 50, limit = 3 } = {}) {
+  if (!gate || gate.map_coordinate_status === 'PLACEHOLDER') return null;
+  const xy = gate.geometry?.coordinates || gate.coordinates;
+  if (!Array.isArray(xy) || xy.length !== 2 || !xy.every(Number.isFinite)) return null;
+  const rad = v => v * Math.PI / 180;
+  const candidates = [];
+  for (const s of researchStations || []) {
+    if (!s?.location || !Number.isFinite(s.location.lat) || !Number.isFinite(s.location.lon)) continue;
+    if (LEGACY_MRC_IDS.has(s.station_id) || /^(MRC_|RIA2_)/i.test(s.station_id || '')) continue;
+    if (Array.isArray(s.series) && s.series.length > 0 && s.series.every(item => item?.statistic === 'monthly_sample')) continue;
+    const a = Math.sin(rad(s.location.lat - xy[1]) / 2) ** 2
+      + Math.cos(rad(xy[1])) * Math.cos(rad(s.location.lat)) * Math.sin(rad(s.location.lon - xy[0]) / 2) ** 2;
+    const km = 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, Math.max(0, a))));
+    if (km <= maxKm) candidates.push({ station: s, km });
+  }
+  candidates.sort((a, b) => (
+    a.km - b.km
+    || Number(Boolean(b.station.has_rf)) - Number(Boolean(a.station.has_rf))
+    || (b.station.days || 0) - (a.station.days || 0)
+    || String(a.station.station_id || '').localeCompare(String(b.station.station_id || ''))
+  ));
+  const seenNames = new Set();
+  const seenCoords = new Set();
+  const out = [];
+  for (const { station, km } of candidates) {
+    const nameKey = String(station.name || '').trim().toLowerCase();
+    const coordKey = `${station.location.lat.toFixed(4)},${station.location.lon.toFixed(4)}`;
+    if ((nameKey && seenNames.has(nameKey)) || seenCoords.has(coordKey)) continue;
+    if (nameKey) seenNames.add(nameKey);
+    seenCoords.add(coordKey);
+    out.push({ station_id: station.station_id, name: station.name, km });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null, loadDailyContext = null } = {}) {
   $('gateGuideHost')?.replaceChildren(guideButton('gates'));
-  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role });
+  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role, loadDailyContext });
   const templates = createGateTemplates($('gateTemplatesHost'));
   if ($('gateTemplatesHost')) $('gateTemplatesHost').hidden = role === 'PUBLIC';   // template files are a staff tool
   const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
   let gates = [], catalog = [], spatialGates = [], databaseGates = [], publicSpatialCatalog = [];
-  let researchStations = [];
+  let researchStations = [], corridorLoaded = false;
   if (initialSimulationFrame) {
     spatialGates = (Array.isArray(initialSimulationFrame.gates) ? initialSimulationFrame.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
     screening.setSpatialFrame(initialSimulationFrame);
@@ -64,15 +102,10 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     $('gateInfo').title = staffView ? gate.source_locator || '' : '';
     const publicNearby = $('publicGateNearby');
     if (publicNearby) {
-      const xy = gate.geometry?.coordinates || gate.coordinates;
-      if (Array.isArray(xy) && xy.length === 2 && xy.every(Number.isFinite)) {
-        const rad = v => v * Math.PI / 180;
-        const nearby = researchStations.filter(s => s.location).map(s => {
-          const a = Math.sin(rad(s.location.lat - xy[1]) / 2) ** 2 + Math.cos(rad(xy[1])) * Math.cos(rad(s.location.lat)) * Math.sin(rad(s.location.lon - xy[0]) / 2) ** 2;
-          return { name: s.name, km: 6371 * 2 * Math.asin(Math.sqrt(a)) };
-        }).filter(s => s.km <= 50).sort((a, b) => a.km - b.km).slice(0, 3);
-        publicNearby.textContent = nearby.length ? `Trạm gần (đường chim bay): ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.` : 'Chưa có trạm trong bán kính 50 km.';
-      } else publicNearby.textContent = 'Công trình này chưa có tọa độ.';
+      const nearby = nearbyCurrentStations(gate, researchStations);
+      if (nearby === null) publicNearby.textContent = 'Công trình này chưa có tọa độ xác minh.';
+      else if (nearby.length) publicNearby.textContent = `Trạm quan trắc gần nhất (đường chim bay): ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.`;
+      else publicNearby.textContent = 'Chưa có trạm quan trắc hiện hành trong bán kính 50 km.';
     }
     if (!gate.database_catalog) return;
     try {
@@ -80,9 +113,10 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
       if (!req.isCurrent()) return;
       if (!Array.isArray(candidates.items)) throw new Error('Danh sách trạm ứng viên không hợp lệ.');
       map.setCandidates?.(candidates.gate_geometry, candidates.items);
-      $('databaseGateStatus').textContent = candidates.items.length
-        ? `Trạm ứng viên theo khoảng cách: ${candidates.items.map(row => `${row.site_name} (${num(row.distance_m / 1000)} km)`).join('; ')}. ${staffView ? candidates.note || '' : ''}`
-        : 'Không có trạm trong bán kính 50 km. Chưa xác lập trạm đại diện cho cống.';
+      const currentCandidates = candidates.items.filter(row => !/^(MRC_|RIA2_)/i.test(row.site_code || '') && !/\bMRC\b/i.test(row.site_name || ''));
+      $('databaseGateStatus').textContent = currentCandidates.length
+        ? `Trạm ứng viên theo khoảng cách: ${currentCandidates.map(row => `${row.site_name} (${num(row.distance_m / 1000)} km)`).join('; ')}. ${staffView ? candidates.note || '' : ''}`
+        : '';
     } catch (error) {
       if (req.isCurrent() && error.name !== 'AbortError') $('databaseGateStatus').textContent = error.message;
     }
@@ -156,11 +190,12 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   return {
     async load(items) {
       catalog = Array.isArray(items) ? items.map(gate => ({ ...gate })) : [];
-      if (role === 'PUBLIC' && $('publicGateNearby')) {
+      if (catalog.length && $('publicGateNearby') && !corridorLoaded) {
         try {
-          const [stations, corridor] = await Promise.all([api('/station-research/catalog'), api('/simulation/corridor')]);
-          researchStations = stations.stations;
-          publicSpatialCatalog = (corridor.gates || []).map(g => ({ ...g, spatial_catalog: true }));
+          const [corridor, stations] = await Promise.all([api('/simulation/corridor'), api('/station-research/catalog')]);
+          if (stations?.stations) researchStations = stations.stations;
+          publicSpatialCatalog = (corridor?.gates || []).map(g => ({ ...g, spatial_catalog: true }));
+          corridorLoaded = true;
         } catch { /* Original catalogue remains usable; no fabricated coordinate fallback. */ }
       }
       rebuildOptions();

@@ -172,8 +172,8 @@ export function stationPageUrl(stationId, day) {
 }
 export function interpolationReading(frame, unit = 'ec', enabled = true) {
   const q = quantityLabel(unit, frame), u = quantityUnit(unit), pieces = frame?.strict_segments || [];
-  if (frame && !frame.observation_date) return { label: `Bối cảnh tháng ${frame.year_month} · ${q} (${u})`,
-    detail: !enabled ? 'Nội suy đang tắt.' : frame.values_withheld ? 'Nét xám đứt: hình học sông; giá trị hạn chế công bố, không phải đường EC công khai.' : 'Nội suy bối cảnh tháng giữa các trạm; không phải số đo của một ngày.', valid: 0, withheld: 0 };
+  if (frame && !frame.observation_date) return { label: `Tháng ${frame.year_month} · ${q} (${u})`,
+    detail: !enabled ? 'Nội suy đang tắt.' : frame.values_withheld ? 'Nét xám đứt: hình học sông; giá trị hạn chế công bố.' : 'Bối cảnh tháng giữa các trạm; không phải số đo một ngày.', valid: 0, withheld: 0 };
   let basisTag = '';
   if (frame?.value_basis === 'delivery') {
     if (frame?.delivery_kind === 'FUTURE_FORECAST') basisTag = 'Dự báo mô hình';
@@ -187,16 +187,16 @@ export function interpolationReading(frame, unit = 'ec', enabled = true) {
   const names = [...new Set([...valid, ...withheld].map(f => f.properties.system_label || f.properties.system).filter(Boolean))];
   const bases = new Set(valid.flatMap(f => [f.properties.left_anchor?.value_basis, f.properties.right_anchor?.value_basis]));
   const points = bases.has('MODEL')
-    ? (bases.has('OBSERVED') ? 'điểm quan trắc và điểm mô hình (ước tính)'
-      : (frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION') ? 'điểm tái dựng mô hình (không phải số đo)'
-      : 'điểm dự báo / ước tính mô hình')
-    : 'điểm quan trắc cùng ngày, cùng kiểu';
-  const label = `Nội suy ${q} (${u})${basisTag ? ` · ${basisTag}` : ''} · ${frameMoment(frame)}`;
-  let detail = !enabled ? 'Nội suy đang tắt. Bật Nội suy để xem đoạn sông đủ điều kiện.'
+    ? (bases.has('OBSERVED') ? 'điểm quan trắc và điểm mô hình'
+      : (frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION') ? 'điểm tái dựng mô hình'
+      : 'điểm dự báo mô hình')
+    : 'điểm quan trắc';
+  const label = `${q} (${u})${basisTag ? ` · ${basisTag}` : ''} · ${frameMoment(frame)}`;
+  let detail = !enabled ? 'Nội suy đang tắt. Bật Độ mặn dọc sông để xem đoạn nối giữa các trạm.'
     : !frame ? 'Đang tải dữ liệu của ngày đã chọn…'
-    : valid.length ? `${names.join('; ')} · từ ${points}. Đường màu: giá trị ước lượng giữa các trạm; không phải số đo dọc sông.${withheld.length ? ' Nét tím đứt: hình học đoạn bị hạn chế công bố, không có giá trị EC công khai.' : ''}`
+    : valid.length ? `${names.join('; ')} · nối từ ${points}; đo kiểm thực tế tại cống trước khi lấy nước.${withheld.length ? ' Nét tím đứt: đoạn hạn chế công bố.' : ''}`
     : withheld.length ? `${names.join('; ')} · Giá trị ${q} hạn chế công bố. Nét tím đứt chỉ đánh dấu đoạn sông, không phải đường giá trị nội suy công khai.`
-    : `Chưa đủ trạm ${q} hợp lệ trên cùng tuyến cho ngày, kiểu${basisTag ? ` và chế độ ${basisTag}` : ''} đã chọn.`;
+    : `Chưa đủ trạm ${q} hợp lệ trên cùng tuyến cho ngày${basisTag ? ` (chế độ ${basisTag})` : ''}.`;
   if (enabled && frame?.coverage_notes?.length) detail += ` ${frame.coverage_notes.join(' ')}`;
   return { label, detail, valid: valid.length, withheld: withheld.length };
 }

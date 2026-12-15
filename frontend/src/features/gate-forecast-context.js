@@ -5,6 +5,7 @@ import { interpolateStationEc } from '../shared/river-interpolation.js';
 /** Project onto the same 0/125 km station anchors as the phase 1 overlay. */
 export function projectForecastContextForGate(context, gate, baseFrame) {
   if (!context || typeof context !== 'object') return null;
+  if (context.contextKind === 'DAILY_7D_FORECAST') return { ...context };
   const { projectedGateEc: _oldEc, projectionBasis: _oldBasis, projectedGateId: _oldId,
     projectedChainageKm: _oldChainage, projectionDistanceKm: _oldDistance, ...result } = context;
   let chainage = gateMeasurementNumber(gate?.chainage_km), distanceKm = null;

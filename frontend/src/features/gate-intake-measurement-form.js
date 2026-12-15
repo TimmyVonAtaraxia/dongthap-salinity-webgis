@@ -27,7 +27,23 @@ export function createGateIntakeMeasurementForm(form, controls, addControl, { un
   for (const [name, label] of [
     ['exteriorStageM', 'Mực nước thực đo ngoài sông (m)'], ['interiorStageM', 'Mực nước thực đo trong đồng (m)'],
   ]) addControl(name, label);
-  addControl('measuredAtLocal', 'Thời điểm bộ số đo (GMT+7)', 'datetime-local');
+  const timeControl = node('input');
+  timeControl.type = 'datetime-local';
+  timeControl.name = 'measuredAtLocal';
+  const nowBtn = node('button', 'Giờ hiện tại', 'secondary gate-now-btn');
+  nowBtn.type = 'button';
+  nowBtn.title = 'Điền giờ hiện tại theo múi giờ Việt Nam (GMT+7)';
+  nowBtn.addEventListener('click', () => {
+    timeControl.value = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 16);
+    timeControl.dispatchEvent(new Event('input', { bubbles: true }));
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const timeRow = node('div', undefined, 'gate-time-row');
+  timeRow.append(timeControl, nowBtn);
+  const timeLabel = node('label', 'Thời điểm bộ số đo (GMT+7)');
+  timeLabel.append(timeRow);
+  form.append(timeLabel);
+  controls.set('measuredAtLocal', timeControl);
   addControl('measuredBy', 'Người đo / nguồn bộ số đo', 'text');
   const mechanical = node('select'); mechanical.name = 'mechanicalStatus';
   for (const [value, label] of [['', 'Chưa xác định'], ['READY', 'Sẵn sàng'], ['NOT_READY', 'Chưa sẵn sàng'], ['MAINTENANCE', 'Đang bảo trì'], ['FAULT', 'Sự cố']]) {

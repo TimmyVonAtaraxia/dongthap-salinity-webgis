@@ -64,11 +64,13 @@ export function createStationResearch(map, target, externalLayers = {}) {
 
   const status = node('p', '', 'research-status'); status.setAttribute('role', 'status');
   const layerBox = node('fieldset'); layerBox.append(node('legend', 'Lớp bản đồ'));
+  const layerCheckboxes = new Map();
   for (const [name, label] of [['observations', '● Trạm quan trắc MRC / RIA2'], ['stations', '● Trạm nghiên cứu (danh mục)'], ['day', '● Quan trắc tại ngày chọn'],
     ['anchors', '◯ Neo nội suy Expanded'], ['interpolation', '━ Kết quả nội suy quan trắc'], ['forecast', '★ Trạm có độ phủ dự báo hồi cứu'], ['reach', '━ Phân bố dự báo tương lai'],
     ['gates', '▣ Công trình thủy lợi'],
     ['survey', '◆ Điểm khảo sát theo đợt'], ['gauge', '▲ Trạm thủy văn, khí tượng'], ['model', '■ Ô lưới và điểm mô hình']]) {
     const input = node('input'); input.type = 'checkbox'; input.checked = layers[name]?.getVisible() ?? externalLayers[name]?.some(l => l.getVisible()) ?? false; input.dataset.layer = name;
+    layerCheckboxes.set(name, input);
     const wrap = node('label'); wrap.append(input, doc.createTextNode(` ${label}`)); layerBox.append(wrap);
     input.addEventListener('change', () => {
       if (layers[name]) layers[name].setVisible(input.checked);
@@ -432,6 +434,7 @@ export function createStationResearch(map, target, externalLayers = {}) {
     setShowAllStations,
     getShowAllStations() { return showAllStations; },
     setStationsVisible(visible) { layers.stations.setVisible(visible); layers.streaks.setVisible(visible); layers.anchors.setVisible(visible && layers.anchors.getVisible()); },
+    syncLayerCheckbox(name, visible) { const box = layerCheckboxes.get(name); if (box) box.checked = Boolean(visible); },
     showStation(id) { const station = catalog?.stations.find(s => s.station_id === id); if (station) show(station); },
     async showStationHistory(id) {
       if (!catalog) {

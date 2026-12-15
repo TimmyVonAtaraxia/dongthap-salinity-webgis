@@ -29,6 +29,20 @@ export function effectiveAnchorDate({ requestedDay = null, today = null, station
   return live;
 }
 
+export function addDaysIso(dayIso, deltaDays = 0) {
+  if (!dayIso || !/^\d{4}-\d{2}-\d{2}$/.test(dayIso)) return dayIso;
+  return iso(utc(dayIso) + deltaDays * DAY);
+}
+
+export function forecastChartEnd({ anchorToday, liveToday = null, horizonDays = 7 } = {}) {
+  if (!anchorToday) return liveToday ? addDaysIso(liveToday, horizonDays) : anchorToday;
+  if (liveToday && anchorToday >= liveToday) {
+    const horizonEnd = addDaysIso(liveToday, horizonDays);
+    return horizonEnd > anchorToday ? horizonEnd : anchorToday;
+  }
+  return anchorToday;
+}
+
 export const csvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}.csv`;
 
 export const continuousCsvName = (stationId, from, to, resolution) => `${stationId}_${from}_${to}_${resolution}_continuous.csv`;

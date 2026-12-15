@@ -124,7 +124,7 @@ export function dailyWindForParticles(payload) {
 
 export function createMeteoMapLayer(map, scene, { api = workspaceAPI, onData } = {}) {
   const source = new VectorSource();
-  const layer = new VectorLayer({ source, zIndex: 25, visible: true });
+  const layer = new VectorLayer({ source, zIndex: 18, visible: true, declutter: true });
   map.addLayer(layer);
 
   const styles = new Map();
@@ -186,13 +186,13 @@ export function createMeteoMapLayer(map, scene, { api = workspaceAPI, onData } =
             }),
         text: new Text({
           text: label,
-          font: '600 11px system-ui, sans-serif',
-          offsetY: 20,
-          fill: new Fill({ color: '#e0f2fe' }),
-          backgroundFill: new Fill({ color: 'rgba(8, 47, 73, 0.90)' }),
-          backgroundStroke: new Stroke({ color: 'rgba(56, 189, 248, 0.55)', width: 1 }),
+          font: '600 11px "Be Vietnam Pro", system-ui, sans-serif',
+          offsetY: -22,
+          fill: new Fill({ color: '#0f2937' }),
+          backgroundFill: new Fill({ color: 'rgba(255, 255, 255, 0.90)' }),
+          backgroundStroke: new Stroke({ color: 'rgba(15, 41, 55, 0.22)', width: 1 }),
           padding: [2, 6, 2, 6],
-          overflow: true,
+          overflow: false,
         }),
       }));
     }

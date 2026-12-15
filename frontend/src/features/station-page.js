@@ -13,6 +13,7 @@ import {
   csvName,
   defaultRange,
   effectiveAnchorDate,
+  forecastChartEnd,
   formatWindDir,
   monthRange,
   paginateRows,
@@ -886,8 +887,9 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
   const shell = node('div', undefined, 'st-panel-shell');
   const liveToday = latest.today || new Date().toISOString().slice(0, 10);
   const anchorToday = effectiveAnchorDate({ requestedDay, today: liveToday, stationLast: info.station.last });
-  const maxStepDate = anchorToday > liveToday ? anchorToday : liveToday;
-  const initial = periodRange('day', anchorToday);
+  const chartEnd = forecastChartEnd({ anchorToday, liveToday });
+  const maxStepDate = chartEnd > anchorToday ? chartEnd : anchorToday;
+  const initial = periodRange('day', chartEnd);
   const state = {
     period: 'day',
     from: initial.date_from,
@@ -913,7 +915,8 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     b.addEventListener('click', () => {
       state.period = pid;
       if (pid !== 'forecast') {
-        const next = periodRange(pid, anchorToday);
+        const endRef = (pid === 'day' || pid === 'month') ? chartEnd : anchorToday;
+        const next = periodRange(pid, endRef);
         state.from = next.date_from;
         state.to = next.date_to;
         state.resolution = next.resolution;
@@ -939,7 +942,9 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     syncControls(); loadContinuous();
   });
   nowStepBtn.addEventListener('click', () => {
-    const reset = periodRange(state.period === 'forecast' ? 'day' : state.period, anchorToday);
+    const activePeriod = state.period === 'forecast' ? 'day' : state.period;
+    const endRef = (activePeriod === 'day' || activePeriod === 'month') ? chartEnd : anchorToday;
+    const reset = periodRange(activePeriod, endRef);
     state.from = reset.date_from; state.to = reset.date_to; state.resolution = reset.resolution; state.page = 1;
     syncControls(); loadContinuous();
   });
@@ -1137,7 +1142,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     fromEl.value = state.from;
     toEl.value = state.to;
     statEl.value = state.statistic;
-    nextStepBtn.disabled = Boolean(anchorToday && state.to >= anchorToday);
+    nextStepBtn.disabled = Boolean(maxStepDate && state.to >= maxStepDate);
 
     chartViewBtn.setAttribute('aria-pressed', String(state.viewMode === 'chart'));
     tableViewBtn.setAttribute('aria-pressed', String(state.viewMode === 'table'));

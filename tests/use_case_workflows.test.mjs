@@ -365,7 +365,7 @@ test('CN26 gate drafts ignore late responses after switching gates, validate pay
   assert.doesNotMatch(draftsText, /draft-a-/);
 
   // Save spatial draft for G_B: verify POST URL, schema_version=1, simulation provenance, and Phần B exteriorEcMsM stays blank
-  const saveBtn = walkNodes(elements.get('gateDraftsHost')).find(el => el.tagName === 'button' && el.textContent.includes('Lưu bản nháp mô phỏng'));
+  const saveBtn = walkNodes(elements.get('gateDraftsHost')).find(el => el.tagName === 'button' && el.textContent.includes('Lưu bản nháp'));
   saveBtn.dispatchEvent(new Event('click'));
   await flush();
   assert.equal(postCalls.length, 1);
@@ -482,7 +482,7 @@ test('CN26 gate drafts pagination loads next page via offset without duplicating
   await flush();
   assert.equal(urls[1], '/gate-drafts?gate_code=G9&limit=1&offset=1');
   assert.equal(moreBtn.hidden, true);
-  assert.match(host.textContent, /2\/2 bản nháp mô phỏng/);
+  assert.match(host.textContent, /2\/2 bản nháp/);
 });
 
 test('Inspector review queue shows full measurement details before approving or rejecting', async t => {

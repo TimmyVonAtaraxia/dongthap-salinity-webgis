@@ -53,6 +53,71 @@ class GateIntakeParityTests(unittest.TestCase):
         payload['measurement']['measuredBy'] = 'x' * 66000
         self.assertEqual(TestClient(app).post('/api/v1/gate-screening/evaluate', json=payload).status_code, 413)
 
+    def test_reference_station_ec_controls_vigilance_with_mytho_fallback(self):
+        measurement = CASES['base_measurement'] | {'measuredAtIso': '2026-11-01T07:00:00Z'}
+        high = evaluate(
+            measurement,
+            forecast_context={'contextKind': 'DAILY_7D_FORECAST', 'referenceStationEc': 75.0},
+            now_iso=CASES['now_iso'],
+        )
+        self.assertEqual(high['effectiveMaxSampleAgeHours'], 2)
+        self.assertEqual(high['status'], 'INSUFFICIENT_OR_EXPIRED_DATA')
+
+        normal = evaluate(
+            measurement,
+            forecast_context={'contextKind': 'DAILY_7D_FORECAST', 'referenceStationEc': 40.0, 'mythoEc': 200.0},
+            now_iso=CASES['now_iso'],
+        )
+        self.assertEqual(normal['effectiveMaxSampleAgeHours'], 6)
+        self.assertEqual(normal['status'], 'ELIGIBLE_FOR_REVIEW')
+
+        custom_p90 = evaluate(
+            measurement,
+            profile=evaluate(measurement, now_iso=CASES['now_iso'])['ruleProfile'] | {'p90ReferenceEcMsM': 100.0},
+            forecast_context={'contextKind': 'DAILY_7D_FORECAST', 'referenceStationEc': 75.0},
+            now_iso=CASES['now_iso'],
+        )
+        self.assertEqual(custom_p90['effectiveMaxSampleAgeHours'], 6)
+
+    def test_daily_context_endpoint_and_evaluate_integration(self):
+        client = TestClient(app)
+        with_coords = client.get('/api/v1/gate-screening/daily-context?gate_code=GATE_TG_000')
+        self.assertEqual(with_coords.status_code, 200)
+        body = with_coords.json()
+        self.assertTrue(body['available'])
+        self.assertTrue(body['gateHasCoordinates'])
+        self.assertEqual(body['selectionBasis'], 'NEAREST_FORECAST_STATION')
+        self.assertFalse(body['hydraulicLinkVerified'])
+        self.assertEqual(len(body['selectedStation']['days']), 7)
+        self.assertEqual(body['forecastContext']['contextKind'], 'DAILY_7D_FORECAST')
+
+        eval_resp = client.post(
+            '/api/v1/gate-screening/evaluate',
+            json={
+                'measurement': CASES['base_measurement'],
+                'forecast_context': body['forecastContext'],
+            },
+        )
+        self.assertEqual(eval_resp.status_code, 200)
+
+        no_coords = client.get('/api/v1/gate-screening/daily-context?gate_code=DT_PLIII_001')
+        self.assertEqual(no_coords.status_code, 200)
+        no_coords_body = no_coords.json()
+        self.assertTrue(no_coords_body['available'])
+        self.assertFalse(no_coords_body['gateHasCoordinates'])
+        self.assertEqual(no_coords_body['selectionBasis'], 'REGIONAL_FALLBACK_NO_GATE_COORDS')
+
+        manual = client.get('/api/v1/gate-screening/daily-context?gate_code=DT_PLIII_001&station_id=HOADINH')
+        self.assertEqual(manual.status_code, 200)
+        self.assertEqual(manual.json()['selectionBasis'], 'MANUAL_STATION')
+        self.assertEqual(manual.json()['selectedStation']['stationId'], 'HOADINH')
+
+        missing_station = client.get('/api/v1/gate-screening/daily-context?station_id=NO_SUCH_STATION')
+        self.assertEqual(missing_station.status_code, 404)
+
+        unpaired_coords = client.get('/api/v1/gate-screening/daily-context?lat=10.3')
+        self.assertEqual(unpaired_coords.status_code, 422)
+
 
 if __name__ == '__main__':
     unittest.main()

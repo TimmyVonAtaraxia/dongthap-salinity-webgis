@@ -95,7 +95,9 @@ def evaluate(measurement: dict, profile: dict | None = None,
     input_data = measurement or {}
     rule = _profile(profile)
     context = forecast_context or {}
-    station = _nonnegative(context.get('mythoEc'))
+    station = _nonnegative(context.get('referenceStationEc'))
+    if station is None:
+        station = _nonnegative(context.get('mythoEc'))
     explicit = _nonnegative(context.get('projectedGateEc'))
     projected = explicit if explicit is not None else station
     p90 = _nonnegative(context.get('p90Threshold'))

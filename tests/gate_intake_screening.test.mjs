@@ -239,3 +239,157 @@ test('guests enter salinity in g/L by default; rules receive EC and results read
   assert.equal(h.control('exteriorEcMsM').value, '156.25');
   assert.match(h.host.textContent, /EC thực đo trong đồng \(mS\/m\)/);
 });
+
+const dailyFixture = (stationId = 'VAM_NGUYEN_TAN_THANH', peakGL = 1.444, peakEc = 225.62) => ({
+  available: true,
+  gateCode: 'GATE_TG_000',
+  gateHasCoordinates: true,
+  selectionBasis: stationId === 'HOADINH' ? 'MANUAL_STATION' : 'NEAREST_FORECAST_STATION',
+  hydraulicLinkVerified: false,
+  selectedStation: {
+    stationId,
+    name: stationId === 'HOADINH' ? 'Hòa Định' : 'Vàm Nguyễn Tấn Thành',
+    distanceKm: stationId === 'HOADINH' ? 12.4 : 0.2,
+    originDate: '2026-12-11',
+    targetType: 'h07',
+    targetTypeLabel: 'Mặn 7h sáng',
+    nextDay: { date: '2026-12-12', salinityGL: peakGL, ecMsM: peakEc, source: 'MODEL' },
+    peak: { date: '2026-12-13', salinityGL: peakGL, ecMsM: peakEc, source: 'MODEL' },
+    trend: peakGL > 1 ? 'RISING' : 'STABLE',
+    modelDays: 7,
+    persistenceDays: 0,
+    withheldDays: 0,
+    stationP90: { rawP90MsM: 687.5, appliedP90MsM: 125, cappedBySafetyLimit: true },
+    days: Array.from({ length: 7 }, (_, i) => ({
+      date: `2026-12-${12 + i}`,
+      salinityGL: peakGL,
+      ecMsM: peakEc,
+      source: 'MODEL',
+    })),
+  },
+  nearbyStations: [
+    { stationId: 'VAM_NGUYEN_TAN_THANH', name: 'Vàm Nguyễn Tấn Thành', distanceKm: 0.2 },
+    { stationId: 'HOADINH', name: 'Hòa Định', distanceKm: 12.4 },
+  ],
+  availableStations: [
+    { stationId: 'VAM_NGUYEN_TAN_THANH', name: 'Vàm Nguyễn Tấn Thành', distanceKm: 0.2 },
+    { stationId: 'HOADINH', name: 'Hòa Định', distanceKm: 12.4 },
+  ],
+  forecastContext: {
+    contextKind: 'DAILY_7D_FORECAST',
+    sourceModel: 'DAILY_RF_7D',
+    stationId,
+    stationName: stationId === 'HOADINH' ? 'Hòa Định' : 'Vàm Nguyễn Tấn Thành',
+    selectionBasis: stationId === 'HOADINH' ? 'MANUAL_STATION' : 'NEAREST_FORECAST_STATION',
+    distanceKm: stationId === 'HOADINH' ? 12.4 : 0.2,
+    originDate: '2026-12-11',
+    targetType: 'h07',
+    peakDate: '2026-12-13',
+    peakSalinityGL: peakGL,
+    nextDayDate: '2026-12-12',
+    nextDaySalinityGL: peakGL,
+    trend: peakGL > 1 ? 'RISING' : 'STABLE',
+    referenceStationEc: peakEc,
+    projectedGateEc: null,
+  },
+});
+
+test('daily 7-day context auto-loads, renders 7-day strip, converts units, switches stations and toggles off cleanly', async t => {
+  const calls = [];
+  let sent = null;
+  const h = harness(t, async payload => {
+    sent = payload;
+    const res = evaluateGateIntakeCondition(payload.measurement, payload.profile, payload.forecast_context, payload.now_iso);
+    return { status: res.status, criteriaChecks: res.criteriaChecks, effectiveMaxSampleAgeHours: res.forecastAdvisory.effectiveMaxSampleAgeHours };
+  }, 'INSPECTOR', {
+    defaultUnit: 'gl',
+    loadDailyContext: async params => {
+      calls.push(params);
+      if (params.stationId === 'HOADINH') return dailyFixture('HOADINH', 0.25, 39.06);
+      return dailyFixture('VAM_NGUYEN_TAN_THANH', 1.444, 225.62);
+    },
+  });
+
+  h.select({ gate_code: 'GATE_TG_000', gate_name: 'Cống âu Nguyễn Tấn Thành', coordinates: [106.284, 10.34] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].gateCode, 'GATE_TG_000');
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Cảnh giác cao · Hạn mẫu 2 giờ/);
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Đang dùng tự động: Vàm Nguyễn Tấn Thành · cách cống 0,2 km/);
+  assert.equal(h.id('gateForecastStationSelect').children[0].textContent, 'Tự động · Vàm Nguyễn Tấn Thành');
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /1,444 g\/L/);
+  assert.equal(h.all().filter(item => item.className === 'gate-forecast-day').length, 7);
+
+  // Unit switch updates Phần A display to mS/m
+  const ecRadio = h.all().find(item => item.name === 'salinityUnit' && item.value === 'ec');
+  ecRadio.dispatchEvent(new Event('change'));
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /225,62 mS\/m/);
+
+  // Evaluate with daily context and verify parity with server
+  h.fill({ exteriorEcMsM: 100, interiorEcMsM: 80 });
+  const evalRes = h.app.evaluate();
+  assert.equal(evalRes.forecastAdvisory.effectiveMaxSampleAgeHours, 2);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.id('gateIntakeServerStatus').textContent, /cùng kết quả/);
+  assert.equal(sent.forecast_context.contextKind, 'DAILY_7D_FORECAST');
+  assert.equal(sent.forecast_context.referenceStationEc, 225.62);
+
+  // Switch station manually to low-salinity station -> vigilance drops to 6 hours
+  const select = h.id('gateForecastStationSelect');
+  select.value = 'HOADINH';
+  select.dispatchEvent(new Event('change'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 2);
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Bình thường · Hạn mẫu 6 giờ/);
+  assert.equal(h.app.getResult().forecastAdvisory.effectiveMaxSampleAgeHours, 6);
+
+  // Disable forecast context
+  h.id('gateForecastStationSelect').value = '__NONE__';
+  h.id('gateForecastStationSelect').dispatchEvent(new Event('change'));
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Đã tắt ngữ cảnh dự báo/);
+  assert.equal(h.app.getResult().forecastAdvisory.hasForecastContext, false);
+});
+
+test('daily context error falls back to 6h with retry button and ignores stale responses on gate switch', async t => {
+  const resolvers = [];
+  let failOnce = true;
+  const h = harness(t, undefined, 'PUBLIC', {
+    loadDailyContext: async params => {
+      if (failOnce) { failOnce = false; throw new Error('Mạng tạm gián đoạn'); }
+      return new Promise(resolve => resolvers.push({ gateCode: params.gateCode, resolve }));
+    },
+  });
+
+  h.select({ gate_code: 'G1', gate_name: 'Cống 1' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Mạng tạm gián đoạn/);
+  const retry = h.all().find(item => item.textContent === 'Thử tải lại');
+  assert.ok(retry);
+
+  // Start retry for G1, then switch to G2 before G1 resolves
+  retry.dispatchEvent(new Event('click'));
+  h.select({ gate_code: 'G2', gate_name: 'Cống 2' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(resolvers.length, 2);
+  resolvers[0].resolve(dailyFixture('VAM_NGUYEN_TAN_THANH', 1.444, 225.62));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Đang tải xu thế dự báo 7 ngày/);
+
+  resolvers[1].resolve(dailyFixture('HOADINH', 0.2, 31.25));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /Hòa Định/);
+});
+
+test('Giờ hiện tại button fills GMT+7 timestamp and invalidates prior conclusion', t => {
+  const h = harness(t);
+  h.select();
+  h.fill();
+  h.app.evaluate();
+  assert.equal(h.app.getResult().status, 'ELIGIBLE_FOR_REVIEW');
+  h.control('measuredAtLocal').value = '';
+  const nowBtn = h.all().find(item => item.textContent === 'Giờ hiện tại');
+  assert.ok(nowBtn);
+  nowBtn.dispatchEvent(new Event('click'));
+  assert.match(h.control('measuredAtLocal').value, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.equal(h.app.getResult(), null);
+});

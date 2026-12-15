@@ -175,13 +175,13 @@ export function createGateDrafts(
 
   const panel = node('details', undefined, 'panel gate-drafts-panel');
   panel.append(
-    node('summary', 'Bản nháp mô phỏng (cán bộ)'),
-    node('p', 'Số liệu mô phỏng, không phải số đo và không phải kết luận vận hành.', 'subtle'),
+    node('summary', 'Bản nháp hồ sơ cống (cán bộ)'),
+    node('p', 'Lưu nháp tham khảo theo ngữ cảnh hiện tại; không thay thế số đo thực địa.', 'subtle'),
   );
 
-  const previewNote = node('p', 'Chọn một cống để xem và lưu bản nháp mô phỏng.', 'notice');
+  const previewNote = node('p', 'Chọn một cống để xem hoặc lưu bản nháp.', 'notice');
   const actions = node('div', undefined, 'download-links');
-  const saveButton = node('button', 'Lưu bản nháp mô phỏng');
+  const saveButton = node('button', 'Lưu bản nháp');
   saveButton.type = 'button';
   saveButton.disabled = true;
   const refreshButton = node('button', 'Làm mới danh sách', 'secondary');
@@ -202,7 +202,7 @@ export function createGateDrafts(
   const table = node('table');
   const thead = node('thead');
   const headerRow = node('tr');
-  for (const title of ['Thời điểm lưu', 'Trạng thái nháp', 'Ngữ cảnh mô phỏng', 'Xác minh máy chủ', 'Chi tiết']) {
+  for (const title of ['Thời điểm lưu', 'Trạng thái', 'Ngữ cảnh tham khảo', 'Xác minh', 'Chi tiết']) {
     const th = node('th', title);
     th.scope = 'col';
     headerRow.append(th);
@@ -226,16 +226,16 @@ export function createGateDrafts(
 
   function updateDraftSourcePreview() {
     if (!currentGate?.gate_code) {
-      previewNote.textContent = 'Chọn một cống để xem và lưu bản nháp mô phỏng.';
+      previewNote.textContent = 'Chọn một cống để xem hoặc lưu bản nháp.';
       return;
     }
     const frameGate = Array.isArray(simulationFrame?.gates)
       ? simulationFrame.gates.find(item => item?.gate_code === currentGate.gate_code)
       : null;
     if (frameGate && Number.isFinite(frameGate.simulated_outside_ec_mS_m) && simulationFrame?.year_month) {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · nguồn nháp sẵn có: mô phỏng không gian tháng ${simulationFrame.year_month}, EC mô phỏng ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (không đưa vào Phần B).`;
+      previewNote.textContent = `Cống ${currentGate.gate_code} · ngữ cảnh tháng ${simulationFrame.year_month}, EC ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (tham khảo, không đưa vào Phần B).`;
     } else {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC mô phỏng không gian cho cống này; nút Lưu sẽ tạo bản nháp trống.`;
+      previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC tham khảo; nút Lưu sẽ tạo bản nháp trống.`;
     }
   }
 
@@ -246,9 +246,9 @@ export function createGateDrafts(
       const row = node('tr');
       const simCtx = draft.input?.simulation_context || draft.input?.observations?.outside_quality?.simulation_context;
       const contextText = simCtx
-        ? `Mô phỏng ${simCtx.year_month || '—'} · EC ngoài ${num(simCtx.simulated_outside_ec_mS_m)} mS/m (không phải thực đo)`
-        : 'Khung bản nháp mô phỏng trống (không phải thực đo)';
-      const statusText = `${draft.status || 'DRAFT'} · Bản nháp mô phỏng`;
+        ? `Tháng ${simCtx.year_month || '—'} · EC ngoài ${num(simCtx.simulated_outside_ec_mS_m)} mS/m (tham khảo)`
+        : 'Khung nháp trống (không phải thực đo)';
+      const statusText = `${draft.status || 'DRAFT'} · Bản nháp`;
       const verifiedText = draft.declarations_verified_by_server === true
         ? 'Đã xác minh'
         : 'Chưa xác minh (nháp)';
@@ -311,7 +311,7 @@ export function createGateDrafts(
       if (!items.length) {
         listStatus.textContent = `Chưa có bản nháp hồ sơ nào cho cống ${gateCode}.`;
       } else {
-        listStatus.textContent = `Đang hiển thị ${items.length}/${total} bản nháp mô phỏng của cống ${gateCode} (tách khỏi Phần B và không phải kết luận vận hành).`;
+        listStatus.textContent = `Đang hiển thị ${items.length}/${total} bản nháp của cống ${gateCode}.`;
       }
     } catch (error) {
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode || error?.name === 'AbortError') return;
@@ -339,12 +339,12 @@ export function createGateDrafts(
     const req = saveRequests.next();
     saving = true;
     updateControls();
-    saveStatus.textContent = `Đang lưu bản nháp mô phỏng cho cống ${gateCode}…`;
+    saveStatus.textContent = `Đang lưu bản nháp cho cống ${gateCode}…`;
 
     try {
       const saved = await api('/gate-drafts', { ...req, method: 'POST', body: built.payload });
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode) return;
-      saveStatus.textContent = `Đã lưu bản nháp mô phỏng ${saved?.draft_id || ''} cho cống ${gateCode} (${built.sourceKind === 'SPATIAL_SIMULATION' ? `mô phỏng tháng ${built.yearMonth}` : 'khung mô phỏng trống'}). Bản nháp chưa phải kết luận vận hành.`;
+      saveStatus.textContent = `Đã lưu bản nháp ${saved?.draft_id || ''} cho cống ${gateCode} (${built.sourceKind === 'SPATIAL_SIMULATION' ? `ngữ cảnh tháng ${built.yearMonth}` : 'khung nháp trống'}).`;
       await loadDrafts(false);
     } catch (error) {
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode || error?.name === 'AbortError') return;

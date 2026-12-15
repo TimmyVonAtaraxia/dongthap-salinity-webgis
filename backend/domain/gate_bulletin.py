@@ -8,8 +8,6 @@ import re
 import unicodedata
 from datetime import date
 
-from bs4 import BeautifulSoup
-
 ACTIONS = (('lấy nước', 'TAKING_WATER'), ('xả nước', 'DRAINING'), ('tự do', 'FREE_FLOW'), ('đóng', 'CLOSED'))
 STATUS_WORDS = {'đang lấy': 'TAKING_WATER', 'đang xả': 'DRAINING', 'đang đóng': 'CLOSED', 'đóng': 'CLOSED', 'tự do': 'FREE_FLOW'}
 _DAY = re.compile(r'(\d{1,2})/(\d{1,2})/(\d{4})')
@@ -106,6 +104,7 @@ def _operations(text, day, area):
 
 def parse_bulletin(html):
     """Return (readings, operations) from one bulletin page. Values are as printed; nothing is filled in."""
+    from bs4 import BeautifulSoup
     soup = BeautifulSoup(html, 'html.parser')
     readings, operations = [], []
     section = project = observed = operation_day = None

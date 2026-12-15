@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGateDossiers } from '../frontend/src/features/gate-dossiers.js';
+import { createGateDossiers, nearbyCurrentStations } from '../frontend/src/features/gate-dossiers.js';
 import { createSpatialGateDraft, validateGateDraftPair, validForecastReference } from '../frontend/src/features/gate-simulation-draft.js';
 
 const flush = () => new Promise(setImmediate);
@@ -146,4 +146,65 @@ test('wrong forecast counterpart is reported without replacing existing advisory
   window.dispatchEvent(new CustomEvent('workspace:apply-forecast-to-gate', { detail: forecast('MyTho', 85) })); await flush();
   assert.match(h.get('gateContextStatus').textContent, /Chưa áp dụng được dự báo/);
   assert.match(h.fieldNodes().find(item => item.id === 'gateIntakeForecastSummary').textContent, /Chưa có ngữ cảnh/);
+});
+
+test('gate dossiers forwards loadDailyContext to screening when provided', async t => {
+  const elements = new Map(['gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
+    .map(id => [id, new Element(id === 'gateSelect' ? 'select' : 'div')]));
+  const previous = Object.fromEntries(['window', 'document', 'location'].map(key => [key, globalThis[key]]));
+  const doc = new EventTarget(); doc.getElementById = id => elements.get(id) || null; doc.createElement = tag => new Element(tag);
+  globalThis.document = doc; globalThis.window = new EventTarget(); globalThis.location = { hash: '' };
+  const dailyCalls = [];
+  const app = createGateDossiers({ setCandidates() {}, setGates() {} }, 'PUBLIC', {
+    loadDailyContext: async params => {
+      dailyCalls.push(params);
+      return { available: false, message: 'Chưa có dữ liệu', availableStations: [], nearbyStations: [] };
+    },
+  });
+  t.after(() => { app.destroy(); for (const [key, value] of Object.entries(previous)) { if (value === undefined) delete globalThis[key]; else globalThis[key] = value; } });
+  await app.load([{ gate_code: 'G_X', gate_name: 'Cống X', coordinates: [106.3, 10.35] }]);
+  await flush();
+  assert.equal(dailyCalls.length, 1);
+  assert.equal(dailyCalls[0].gateCode, 'G_X');
+  assert.equal(dailyCalls[0].lat, 10.35);
+  assert.equal(dailyCalls[0].lon, 106.3);
+});
+
+test('nearbyCurrentStations excludes legacy MRC stations and deduplicates identical names or coordinates', () => {
+  const gate = { gate_code: 'GATE_TG_002', coordinates: [106.344297, 10.376638] };
+  const stations = [
+    { station_id: 'MYTHO', name: 'Mỹ Tho', days: 469, has_rf: false, location: { lat: 10.35912, lon: 106.353 }, series: [{ statistic: 'monthly_sample' }, { statistic: 'period_max' }] },
+    { station_id: 'APP_MYTHO', name: 'Mỹ Tho', days: 172, has_rf: false, location: { lat: 10.35912, lon: 106.353 }, series: [{ statistic: 'app_daily_max' }] },
+    { station_id: 'MYTHUAN', name: 'Mỹ Thuận', days: 108, has_rf: false, location: { lat: 10.27, lon: 105.91 }, series: [{ statistic: 'monthly_sample' }] },
+    { station_id: 'MRC_VN_019803', name: 'Tân Châu - MRC', days: 464, has_rf: false, location: { lat: 10.8, lon: 105.2 } },
+    { station_id: 'CONG_VIEN_LAC_HONG', name: 'Công viên Lạc Hồng', days: 254, has_rf: true, location: { lat: 10.352412, lon: 106.366984 }, series: [{ statistic: 'morning' }] },
+    { station_id: 'CONG_VIEN_THU_KHOA_HUAN', name: 'Công viên Thủ Khoa Huân', days: 130, has_rf: false, location: { lat: 10.352412, lon: 106.366984 }, series: [{ statistic: 'morning' }] },
+    { station_id: 'CAU_BINH_DUC', name: 'Cầu Bình Đức', days: 300, has_rf: true, location: { lat: 10.355, lon: 106.326 }, series: [{ statistic: 'morning' }] },
+  ];
+  const nearby = nearbyCurrentStations(gate, stations);
+  assert.deepEqual(nearby.map(s => s.station_id), ['APP_MYTHO', 'CAU_BINH_DUC', 'CONG_VIEN_LAC_HONG']);
+  assert.equal(nearbyCurrentStations({ gate_code: 'DTG013', map_coordinate_status: 'PLACEHOLDER', coordinates: [106.37, 10.36] }, stations), null);
+});
+
+test('database gate candidate list hides legacy MRC rows from databaseGateStatus while keeping map candidates', async t => {
+  const h = harness(t, call => {
+    if (call.url.pathname.endsWith('/database-gates')) return { items: [{ gate_code: 'DB_G', gate_name: 'Cống DB' }], note: '' };
+    if (call.url.pathname.endsWith('/candidate-stations')) {
+      return {
+        gate_geometry: { type: 'Point', coordinates: [106.34, 10.37] },
+        items: [
+          { site_code: 'MRC_VN_019805', site_name: 'Mỹ Tho - MRC', distance_m: 2160 },
+          { site_code: 'MRC_VN_019804', site_name: 'Mỹ Thuận', distance_m: 47130 },
+        ],
+        note: 'Ghi chú',
+      };
+    }
+  });
+  await h.load();
+  await h.app.loadDatabaseGates({ silent: true });
+  await flush();
+  h.change('DB_G');
+  await flush();
+  assert.equal(h.get('databaseGateStatus').textContent, '');
+  assert.equal(h.candidates.at(-1)[1].length, 2);
 });

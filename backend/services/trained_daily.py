@@ -20,6 +20,8 @@ from backend.services.workspace import WorkspaceError
 _LIVE_METEO_TTL_OK = 900.0
 _LIVE_METEO_TTL_ERR = 60.0
 _LIVE_METEO_CACHE: dict[str, tuple[float, dict | None]] = {}
+LIVE_EC_FILE = Path(__file__).resolve().parents[2] / 'data/live/ec_live_2026_27.csv'
+_LIVE_EC_SOURCES = frozenset(('tiengiang', 'tiengiang_manual', ''))
 
 
 def _parse_csv_rows(text):
@@ -342,11 +344,76 @@ _INFER_CACHE = OrderedDict()
 _INFER_CACHE_MAX = 128
 
 
+def _live_ec_path() -> Path:
+    return Path(os.environ.get('WEBGIS_EC_LIVE_FILE') or LIVE_EC_FILE)
+
+
+@lru_cache(maxsize=4)
+def _load_live_targets(path_str: str, mtime_ns: int, size: int) -> tuple[tuple[tuple[str, str, str, float], ...], str | None]:
+    del mtime_ns, size
+    latest_by_key: dict[tuple[str, str, str], float] = {}
+    with Path(path_str).open(encoding='utf-8-sig', newline='') as stream:
+        for row in csv.DictReader(stream):
+            src = (row.get('source_id') or '').strip()
+            if src not in _LIVE_EC_SOURCES:
+                continue
+            station = (row.get('station') or '').strip()
+            day = (row.get('observation_date') or '').strip()
+            agg = (row.get('aggregation') or '').strip()
+            if not station or not day or not agg:
+                continue
+            try:
+                date.fromisoformat(day)
+                ec = float(row.get('ec_mS_m'))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(ec) or ec < 0:
+                continue
+            latest_by_key[(station, day, agg)] = ec
+
+    grouped: dict[tuple[str, str], dict[str, float]] = defaultdict(dict)
+    for (station, day, agg), ec in latest_by_key.items():
+        grouped[(station, day)][agg] = ec
+
+    targets: list[tuple[str, str, str, float]] = []
+    latest_date: str | None = None
+    for (station, day), vals in sorted(grouped.items()):
+        if 'spot_07h' in vals or 'fixed_time_07h' in vals:
+            ec07 = vals['spot_07h'] if 'spot_07h' in vals else vals['fixed_time_07h']
+            targets.append((station, 'h07', day, ec07 * 0.0064))
+        if 'tidal_peak_am' in vals and 'tidal_peak_pm' in vals:
+            targets.append((station, 'peak2', day, max(vals['tidal_peak_am'], vals['tidal_peak_pm']) * 0.0064))
+        if 'max_to_morning' in vals:
+            targets.append((station, 'morning', day, vals['max_to_morning'] * 0.0064))
+        if latest_date is None or day > latest_date:
+            latest_date = day
+    return tuple(targets), latest_date
+
+
+def _live_overlay(kind: str, origin: str, frozen_max_iso: str, known_units: set[str]):
+    if frozen_max_iso and origin <= frozen_max_iso:
+        return (), 'NONE'
+    path = _live_ec_path()
+    if not path.is_file():
+        return (), 'NONE'
+    try:
+        st = path.stat()
+    except OSError:
+        return (), 'NONE'
+    rows, _ = _load_live_targets(str(path), st.st_mtime_ns, st.st_size)
+    filtered = tuple(
+        r for r in rows
+        if r[1] == kind and r[0] in known_units and (not frozen_max_iso or r[2] > frozen_max_iso) and r[2] <= origin
+    )
+    return filtered, f'{st.st_mtime_ns}:{st.st_size}'
+
+
 def _infer(run, manifest_json, origin, kind, family, phase):
     """Rows for every station and h=1..7 plus the meteorology source used.
 
-    The cache key includes the meteorology source, and a result built while the live fetch failed (or with any
-    station lacking meteorology) is never cached, so a transient network error cannot pin degraded inputs."""
+    The cache key includes the meteorology source and live observation stamp, and a result built while the live
+    fetch failed (or with any station lacking meteorology) is never cached, so a transient network error cannot
+    pin degraded inputs."""
     import pandas as pd
     manifest=json.loads(manifest_json)
     meteo_hash=manifest.get('settings',{}).get('meteo_sha256') or ''
@@ -359,12 +426,19 @@ def _infer(run, manifest_json, origin, kind, family, phase):
         raise ValueError('Meteo feature schema mismatch')
     columns=training.CORE+(training.METEO_FEATURES if use_meteo else [])+[f'station_{i}' for i in range(len(ids))]
     if artifact['columns']!=columns: raise ValueError('Station feature schema mismatch')
+    own=table[table.target_type==kind]
+    frozen_max_iso=own['date'].max().date().isoformat() if not own.empty else ''
+    known_units=set(own['station_id'].unique())
+    overlay_rows,live_token=_live_overlay(kind,origin,frozen_max_iso,known_units)
     meteo_ctx,source=_meteo_for_origin(meteo,origin) if use_meteo else (None,'NOT_USED')
-    key=(run,hashlib.sha256(manifest_json.encode('utf-8')).hexdigest(),origin,kind,family,phase,source)
+    key=(run,hashlib.sha256(manifest_json.encode('utf-8')).hexdigest(),origin,kind,family,phase,source,live_token)
     if key in _INFER_CACHE:
         _INFER_CACHE.move_to_end(key)
         return _INFER_CACHE[key]
-    own=table[table.target_type==kind]
+    if overlay_rows:
+        extra=pd.DataFrame([dict(station_id=s,target_type=t,date=d,value=v) for s,t,d,v in overlay_rows])
+        extra['date']=pd.to_datetime(extra['date']).astype(own['date'].dtype)
+        own=pd.concat([own,extra],ignore_index=True)
     index=training.series_index(own)
     rows=[]
     for unit in sorted(own.station_id.unique()):
@@ -378,7 +452,9 @@ def _infer(run, manifest_json, origin, kind, family, phase):
               persistence=None if r.own_missing else float(r.latest),
               meteo_missing=bool(getattr(r,'meteo_missing',0)) if use_meteo else False)
          for r,p in zip(frame.itertuples(),pred)]
-    result=dict(rows=out,meteo_source=source,uses_meteo=use_meteo)
+    result=dict(rows=out,meteo_source=source,uses_meteo=use_meteo,
+                live_overlay_rows=len(overlay_rows),
+                live_latest_date=max((r[2] for r in overlay_rows), default=None))
     if source!='MISSING' and not any(r['meteo_missing'] for r in out):
         _INFER_CACHE[key]=result
         while len(_INFER_CACHE)>_INFER_CACHE_MAX:
@@ -439,6 +515,8 @@ def reference_values(day, reference_date, kind='h07', family='RF'):
         nature=nature,training=summary(kind,family,lead),gate=gate_info,
         meteo_source=inferred['meteo_source'].split(':')[0],
         meteo_missing_stations=sorted(r['station_id'] for r in rows if r['meteo_missing']),
+        live_overlay_rows=inferred.get('live_overlay_rows', 0),
+        live_latest_date=inferred.get('live_latest_date'),
         missing_history_stations=sum(r['own_history_missing'] for r in rows),
         stations_without_recent_history=[r['station_id'] for r in rows if r['own_history_missing']],operational_use=False)
 

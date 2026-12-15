@@ -51,7 +51,7 @@ export function createDataExplorer(host) {
   const root = node('div', undefined, 'de-root');
   root.append(
     node('h2', 'Xuất dữ liệu'),
-    node('p', 'Tra cứu, lọc dữ liệu nhiều trạm cùng lúc (độ mặn, dự báo, thủy triều, thời tiết) và xuất CSV/Excel/PDF phục vụ theo dõi và vận hành cống.', 'station-small'),
+    node('p', 'Lọc, xem và xuất dữ liệu mặn, dự báo, triều, thời tiết nhiều trạm (CSV / Excel / PDF).', 'station-small'),
   );
 
   // ---- Use-case scenario bar (Self-Service)
@@ -106,10 +106,10 @@ export function createDataExplorer(host) {
   const toEl = node('input'); toEl.type = 'date';
   const statEl = select([['at_07h', 'Độ mặn 07h'], ['daily_max', 'Cực đại ngày']], 'at_07h', 'Kiểu số đo');
   const rowFilterEl = select([
-    ['all', 'Tất cả ngày (ô trống nếu không đo)'],
-    ['observed_only', 'Bỏ qua ngày trống'],
-    ['ge_1gl', 'Các mốc ≥ 1 g/L (cảnh báo tưới/sinh hoạt)'],
-    ['ge_4gl', 'Các mốc ≥ 4 g/L (ngưỡng ngăn mặn)'],
+    ['all', 'Tất cả ngày'],
+    ['observed_only', 'Chỉ ngày có đo'],
+    ['ge_1gl', 'Mặn ≥ 1 g/L'],
+    ['ge_4gl', 'Mặn ≥ 4 g/L'],
   ], 'all', 'Bộ lọc dòng');
 
   const resBar = node('div', undefined, 'st-res-bar');

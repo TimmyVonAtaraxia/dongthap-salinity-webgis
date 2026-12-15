@@ -4,6 +4,7 @@ import {
   chooseResolution, spanDays, monthRange, csvName, continuousCsvName, continuousQuery,
   formatWindDir, bucketValueLabel, seriesQuery, unitFrames, segments, defaultRange, effectiveAnchorDate,
   PERIOD_PRESETS, periodRange, plotPointerRatio, shiftRange, paginateRows,
+  addDaysIso, forecastChartEnd,
 } from '../frontend/src/features/station-page-model.js';
 
 test('auto resolution follows the span and whether any chosen variable has hourly data', () => {
@@ -98,4 +99,11 @@ test('plotPointerRatio maps pointer on letterboxed SVG plot rect accurately to [
   assert.equal(plotPointerRatio(1030, 150, plotRect), 1);
   assert.equal(plotPointerRatio(210, 150, plotRect), 0);
   assert.equal(plotPointerRatio(1040, 150, plotRect), null);
+});
+
+test('forecastChartEnd extends live station range to today + 7d and keeps stale historical last day', () => {
+  assert.equal(addDaysIso('2026-12-15', 7), '2026-12-22');
+  assert.equal(forecastChartEnd({ anchorToday: '2026-12-15', liveToday: '2026-12-15' }), '2026-12-22');
+  assert.equal(forecastChartEnd({ anchorToday: '2026-12-16', liveToday: '2026-12-15' }), '2026-12-22');
+  assert.equal(forecastChartEnd({ anchorToday: '2026-05-27', liveToday: '2026-12-15' }), '2026-05-27');
 });

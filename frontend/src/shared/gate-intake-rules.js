@@ -79,7 +79,7 @@ export function validateGateRuleProfile(profile = DEFAULT_GATE_RULE_PROFILE) {
 
 export function deriveForecastAdvisoryForGate(forecastContext = {}, ruleProfile = DEFAULT_GATE_RULE_PROFILE) {
   validateGateRuleProfile(ruleProfile);
-  const stationForecastEc = nonnegative(forecastContext?.mythoEc);
+  const stationForecastEc = nonnegative(forecastContext?.referenceStationEc) ?? nonnegative(forecastContext?.mythoEc);
   const explicitProjection = nonnegative(forecastContext?.projectedGateEc);
   const projectedGateEc = explicitProjection ?? stationForecastEc;
   const p90 = nonnegative(forecastContext?.p90Threshold) ?? ruleProfile.p90ReferenceEcMsM;
@@ -89,23 +89,39 @@ export function deriveForecastAdvisoryForGate(forecastContext = {}, ruleProfile 
   const highByContext = forecastContext?.isHighVigilance === true;
   const isHighVigilance = highByContext || highByStationP90 || highByGateRatio;
   const hasForecastContext = stationForecastEc !== null || explicitProjection !== null || highByContext;
+  const isDaily = text(forecastContext?.contextKind) === 'DAILY_7D_FORECAST';
   const effectiveMaxSampleAgeHours = isHighVigilance ? ruleProfile.maxSampleAgeHoursHighVigilance : ruleProfile.maxSampleAgeHoursNormal;
   const reasons = [highByContext && 'CONTEXT_HIGH_VIGILANCE', highByStationP90 && 'STATION_AT_OR_ABOVE_P90', highByGateRatio && 'GATE_AT_OR_ABOVE_80_PERCENT'].filter(Boolean);
   return {
-    hasForecastContext, sourceModel: text(forecastContext?.sourceModel) || 'CHƯA_CHỌN_MÔ_HÌNH',
+    hasForecastContext,
+    contextKind: text(forecastContext?.contextKind) || (hasForecastContext ? 'MULTIVARIATE_MONTHLY' : null),
+    sourceModel: text(forecastContext?.sourceModel) || 'CHƯA_CHỌN_MÔ_HÌNH',
+    referenceStationId: text(forecastContext?.stationId) || null,
+    referenceStationName: text(forecastContext?.stationName) || null,
+    selectionBasis: text(forecastContext?.selectionBasis) || null,
+    distanceKm: nonnegative(forecastContext?.distanceKm),
+    originDate: text(forecastContext?.originDate) || null,
+    peakDate: text(forecastContext?.peakDate) || null,
+    peakSalinityGL: nonnegative(forecastContext?.peakSalinityGL),
+    nextDayDate: text(forecastContext?.nextDayDate) || null,
+    nextDaySalinityGL: nonnegative(forecastContext?.nextDaySalinityGL),
+    targetType: text(forecastContext?.targetType) || null,
+    trend: text(forecastContext?.trend) || null,
     targetMonth: typeof forecastContext?.targetMonth === 'string' && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(forecastContext.targetMonth) ? forecastContext.targetMonth : null,
     stationForecastEc, tanchauEc: nonnegative(forecastContext?.tanchauEc), mythuanEc: nonnegative(forecastContext?.mythuanEc), projectedGateEc,
     interpolationMode: forecastContext?.interpolationMode || null,
     tanchauBasis: text(forecastContext?.tanchauBasis) || null,
-    projectionBasis: explicitProjection !== null ? text(forecastContext?.projectionBasis) || 'PROVIDED_GATE_PROJECTION'
-      : stationForecastEc !== null ? 'STATION_FALLBACK_NO_PROJECTION' : 'UNAVAILABLE',
+    projectionBasis: isDaily
+      ? text(forecastContext?.selectionBasis) || 'DAILY_STATION_REFERENCE'
+      : explicitProjection !== null ? text(forecastContext?.projectionBasis) || 'PROVIDED_GATE_PROJECTION'
+        : stationForecastEc !== null ? 'STATION_FALLBACK_NO_PROJECTION' : 'UNAVAILABLE',
     p90Threshold: p90, gateRatioThresholdEcMsM, highByStationP90, highByGateRatio, highByContext,
     vigilanceLevel: isHighVigilance ? 'HIGH_VIGILANCE' : 'NORMAL', isHighVigilance, reasons,
     effectiveMaxSampleAgeHours,
     advisoryMessage: isHighVigilance
       ? `Ngữ cảnh dự báo cảnh báo mặn cao: thời hạn mẫu đo tại cống rút xuống ${effectiveMaxSampleAgeHours} giờ.`
       : hasForecastContext ? `Ngữ cảnh dự báo chưa kích hoạt cảnh giác cao: thời hạn mẫu đo ${effectiveMaxSampleAgeHours} giờ.`
-        : `Chưa có ngữ cảnh dự báo đa biến; áp dụng thời hạn mẫu đo mặc định ${effectiveMaxSampleAgeHours} giờ.`,
+        : `Chưa có ngữ cảnh dự báo; áp dụng thời hạn mẫu đo mặc định ${effectiveMaxSampleAgeHours} giờ.`,
   };
 }
 

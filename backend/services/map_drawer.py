@@ -31,6 +31,30 @@ def _is_public(value, origin, readings):
     return any(start <= day <= origin and number is not None and abs(number - value) < 0.01 for day, number in readings)
 
 
+def _evaluate_origin(station_id, origin, kind, internal, *, abort_on_meteo_missing=False):
+    days, readings = [], None
+    _, window = trained_daily.forecast_window(origin)
+    for day in window:
+        values, meta = trained_daily.reference_values(day, origin, kind, 'RF')
+        gate_station = ((meta.get('gate') or {}).get('stations') or {}).get(station_id) or {}
+        meteo_missing = (
+            meta.get('meteo_source') == 'MISSING'
+            or station_id in (meta.get('meteo_missing_stations') or ())
+            or gate_station.get('reason') in ('METEO_MISSING', 'METEO_MISSING_NO_BASELINE')
+        )
+        if abort_on_meteo_missing and meteo_missing:
+            return None, True
+        ec = values.get(station_id)
+        source = gate_station.get('source')
+        value = None if ec is None else round(float(ec) * 0.0064, 3)
+        if value is not None and source == 'PERSISTENCE' and not internal:
+            readings = _public_values(station_id) if readings is None else readings
+            if not _is_public(value, origin, readings):
+                value, source = None, 'WITHHELD'
+        days.append(dict(date=day, value=value, source=source or ('MODEL' if value is not None else None)))
+    return days, False
+
+
 def forecast7(station_id, internal, kinds=('h07', 'peak2', 'morning')):
     station_page._station(station_id)
     data = trained_daily.bundle()
@@ -39,22 +63,24 @@ def forecast7(station_id, internal, kinds=('h07', 'peak2', 'morning')):
     empty = dict(station_id=station_id, kind=None, origin=None, days=[])
     if not records:
         return empty
+    today_origin = trained_daily.today().isoformat()
     for kind in kinds:
         origins = [r['origin'] for r in records if r.get('target_type') == kind]
         if not origins:
             continue
-        origin, days, readings = max(origins), [], None
-        _, window = trained_daily.forecast_window(origin)
-        for day in window:
-            values, meta = trained_daily.reference_values(day, origin, kind, 'RF')
-            ec = values.get(station_id)
-            source = (((meta.get('gate') or {}).get('stations') or {}).get(station_id) or {}).get('source')
-            value = None if ec is None else round(float(ec) * 0.0064, 3)
-            if value is not None and source == 'PERSISTENCE' and not internal:
-                readings = _public_values(station_id) if readings is None else readings
-                if not _is_public(value, origin, readings):
-                    value, source = None, 'WITHHELD'
-            days.append(dict(date=day, value=value, source=source or ('MODEL' if value is not None else None)))
+        stored_origin = max(origins)
+        origin, days = stored_origin, None
+        if today_origin > stored_origin:
+            try:
+                live_days, meteo_missing = _evaluate_origin(
+                    station_id, today_origin, kind, internal, abort_on_meteo_missing=True,
+                )
+            except (WorkspaceError, OSError, ValueError):
+                live_days, meteo_missing = None, True
+            if not meteo_missing and live_days is not None:
+                origin, days = today_origin, live_days
+        if days is None:
+            days, _ = _evaluate_origin(station_id, stored_origin, kind, internal, abort_on_meteo_missing=False)
         # a caller asking for one kind needs the empty days too: they overwrite the ungated series
         if len(kinds) == 1 or any(d['value'] is not None for d in days):
             return dict(station_id=station_id, kind=kind, origin=origin, days=days)

@@ -60,32 +60,40 @@ ROOT = Path(__file__).resolve().parents[2]
 LIVE_EC_FILE = ROOT / 'data/live/ec_live_2026_27.csv'
 LIVE_AGG_TO_STAT = {
     'spot_07h': 'fixed_time_07h',
+    'fixed_time_07h': 'fixed_time_07h',
     'tidal_peak_am': 'tidal_peak_am',
     'tidal_peak_pm': 'tidal_peak_pm',
+    'max_to_morning': 'max_to_morning',
 }
+_LIVE_SOURCES = frozenset(('tiengiang', 'tiengiang_manual', ''))
 
 
 @lru_cache(maxsize=4)
 def _load_live_ec(path_str: str, mtime_ns: int) -> dict[str, list[dict]]:
+    del mtime_ns
     path = Path(path_str)
-    by_station: dict[str, list[dict]] = defaultdict(list)
+    latest_by_key: dict[tuple[str, str, str], dict] = {}
     with path.open(encoding='utf-8-sig', newline='') as f:
         for row in csv.DictReader(f):
-            if row.get('source_id') != 'tiengiang':
+            if (row.get('source_id') or '').strip() not in _LIVE_SOURCES:
                 continue
-            stat = LIVE_AGG_TO_STAT.get(row.get('aggregation') or '')
+            stat = LIVE_AGG_TO_STAT.get((row.get('aggregation') or '').strip())
             day = (row.get('observation_date') or '').strip()
+            station = (row.get('station') or '').strip()
             ec = _finite(row.get('ec_mS_m'))
-            if not stat or not day or ec is None:
+            if not stat or not day or not station or ec is None:
                 continue
-            by_station[row['station']].append({
+            latest_by_key[(station, day, stat)] = {
                 'day': day,
                 'statistic': stat,
                 'value_native': round(ec * 0.0064, 4),
                 'value_ec_mS_m_in_ec_unified': round(ec, 3),
                 'source_dataset': 'tiengiang_live_2026_27',
                 'rights_class': 'INTERNAL',
-            })
+            }
+    by_station: dict[str, list[dict]] = defaultdict(list)
+    for (station, _, _), item in latest_by_key.items():
+        by_station[station].append(item)
     return dict(by_station)
 
 
@@ -389,20 +397,46 @@ def _rf_daily_map(station_id: str, statistic: str = 'at_07h', internal: bool = F
     kind = RF_TARGET_BY_STATISTIC.get(statistic)
     if kind is None:
         return out
-    from backend.services import map_drawer
+    from backend.services import map_drawer, trained_daily
     try:
-        ahead = map_drawer.forecast7(station_id, internal, (kind,))['days']
+        f7 = map_drawer.forecast7(station_id, internal, (kind,))
+        ahead = f7['days']
+        active_origin = f7['origin']
     except (WorkspaceError, ValueError, OSError):
         today = _today().isoformat()      # gate unreadable: show no forecast rather than the ungated one
         return {day: value for day, value in out.items() if day <= today}
-    for item in ahead:
+    out = {day: value for day, value in out.items() if not str(value[1]).startswith('DIRECT_DAILY_V2_RF_D+')}
+    if ahead and active_origin:
+        bundle = trained_daily.bundle() or {}
+        stored_origin = max(
+            (
+                r['origin']
+                for r in bundle.get('future', {}).get('records', [])
+                if r.get('station_id') == station_id and r.get('family') == 'RF' and r.get('target_type') == kind
+            ),
+            default=None,
+        )
+        if stored_origin and stored_origin < active_origin:
+            try:
+                archived, _ = map_drawer._evaluate_origin(
+                    station_id, stored_origin, kind, internal, abort_on_meteo_missing=False,
+                )
+            except (WorkspaceError, ValueError, OSError):
+                archived = []
+            first_ahead = ahead[0]['date']
+            for item in archived or ():
+                day = item['date']
+                if day < first_ahead and day not in out and item['value'] is not None:
+                    tag = HELD_FORECAST_TAG if item['source'] == 'PERSISTENCE' else 'DIRECT_DAILY_V2_RF_ARCHIVE'
+                    out[day] = (item['value'], tag)
+    for lead, item in enumerate(ahead, 1):
         day = item['date']
         if item['value'] is None:
             out.pop(day, None)
         elif item['source'] == 'PERSISTENCE':
             out[day] = (item['value'], HELD_FORECAST_TAG)
         else:
-            out[day] = (item['value'], out.get(day, (None, 'DIRECT_DAILY_V2_RF'))[1])
+            out[day] = (item['value'], f'DIRECT_DAILY_V2_RF_D+{lead}')
     return out
 
 
@@ -628,12 +662,49 @@ def page(station_id, internal):
                           note=v2_meta['note']))
 
 
+def _merge_live_rows_pg(
+    chosen: dict[str, tuple[float, str]],
+    held: set[str],
+    live_rows: list[dict],
+    allowed_stats: tuple[str, ...],
+    statistic: str,
+    field: str,
+    internal: bool,
+) -> None:
+    if not live_rows:
+        return
+    per_day: dict[str, list[dict]] = defaultdict(list)
+    for row in live_rows:
+        if row['statistic'] not in allowed_stats:
+            continue
+        value = row.get(field)
+        if value is None:
+            continue
+        day = row['day']
+        if not (internal or publication.observation_is_public(row)):
+            if day not in chosen:
+                held.add(day)
+            continue
+        per_day[day].append((value, row['source_dataset']))
+    for day, entries in per_day.items():
+        if statistic in ('daily_max', 'bulletin_max'):
+            best_val, best_src = max(entries, key=lambda item: item[0])
+            existing = chosen.get(day)
+            if existing is None or best_val > existing[0]:
+                chosen[day] = (best_val, best_src)
+        elif day not in chosen or chosen[day][1] == 'tiengiang_live_2026_27':
+            best_val, best_src = entries[-1]
+            chosen[day] = (best_val, best_src)
+        held.discard(day)
+
+
 # ------------------------------------------------------------------ values
 def _salinity_days_with_backend(station_id, internal, statistic, field):
     allowed_stats = SALINITY_ROWS[statistic]
     if _use_postgres_warehouse():
         try:
             chosen, held = salinity_warehouse.salinity_days(station_id, internal, allowed_stats, statistic, field)
+            _merge_live_rows_pg(chosen, held, _live_salinity_rows(station_id), allowed_stats, statistic, field, internal)
             return chosen, held, 'POSTGRESQL_RLS'
         except salinity_warehouse.SalinityWarehouseUnavailable:
             pass
