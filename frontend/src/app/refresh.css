@@ -603,3 +603,12 @@ body[data-view="observations"] #observations .map-header-actions .map-basemap-sw
 .gate-unit label { display:inline-flex; flex-direction:row; align-items:center; gap:6px; }
 .gate-unit input[type=radio] { width:auto; min-height:0; margin:0; }
 .gate-unit label { white-space:nowrap; flex:0 0 auto; }
+.model-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap:16px; margin-bottom:16px; }
+.model-card { margin-bottom:16px; }
+.model-grid .model-card { margin-bottom:0; min-width:0; }
+.model-scroll { overflow-x:auto; }
+.model-slider { display:grid; grid-template-columns:1fr auto; gap:4px; margin-bottom:10px; font-weight:400; }
+.model-slider input { grid-column:1 / -1; width:100%; }
+.model-steps { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; padding:0; margin:0; list-style:none; }
+.model-steps li { display:grid; gap:6px; padding:14px; text-align:center; background:#eaf3f5; border-radius:8px; }
+.model-station { display:block; margin-bottom:8px; }

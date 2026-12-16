@@ -9,7 +9,7 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user, req
 from backend.auth.roles import Role
 from backend.repositories import salinity_warehouse
 from backend.services import data_explorer, intraday_forecast, live_bulletins, map_factors, research_forecast, station_page, tien_river_analysis
-from backend.services import map_drawer, model_vs_observed
+from backend.services import canal_salinity, map_drawer, model_vs_observed
 from backend.services import station_research as research
 
 router = APIRouter(prefix='/station-research', tags=['Danh mục trạm nghiên cứu'])
@@ -221,6 +221,16 @@ def map_frame(date: Day, internal: Internal, observation_type: str = 'daily_max_
               open_below_ec: Annotated[float, Query(ge=0, allow_inf_nan=False)] = 120.0,
               close_above_ec: Annotated[float, Query(gt=0, allow_inf_nan=False)] = 150.0, reference_date: Day | None = None):
     return research.map_frame(date, observation_type, basis, config, model, h, method, internal, open_below_ec, close_above_ec, reference_date)
+
+@router.get('/map/canal-network')
+def canal_network():
+    return canal_salinity.geometry()
+
+
+@router.get('/map/canals')
+def canal_values(date: Day, internal: Internal):
+    return canal_salinity.for_day(date, internal)
+
 
 @router.get('/map/factors')
 def map_factors_view(station_id: Annotated[str, Query(max_length=80)], date: Day, internal: Internal, config: str = 'M3',

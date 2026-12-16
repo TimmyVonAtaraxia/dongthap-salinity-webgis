@@ -20,6 +20,7 @@ import { applyRoleVisibility } from '../auth/role-visibility.js';
 import { setStorageMode } from "../shared/capabilities.js";
 import { initGateSteps, initObservationsShell, initSidebar } from "./shell.js";
 import { createDataExplorer } from "../features/data-explorer.js";
+import { createModelPage } from "../features/model-page.js";
 
 createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
@@ -46,6 +47,7 @@ $("openLiveBulletinBtn")?.addEventListener("click", () => {
   if (panel.open) panel.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
 });
 const dataExplorer = createDataExplorer($("dataExplorerHost"));
+const modelPage = createModelPage($("modelHost"));
 
 let observations = null;
 let observationsPromise = null;
@@ -111,6 +113,7 @@ window.addEventListener('workspace:viewchange', event => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
   if (event.detail?.view === 'data-explorer') dataExplorer.load();
+  if (event.detail?.view === 'model') modelPage.load();
 });
 
 initSidebar();

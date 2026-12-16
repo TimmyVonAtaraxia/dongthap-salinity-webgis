@@ -19,7 +19,7 @@ TABLE = 'dss_reference.web_file'
 
 # Folders published with everything below them.
 TREES = (
-    'config', 'data/derived/ec_unified_20261129', 'data/derived/ec_unified_20261210', 'data/derived/gate_review_v1',
+    'config', 'data/derived/canal_graph_v1', 'data/derived/ec_unified_20261129', 'data/derived/ec_unified_20261210', 'data/derived/gate_review_v1',
     'data/derived/map_hindcast_v1', 'data/derived/research_forecast_v1', 'data/derived/staging_supplement_20261210',
     'data/derived/station_research_canonical', 'data/derived/station_research_v2_20261204',
     'data/derived/tiengiang_gate_bulletin_v1', 'data/derived/tiengiang_notice_windows_20261210',

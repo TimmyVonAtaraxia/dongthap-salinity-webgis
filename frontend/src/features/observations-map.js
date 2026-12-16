@@ -22,6 +22,7 @@ import { inspectWaterPoint, validCoordinate } from './point-inspection.js';
 import { cropAdvisories } from '../shared/water-advisory.js';
 import { validPrediction } from '../shared/forecast-contract.js';
 import { ecWarningLevel, splitGatedWaterways } from './gated-waterways.js';
+import { createCanalLayer } from './canal-layer.js';
 import { createDailyStationsLayer, dailyObservationLines } from './daily-stations-layer.js';
 import { createDailyStrictLayer, strictSegmentLabel, gateEstimateText, strictLegendItems, monthlyContextNotes } from './daily-strict-layer.js';
 import Overlay from 'ol/Overlay.js';
@@ -314,6 +315,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   const meteoMap = scene ? createMeteoMapLayer(map, scene, {
     onData: payload => { dailyWind = dailyWindForParticles(payload); syncParticles(); },
   }) : null;
+  const canalSalinity = createCanalLayer(map, warningColors, { api: workspaceAPI });
   const tideLayer = createTideLayer(workspaceAPI);
   map.addLayer(tideLayer.layer);
   // The EC colouring of gates is a monthly scenario; the default structure layer shows verification groups.
@@ -489,6 +491,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   map.addOverlay(dailyOverlay);
   map.on('singleclick', event => {
     dailyOverlay.setPosition(undefined);
+    canalSalinity.hide();
     if (gateReview?.handleClick(event)) return;
     // Unified station check across ALL layers (daily, catalog, base MRC, non-offshore meteo) in BOTH Daily & Monthly modes
     const daily = map.forEachFeatureAtPixel(event.pixel, f => f.get('dailyObservation'), { layerFilter: l => l === dailyStations.layer, hitTolerance: 8 });
@@ -549,6 +552,9 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const station = map.forEachFeatureAtPixel(event.pixel, f => f, { layerFilter: l => l === stations && stations.getVisible(), hitTolerance: 7 });
     if (station) { selectSimulationGate(null, false); onSelect(station.get('site_code')); return; }
     selectSimulationGate(null, false);
+    // the river keeps its own point card; anywhere else beside a canal gets the canal sentence only
+    if (!map.hasFeatureAtPixel(event.pixel, { layerFilter: l => l === riverLayer || l === dailyStrict.layer, hitTolerance: 8 })
+      && canalSalinity.handleClick(event)) return;
     inspectedCoordinate = toLonLat(event.coordinate);
     window.dispatchEvent(new CustomEvent('workspace:field-point-selected', { detail: { coordinate: inspectedCoordinate } }));
     renderPointCard();
@@ -795,6 +801,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     dailyOverlay.setPosition(undefined);
     dailyStations.setFrame(value);
     dailyStrict.setFrame(value);
+    canalSalinity.setFrame(value);
     stationResearch.setFrame(value);
     meteoMap?.setDay(value?.observation_date || (value?.year_month ? `${value.year_month}-15` : null));
     stations.changed();

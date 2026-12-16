@@ -1,6 +1,5 @@
 import { fmtSalinity, fmtTideMetres } from '../shared/format.js';
 import { dayLabel } from '../shared/day-label.js';
-import { modelVsObservedSection } from './model-vs-observed.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { node, save } from '../shared/ui.js';
 import { getAuthorizationHeader, getCurrentUser, restoreSessionFromStorage } from '../auth/auth-service.js';
@@ -1090,7 +1089,6 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
   }
   else forecastPane.append(latestCards(latest), modelComparisonSection(info));
   forecastPane.prepend(intradayWaveSection());
-  forecastPane.append(modelVsObservedSection(api, node));
   forecastPane.hidden = true;
 
   stage.append(continuousPane, forecastPane);

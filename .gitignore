@@ -46,6 +46,7 @@ desktop.ini
 # Ephemeral execution diagnostics; scientific runs remain deliverable
 runs/setup_checks/
 runs/webgis_evidence/
+runs/model_lab/
 # Owner request 05/12/2026: share project data, models and results in the private repository.
 # Large scientific files use Git LFS; source licence metadata is unchanged.
 # Citizen submissions and authentication state are local application state.
