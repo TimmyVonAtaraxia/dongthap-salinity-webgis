@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 from fastapi import Depends, APIRouter, HTTPException, Query
 
-ROOT = Path(__file__).resolve().parents[1]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 INTAKE = ROOT / 'data/raw/supplied/user_v3_review_20261015'
 from backend.auth.current_user import require_role
 from backend.auth.roles import Role

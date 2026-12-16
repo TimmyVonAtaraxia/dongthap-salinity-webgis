@@ -13,16 +13,17 @@ import json
 import math
 import os
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.domain import publication
 from backend.services import research_forecast
 from backend.services.spatial_simulation import _validate_thresholds
 from backend.services.workspace import WorkspaceError
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
 CANONICAL_DIR = ROOT / 'data/derived/station_research_canonical'
 CANONICAL_VERSION = 'STATION_RESEARCH_CANONICAL_20261210'
@@ -545,6 +546,56 @@ def _daily_values(data, observation_type):
     return result
 
 
+LIVE_SOURCE = 'tiengiang_live_2026_27'
+LIVE_SOURCE_LABEL = 'Bản tin mặn Tiền Giang'
+STALE_AFTER_HOURS = 36
+
+
+def _with_live(data):
+    """Snapshot plus the scraped bulletin readings (data/live), for the map only.
+
+    Research, evaluation and model code keep reading the frozen snapshot. A snapshot reading wins over a
+    live one for the same station, day and statistic.
+    """
+    from backend.services import station_page  # station_page imports this module
+
+    by_unit, changed = dict(data['by_unit']), False
+    for unit in data['stations']:
+        live = station_page._live_salinity_rows(unit)
+        if not live:
+            continue
+        held = {(r['day'], r.get('statistic')) for r in by_unit.get(unit, [])
+                if not r.get('supplement') and _number(r.get('value_ec_mS_m_in_ec_unified')) is not None}
+        fresh = [dict(r, parameter_family='SALINITY') for r in live if (r['day'], r['statistic']) not in held]
+        if fresh:
+            by_unit[unit], changed = [*by_unit.get(unit, []), *fresh], True
+    if not changed:
+        return data
+    citations = {**data['catalog'].get('citations', {}), LIVE_SOURCE: LIVE_SOURCE_LABEL}
+    return dict(data, by_unit=by_unit, catalog=dict(data['catalog'], citations=citations))
+
+
+def data_freshness(now=None):
+    """Newest scraped 07h reading, how many stations reported it, and whether collection has stopped."""
+    from backend.services import station_page
+
+    data = base_snapshot()
+    latest, stations = '', set()
+    for unit in data['stations']:
+        for r in station_page._live_salinity_rows(unit):
+            if r['statistic'] != 'fixed_time_07h' or r['day'] < latest:
+                continue
+            if r['day'] > latest:
+                latest, stations = r['day'], set()
+            stations.add(unit)
+    if not latest:
+        return dict(date=None, time=None, stations=0, source=LIVE_SOURCE_LABEL, hours_since=None, stale=True)
+    now = now or datetime.now(timezone(timedelta(hours=7)))
+    hours = (now - datetime.fromisoformat(f'{latest}T07:00:00+07:00')).total_seconds() / 3600
+    return dict(date=latest, time='07:00', stations=len(stations), source=LIVE_SOURCE_LABEL,
+                hours_since=round(hours, 1), stale=hours > STALE_AFTER_HOURS)
+
+
 def _is_anchor(station, subset):
     e = station['expanded']
     return e['eligible'] and (subset == 'all' or e['in_benchmark'])
@@ -626,7 +677,7 @@ def _pieces(geometry):
 
 
 def expanded_frame(day, observation_type='daily_max_2peaks', method='linear', subset='all', internal=False,
-                   open_below_ec=120.0, close_above_ec=150.0, values=None):
+                   open_below_ec=120.0, close_above_ec=150.0, values=None, data=None):
     """values: optional {station: (ec, public, basis)} replacing the observations of that day (basis OBSERVED or MODEL)."""
     try:
         if date.fromisoformat(day).isoformat() != day:
@@ -635,7 +686,7 @@ def expanded_frame(day, observation_type='daily_max_2peaks', method='linear', su
         raise WorkspaceError(422, 'date must be YYYY-MM-DD with a valid calendar date.') from exc
     _check(observation_type, subset, method)
     _validate_thresholds(open_below_ec, close_above_ec)
-    data = base_snapshot()
+    data = data or base_snapshot()
     if values is None:
         values = {u: (ec, public, 'OBSERVED') for u, (ec, public) in _daily_values(data, observation_type).get(day, {}).items()}
     day_values = values
@@ -803,7 +854,7 @@ def day_values(observed, modeled, basis):
 def map_dates(observation_type='daily_max_2peaks', config='M1', model='RF', h=1, basis='combined', reference_date=None):
     from backend.services import calendar_forecast
     _check(observation_type, 'all')
-    data = base_snapshot()
+    data = _with_live(base_snapshot())
     if basis == 'delivery':
         from backend.services import trained_daily
         if reference_date is None:
@@ -829,7 +880,7 @@ def map_dates(observation_type='daily_max_2peaks', config='M1', model='RF', h=1,
                 default_date=future_days[-1])
 
 
-def fill_model_points(frame, modeled, data, internal=False):
+def fill_model_points(frame, modeled, data, internal=False, measured=(), skip=()):
     """Estimate missing catalogue points from two model anchors; derived points never become new anchors."""
     from backend.domain.forecast_bracket import bracket
     stations=data['stations']
@@ -837,7 +888,7 @@ def fill_model_points(frame, modeled, data, internal=False):
     anchors={u for u in modeled if u in stations and _is_anchor(stations[u],'all')}
     derived=[]
     for unit,s in stations.items():
-        if unit in modeled or not _is_anchor(s,'all') or s['chainage_km'] is None: continue
+        if unit in modeled or unit in skip or not _is_anchor(s,'all') or s['chainage_km'] is None: continue
         choice=bracket(unit,anchors,stations,pairs)
         if choice is None: continue
         gap,a,b,fraction=choice
@@ -850,7 +901,7 @@ def fill_model_points(frame, modeled, data, internal=False):
             coordinate=[loc['lon'],loc['lat']],coordinate_quality=loc['coordinate_quality'],
             chainage_km=s['chainage_km'],river_system=s['river_system'],converted_from_g_l=True,
             interpolation_anchors=[a,b],anchor_spacing_km=round(gap,3),source_ids=[],
-            source_labels=[f'Ước lượng từ dự báo hai trạm: {stations[a]["name"]} – {stations[b]["name"]}'],
+            source_labels=[f'Ước lượng từ {"hai trạm" if a in measured or b in measured else "dự báo hai trạm"}: {stations[a]["name"]} – {stations[b]["name"]}'],
             experimental=True))
     frame['daily_station_observations'].extend(derived)
     frame['counts']['interpolated_stations']=len(derived)
@@ -870,6 +921,7 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
     is_future = selected_day > calendar_forecast.today()
     if is_future and day not in calendar_forecast.dates():
         raise WorkspaceError(422, 'Chỉ hỗ trợ dự báo trong 7 ngày tới.')
+    asked_reference = reference_date
     if basis == 'delivery':
         if observation_type not in MODEL_TARGET:
             raise WorkspaceError(422,'Mô hình ngày chỉ hỗ trợ lúc 07h, max hai đỉnh và cao nhất tính tới sáng.')
@@ -884,7 +936,7 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
         else:
             h=7  # compatibility for previously saved target-date links
         config = 'DIRECT_DAILY_V2'
-    data = base_snapshot()
+    data = _with_live(base_snapshot())
     observed = _daily_values(data, observation_type).get(day, {})
     note = None
     forecast = None
@@ -901,10 +953,13 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
     except WorkspaceError:
         if basis=='delivery': raise
         modeled, note = {}, 'Chưa đọc được kết quả mô hình đã lưu; chỉ hiển thị thực đo.'
-    values = day_values(observed, modeled, 'model' if basis == 'delivery' else basis)
+    # delivery: a day with a reading shows the reading, the forecast only fills the rest. With an explicit
+    # reference date the caller asks what was forecast as of that date, so later readings are left out.
+    shown_basis = basis if basis != 'delivery' else ('combined' if asked_reference is None else 'model')
+    values = day_values(observed, modeled, shown_basis)
     if basis=='delivery' and publication.PUBLIC_DAILY_MODEL_VALUES:
-        values={u:(ec,True,kind) for u,(ec,_,kind) in values.items()}
-    frame = expanded_frame(day, observation_type, method, 'all', internal, open_below_ec, close_above_ec, values=values)
+        values={u:(ec,True if kind=='MODEL' else public,kind) for u,(ec,public,kind) in values.items()}
+    frame = expanded_frame(day, observation_type, method, 'all', internal, open_below_ec, close_above_ec, values=values, data=data)
     anchors = [u for u in values if u in data['stations'] and _is_anchor(data['stations'][u], 'all')]
     stations = data['stations']
     both = [dict(station=u, name=stations[u]['name'], observed_ec_mS_m=observed[u][0] if internal or observed[u][1] else None,
@@ -926,6 +981,9 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
         frame['coverage_notes']=['Tân Châu – Mỹ Thuận: chỉ có mẫu EC theo tháng, chưa có nhãn ngày và liên kết trạm–sông phù hợp để dự báo / nội suy ngày. Tuyến nền màu xám chỉ để định vị.']
         decisions=((forecast or {}).get('gate') or {}).get('stations') or {}
         for row in frame['daily_station_observations']:
+            if row['value_basis']=='OBSERVED':
+                row['value_source']='OBSERVED'
+                continue
             decision=decisions.get(row['station'])
             row['value_source']=(decision or {}).get('source') or ('MODEL' if row['station'] in modeled else None)
             row['gate_reason']=(decision or {}).get('reason')
@@ -939,7 +997,9 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
                 piece['properties'].update(status='INSUFFICIENT_SPATIAL_SUPPORT',ec_mS_m=None,start_ec_mS_m=None,end_ec_mS_m=None)
         frame['max_anchor_spacing_km']=20
         frame['supported_length_km']=round(sum(gap for route in frame['routes'] for gap in route['anchor_spacing_km'] if gap<=20),3)
-        fill_model_points(frame,modeled,data,internal)
+        # a measured station keeps its reading; neighbours are estimated from what this caller may see
+        fill_model_points(frame,{u:v[0] for u,v in values.items() if internal or v[1]},data,internal,
+                          measured={u for u,v in values.items() if v[2]=='OBSERVED'},skip=set(values))
         frame['unavailable_station_reasons']={
             'MYTHUAN':'Mỹ Thuận chỉ có EC mẫu tháng; ngoài miền hai trạm dự báo ngày bao quanh. Khoảng cách GRIT: 34,4 km tới Cầu Phú Phong, 27,1 km tới Chợ Lách. Chưa tạo dự báo 07h tại đây.',
             'TANCHAU':'Trạm có mẫu EC theo tháng; chưa có mô hình ngày hoặc hai trạm dự báo ngày bao quanh.'}

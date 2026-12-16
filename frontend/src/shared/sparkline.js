@@ -30,3 +30,30 @@ export function sparkline(doc, items, { label, format = v => String(v), tickLabe
     el('text', { x: L, y: H - 3 }, tickLabel(items[0].x)), el('text', { x: W - R, y: H - 3, 'text-anchor': 'end' }, tickLabel(items.at(-1).x)));
   return svg;
 }
+
+/** Bars on one x axis: dark = measured, light = forecast, dashed outline = last reading kept. `lines` are level marks. */
+export function barChart(doc, items, { label, format = v => String(v), tickLabel = x => x, lines = [] } = {}) {
+  const el = (name, attrs = {}, text) => {
+    const n = doc.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const values = items.map(i => i.value).filter(Number.isFinite);
+  if (!values.length) return null;
+  const high = Math.max(...values, ...lines) || 1, step = (W - L - R) / items.length;
+  const y = v => T + (high - Math.max(0, v)) * (H - T - B) / high;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'spark', role: 'img', 'aria-label': label });
+  items.forEach((item, i) => {
+    if (!Number.isFinite(item.value)) return;
+    const bar = el('rect', { x: L + i * step + 1, y: y(item.value), width: Math.max(2, step - 2),
+      height: Math.max(1, H - B - y(item.value)), class: `spark-bar spark-bar-${item.style || 'solid'}` });
+    bar.append(el('title', {}, `${tickLabel(item.x)}: ${format(item.value)}${item.style === 'held' ? ' (giữ số đo cuối)' : item.style === 'dashed' ? ' (dự báo)' : ''}`));
+    svg.append(bar);
+    if (item.mark) svg.append(el('text', { x: L + (i + 0.5) * step, y: y(item.value) - 2, 'text-anchor': 'middle' }, item.mark));
+  });
+  for (const line of lines) svg.append(el('line', { x1: L, x2: W - R, y1: y(line), y2: y(line), class: 'spark-mark' }));
+  svg.append(el('text', { x: L, y: 9 }, `cao nhất ${format(Math.max(...values))}`),
+    el('text', { x: L, y: H - 3 }, tickLabel(items[0].x)), el('text', { x: W - R, y: H - 3, 'text-anchor': 'end' }, tickLabel(items.at(-1).x)));
+  return svg;
+}

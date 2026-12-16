@@ -6,6 +6,6 @@ export const HELP = {
     '3. Bấm kiểm tra và xem kết quả.',
     'Kết quả chỉ để tham khảo, không phát lệnh đóng hay mở cống. Làm theo quy trình của đơn vị quản lý công trình.',
     'Số đo bạn nhập là lời khai; ứng dụng không xác minh pháp lý hay đường nước thông nhau. Gần nhau trên bản đồ chưa chắc đã thông nước.',
-    'Chưa có dự báo riêng cho từng cống. Phần A chỉ nêu xu thế tại trạm.',
+    'Chưa có dự báo riêng cho từng cống. Phần Thông tin cống chỉ nêu xu thế tại trạm.',
     'Ai cũng gửi được thông tin công trình. Hồ sơ chờ duyệt, không hiển thị công khai. Muốn bổ sung cho cống có sẵn: chọn cống rồi bấm "Bổ sung hồ sơ cống đang chọn".'] },
 };

@@ -14,13 +14,14 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from backend.paths import DATA_ROOT
 from backend.services import openmeteo_live, research_forecast
 from backend.services.workspace import WorkspaceError
 
 _LIVE_METEO_TTL_OK = 900.0
 _LIVE_METEO_TTL_ERR = 60.0
 _LIVE_METEO_CACHE: dict[str, tuple[float, dict | None]] = {}
-LIVE_EC_FILE = Path(__file__).resolve().parents[2] / 'data/live/ec_live_2026_27.csv'
+LIVE_EC_FILE = DATA_ROOT / 'data/live/ec_live_2026_27.csv'
 _LIVE_EC_SOURCES = frozenset(('tiengiang', 'tiengiang_manual', ''))
 
 
@@ -239,12 +240,14 @@ def _context(run, input_hash, meteo_hash=''):
     # i.e. every station except the staging-supplement ones
     legacy=sorted(sid for sid,s in stations.items() if not s.get('supplement'))
     meteo=None
+    # the training script names repository files; the server reads the same files from its PostgreSQL copy
+    meteo_csv = DATA_ROOT / training.METEO_CSV.relative_to(training.ROOT)
     if meteo_hash:
-        meteo_raw = training.METEO_CSV.read_bytes()
+        meteo_raw = meteo_csv.read_bytes()
         if hashlib.sha256(meteo_raw).hexdigest() != meteo_hash:
             raise ValueError('Meteo archive checksum mismatch')
-        meteo = training.load_meteo(training.METEO_CSV)
-    return training,table,stations,legacy,training.load_tides(),meteo
+        meteo = training.load_meteo(meteo_csv)
+    return training,table,stations,legacy,training.load_tides(DATA_ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'),meteo
 
 
 def _fetch_live_meteo_window():

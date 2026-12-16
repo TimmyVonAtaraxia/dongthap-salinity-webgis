@@ -11,12 +11,13 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.services.workspace import WorkspaceError
 
-DEFAULT_DIR = Path(__file__).resolve().parents[2] / 'data/derived/research_forecast_v1'
+DEFAULT_DIR = DATA_ROOT / 'data/derived/research_forecast_v1'
 MAX_ROWS = 2000
-DELIVERY_DIR = Path(__file__).resolve().parents[2] / 'outputs/integration_delivery_20261204'
-HINDCAST_DIR = Path(__file__).resolve().parents[2] / 'data/derived/map_hindcast_v1'
+DELIVERY_DIR = DATA_ROOT / 'outputs/integration_delivery_20261204'
+HINDCAST_DIR = DATA_ROOT / 'data/derived/map_hindcast_v1'
 
 
 def _dir():

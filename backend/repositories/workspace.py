@@ -9,11 +9,12 @@ import os
 import psycopg
 import time
 from pathlib import Path
+from backend.paths import DATA_ROOT
 from backend.domain.workspace import validate_bundle
 from backend.database import read_connection, STATIONS_SQL
 from backend.schemas import LOCAL_TZ
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 
 
 class WorkspaceUnavailable(ValueError):

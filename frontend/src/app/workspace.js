@@ -2,7 +2,6 @@ import "./workspace.css";
 import "../styles/simulation.css";
 import "./refresh.css";
 import "./shell.css";
-import "../styles/tien-analysis.css";
 import "../styles/data-explorer.css";
 import { $ } from "../shared/ui.js";
 import { workspaceAPI as api } from "../shared/workspace-api.js";
@@ -20,12 +19,11 @@ import { roleCanViewSection, ROLE_PUBLIC } from '../auth/auth-roles.js';
 import { applyRoleVisibility } from '../auth/role-visibility.js';
 import { setStorageMode } from "../shared/capabilities.js";
 import { initGateSteps, initObservationsShell, initSidebar } from "./shell.js";
-import { createTienAnalysis } from "../features/tien-analysis.js";
 import { createDataExplorer } from "../features/data-explorer.js";
 
 createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
-bindDatabaseCheck();
+bindDatabaseCheck($("authHost"));
 
 let pendingApprovedFieldMeasurements = null;
 let latestSimulationFrame = null;
@@ -47,7 +45,6 @@ $("openLiveBulletinBtn")?.addEventListener("click", () => {
   panel.open = !panel.open;
   if (panel.open) panel.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
 });
-const tienAnalysis = createTienAnalysis($("tienAnalysisHost"));
 const dataExplorer = createDataExplorer($("dataExplorerHost"));
 
 let observations = null;
@@ -113,7 +110,6 @@ window.addEventListener('workspace:viewchange', event => {
   if (['observations', 'gates'].includes(event.detail?.view)) ensureObservations().catch(error => {
     $('loadError').textContent = error.message; $('loadError').hidden = false;
   });
-  if (event.detail?.view === 'tien-analysis') tienAnalysis.load();
   if (event.detail?.view === 'data-explorer') dataExplorer.load();
 });
 
@@ -145,7 +141,6 @@ window.addEventListener('workspace:auth-changed', () => {
     },
     onUpdated() {
       if (role !== ROLE_PUBLIC) {
-        tienAnalysis.reload();
         dataExplorer.reload();
       }
     },
@@ -163,7 +158,6 @@ window.addEventListener('workspace:auth-changed', () => {
     databaseHistory = null;
   }
   if (role !== ROLE_PUBLIC) {
-    tienAnalysis.reload();
     dataExplorer.reload();
   }
   loadWorkspace();

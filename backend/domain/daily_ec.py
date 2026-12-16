@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 EC_FILE = ROOT / "data/derived/ec_unified_20261129/ec_unified.csv"
 HOLDOUT_FILE = ROOT / "data/holdout/daily_ec_holdout_20261129.json"
 VAM_GIONG_HOLDOUT_FILE = ROOT / "data/holdout/daily_ec_holdout_vam_giong_20261129.json"

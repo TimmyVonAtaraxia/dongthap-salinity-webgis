@@ -34,7 +34,7 @@ export function createRiverbedPanel(host, api = hydroAPI) {
           <li><i class="sw sparse"></i>Mật độ thấp hoặc liên kết xa</li>
           <li><i class="sw nodata"></i>Khoảng trống dữ liệu</li>
         </ul>
-        <div class="hydro-actions"><button type="button" data-action="export" class="text-button">Tải CSV khoảng đang xem ↓</button><span class="subtle" data-slot="exportStatus" role="status"></span></div>
+        <div class="hydro-actions"><button type="button" data-action="export" class="text-button" hidden>Tải CSV khoảng đang xem ↓</button><span class="subtle" data-slot="exportStatus" role="status"></span></div>
         <ul class="hydro-warnings" data-slot="warnings"></ul>
       </div>
       <aside class="hydro-side">

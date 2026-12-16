@@ -105,7 +105,7 @@ export function modelVsObservedSection(api, node) {
   const box = node('section', undefined, 'panel mvo');
   box.append(node('h3', 'Thực đo so với mô hình'));
   const kind = node('select'); kind.setAttribute('aria-label', 'Kiểu đo');
-  for (const [value, text] of [['h07', 'Lúc 07h'], ['peak2', 'Max hai đỉnh triều'], ['morning', 'Cao nhất tính tới sáng']]) { const o = node('option', text); o.value = value; kind.append(o); }
+  for (const [value, text] of [['h07', 'Lúc 07h'], ['peak2', 'Cao nhất trong ngày'], ['morning', 'Cao nhất tính tới sáng']]) { const o = node('option', text); o.value = value; kind.append(o); }
   const horizon = node('select'); horizon.setAttribute('aria-label', 'Tầm dự báo');
   for (let h = 1; h <= 7; h++) { const o = node('option', h === 1 ? 'Ngày mai' : `Trước ${h} ngày`); o.value = String(h); horizon.append(o); }
   const sarima = node('input'); sarima.type = 'checkbox';

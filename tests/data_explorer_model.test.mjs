@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explorerFilename, explorerQueryParams, parseCsv, previewColumns, cellText, sourceColumns, groupColumnKeys, DEFAULT_GROUPS } from '../frontend/src/features/data-explorer-model.js';
+import { explorerFilename, explorerQueryParams, previewColumns, cellText, sourceColumns, parseCsv, groupColumnKeys, DEFAULT_GROUPS } from '../frontend/src/features/data-explorer-model.js';
 
 test('explorerQueryParams and explorerFilename serialize multi-station filter state', () => {
   const state = {
@@ -22,35 +22,25 @@ test('explorerQueryParams and explorerFilename serialize multi-station filter st
   assert.equal(explorerFilename(state, 'xlsx'), 'webgis_kho_du_lieu_2026-01-01_2026-03-31_week.xlsx');
 });
 
-test('preview follows the ticked columns in catalogue order and export sends them', () => {
-  const cols = ['station_id', 'salinity_rf_avg_g_l', 'bucket_date', 'lat', 'station_name'].map(key => ({ key }));
-  assert.deepEqual(previewColumns(cols).map(c => c.key), ['salinity_rf_avg_g_l', 'bucket_date', 'station_name']);
-  assert.deepEqual(previewColumns(cols, ['lat', 'bucket_date']).map(c => c.key), ['bucket_date', 'lat']);
-  assert.match(explorerQueryParams({ columns: ['bucket_date', 'lat'] }, { forExport: true }), /columns=bucket_date%2Clat/);
-  assert.doesNotMatch(explorerQueryParams({ columns: ['lat'] }), /columns=/);
+const cols = ['bucket_date', 'station_name', 'salinity_obs_avg_g_l', 'salinity_obs_time', 'salinity_obs_source', 'salinity_rf_avg_g_l',
+  'ec_obs_avg_mS_m', 'tide_max_peak_cm', 'precip_total_mm', 'temp_avg_c', 'wind_dir_deg', 'wind_speed_avg_ms']
+  .map(key => ({ key, label_vi: key, unit: '—' }));
+
+test('the default view is exactly the five columns, without forecast columns', () => {
+  assert.deepEqual(previewColumns(cols, groupColumnKeys(cols)).map(c => c.label), ['Ngày', 'Trạm', 'Độ mặn đo (g/L)', 'Giờ đo', 'Nguồn']);
+});
+
+test('each added group brings only its own columns and the file request matches', () => {
+  assert.deepEqual(groupColumnKeys(cols, ['ec']).slice(5), ['ec_obs_avg_mS_m']);
+  assert.deepEqual(groupColumnKeys(cols, ['tide']).slice(5), ['tide_max_peak_cm']);
+  assert.deepEqual(groupColumnKeys(cols, ['rain']).slice(5), ['precip_total_mm']);
+  assert.deepEqual(groupColumnKeys(cols, ['temp']).slice(5), ['temp_avg_c']);
+  const wind = groupColumnKeys(cols, ['wind']);
+  assert.deepEqual(wind.slice(5), ['wind']);
+  assert.deepEqual(sourceColumns(wind).slice(-2), ['wind_dir_deg', 'wind_speed_avg_ms']);
+  assert.equal(cellText({ salinity_obs_time: '07:00' }, 'salinity_obs_time'), '07:00');
 });
 
 test('parseCsv reads BOM, quoted commas and doubled quotes', () => {
   assert.deepEqual(parseCsv('\uFEFFa,b\n"x, y","say ""hi"""\n1,\n'), [['a', 'b'], ['x, y', 'say "hi"'], ['1', '']]);
-});
-
-test('merged columns, friendly units and EC switch', () => {
-  assert.deepEqual(previewColumns([{ key: 'bucket_date' }, { key: 'branch' }, { key: 'chainage_km' }]).map(c => c.key), ['bucket_date', 'position']);
-  assert.deepEqual(sourceColumns(['bucket_date', 'position', 'wind']), ['bucket_date', 'branch', 'chainage_km', 'wind_dir_deg', 'wind_speed_avg_ms']);
-  const row = { branch: 'Sông Tiền', chainage_km: '24.46', tide_max_peak_cm: 120.05, salinity_obs_avg_g_l: 1, wind_dir_deg: 135, wind_speed_avg_ms: 4.2 };
-  assert.equal(cellText(row, 'position'), 'Sông Tiền · 24,5 km');
-  assert.equal(cellText(row, 'tide_max_peak_cm'), '1,2');
-  assert.equal(cellText(row, 'salinity_obs_avg_g_l'), '1');
-  assert.equal(cellText(row, 'salinity_obs_avg_g_l', 'ec'), '156');
-  assert.equal(cellText(row, 'wind'), '↖ Đông Nam · 4,2 m/s');
-  assert.equal(cellText(row, 'precip_total_mm'), '—');
-});
-
-test('ticking a group shows all of its columns; select all shows everything', () => {
-  const cols = [['bucket_date', 'basic'], ['station_id', 'basic'], ['station_name', 'basic'], ['salinity_obs_avg_g_l', 'salinity'],
-    ['salinity_obs_days', 'salinity'], ['tide_max_avg_cm', 'tide'], ['tide_range_avg_cm', 'tide']].map(([key, group]) => ({ key, group }));
-  assert.deepEqual(groupColumnKeys(cols, DEFAULT_GROUPS), ['bucket_date', 'station_name', 'salinity_obs_avg_g_l']);
-  assert.deepEqual(groupColumnKeys(cols, ['tide']), ['bucket_date', 'station_name', 'tide_max_avg_cm', 'tide_range_avg_cm']);
-  assert.ok(groupColumnKeys(cols, ['salinity'], { resolution: 'month' }).includes('salinity_obs_days'));
-  assert.equal(groupColumnKeys(cols, [], { all: true }).length, cols.length);
 });

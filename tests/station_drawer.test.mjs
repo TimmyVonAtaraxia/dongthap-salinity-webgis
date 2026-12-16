@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { salinityItems, headline } from '../frontend/src/features/station-drawer.js';
+import { salinityItems, headline, conclusion, measuredText } from '../frontend/src/features/station-drawer.js';
 import { tideLabel } from '../frontend/src/features/tide-layer.js';
 
 const series = { variables: [{ id: 'salinity', points: [{ time: '2026-12-10', value: 9.8, status: 'OK' }, { time: '2026-12-11', value: 10.2, status: 'OK' }] }] };
@@ -31,4 +31,12 @@ test('headline pairs the newest measurement with the forecast for the viewed day
   assert.ok(now.measured.day <= forecast.origin);
   assert.ok(now.forecast.day >= '2026-12-13');
   assert.equal(headline(series, forecast, '2026-12-10').forecast, null);
+});
+
+test('the card says one conclusion for the level and when it was measured', () => {
+  assert.equal(conclusion('safe'), 'Chưa mặn');
+  assert.equal(conclusion('caution'), 'Đã nhiễm mặn');
+  assert.equal(conclusion('risk'), 'Mặn cao');
+  assert.equal(measuredText('2026-12-16', 'at_07h', '2026-12-16'), 'Đo lúc 07h hôm nay');
+  assert.equal(measuredText('2026-12-14', 'daily_max_2peaks', '2026-12-16'), 'Đo ngày 14/12');
 });

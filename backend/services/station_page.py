@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.domain import publication
 from backend.repositories import meteo_etl, salinity_warehouse
 from backend.services import map_factors, openmeteo_live, research_forecast
@@ -56,7 +57,7 @@ METEO_FALLBACK = 'MY_THO'
 HYDRO_POINTS = (('KRATIE', 'Kratie (MRC)'), ('TAN_CHAU', 'Tân Châu (MRC)'), ('MY_THUAN', 'Mỹ Thuận (MRC)'))
 HOURLY_SERIES = ('q_tanchau', 'q_mythuan', 'sea_level_vungtau')
 DIRECT_V2_MODEL_VERSION = 'DIRECT_DAILY_V2'
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 LIVE_EC_FILE = ROOT / 'data/live/ec_live_2026_27.csv'
 LIVE_AGG_TO_STAT = {
     'spot_07h': 'fixed_time_07h',
@@ -384,10 +385,7 @@ def _fes_daily_map_file(point: str) -> dict[str, dict[str, float]]:
 
 def _fes_daily_map(point: str) -> dict[str, dict[str, float]]:
     if _use_postgres_warehouse():
-        try:
-            return salinity_warehouse.fes_daily_map(point)
-        except salinity_warehouse.SalinityWarehouseUnavailable:
-            pass
+        return salinity_warehouse.fes_daily_map(point)
     return _fes_daily_map_file(point)
 
 
@@ -447,10 +445,7 @@ def _rf_model_daily_map(station_id: str, statistic: str = 'at_07h') -> dict[str,
     if target_kind is None:
         return out
     if _use_postgres_warehouse():
-        try:
-            return salinity_warehouse.rf_daily_map(station_id, target_kind)
-        except salinity_warehouse.SalinityWarehouseUnavailable:
-            pass
+        return salinity_warehouse.rf_daily_map(station_id, target_kind)
     # 1. Hindcast M3/M1 fallback (for historical stations/days before DIRECT_DAILY_V2)
     by_day: dict[str, dict[str, float]] = defaultdict(dict)
     for row in research_forecast.hindcast_rows():
@@ -702,12 +697,9 @@ def _merge_live_rows_pg(
 def _salinity_days_with_backend(station_id, internal, statistic, field):
     allowed_stats = SALINITY_ROWS[statistic]
     if _use_postgres_warehouse():
-        try:
-            chosen, held = salinity_warehouse.salinity_days(station_id, internal, allowed_stats, statistic, field)
-            _merge_live_rows_pg(chosen, held, _live_salinity_rows(station_id), allowed_stats, statistic, field, internal)
-            return chosen, held, 'POSTGRESQL_RLS'
-        except salinity_warehouse.SalinityWarehouseUnavailable:
-            pass
+        chosen, held = salinity_warehouse.salinity_days(station_id, internal, allowed_stats, statistic, field)
+        _merge_live_rows_pg(chosen, held, _live_salinity_rows(station_id), allowed_stats, statistic, field, internal)
+        return chosen, held, 'POSTGRESQL_RLS'
     held, chosen = set(), {}
     for is_live, rows in ((False, research.snapshot()['by_unit'].get(station_id, [])), (True, _live_salinity_rows(station_id))):
         for row in rows:

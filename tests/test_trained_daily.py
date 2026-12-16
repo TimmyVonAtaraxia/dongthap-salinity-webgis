@@ -85,11 +85,11 @@ class TrainingInputTests(unittest.TestCase):
         self.assertEqual(list(va),[False,False,True,False,False])
         self.assertEqual(list(te),[False,False,False,True,False])
 
-    def test_delivery_map_uses_prediction_even_when_observation_exists(self):
+    def test_forecast_as_of_a_reference_date_ignores_later_observations(self):
         day='2026-01-23'
         note=dict(actual_lead_days=7,nature='trained direct',reference_dates=['2026-01-16'],training=None)
         with patch.object(trained_daily,'values',return_value=({'LONG_HAI':123.},note)):
-            f=station_research.map_frame(day,'at_07h',basis='delivery',internal=True)
+            f=station_research.map_frame(day,'at_07h',basis='delivery',internal=True,reference_date='2026-01-16')
         row=next(r for r in f['daily_station_observations'] if r['station']=='LONG_HAI')
         self.assertEqual(row['ec_mS_m'],123.)
         self.assertEqual(row['value_basis'],'MODEL')

@@ -10,11 +10,12 @@ import csv
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.services import spatial_simulation, station_page
 from backend.services import station_research as research
 from backend.services.workspace import WorkspaceError
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 TIEN_SYSTEM = 'CUA_TIEU_SONG_TIEN'
 THRESHOLDS_G_L = (1.0, 4.0)
 DEFAULT_TREND_STATIONS = (

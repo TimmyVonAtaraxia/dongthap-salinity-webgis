@@ -3,7 +3,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('snapshot', 'postgres')]
+    [ValidateSet('postgres')]
     [string]$Mode = 'postgres',
     [ValidateRange(1, 65535)]
     [int]$Port = 8000,

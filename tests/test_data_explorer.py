@@ -92,21 +92,29 @@ class DataExplorerApiTests(unittest.TestCase):
         self.assertEqual(r_xlsx.status_code, 200)
         self.assertIn('spreadsheetml.sheet', r_xlsx.headers['content-type'])
         wb = load_workbook(io.BytesIO(r_xlsx.content))
-        self.assertEqual(wb.sheetnames, ['Du_lieu_sach', 'Tu_dien_va_nguon'])
-        ws1 = wb['Du_lieu_sach']
+        self.assertEqual(wb.sheetnames, ['Số liệu', 'Ghi chú'])
+        ws1 = wb['Số liệu']
         self.assertEqual(ws1.max_row, 7)
-        self.assertEqual(ws1.cell(1, 1).value, 'bucket_date')
-        ws2 = wb['Tu_dien_va_nguon']
-        self.assertGreater(ws2.max_row, 15)
+        self.assertEqual(ws1.cell(1, 1).value, 'Ngày')
+        ws2 = wb['Ghi chú']
+        self.assertEqual(ws2.max_row, ws1.max_column + 1)  # one note per column in the file
+
+    def test_default_file_has_the_five_plain_columns(self):
+        self.staff()
+        params = {'stations': 'VAM_KENH', 'date_from': '2026-05-01', 'date_to': '2026-05-03',
+                  'columns': 'bucket_date,station_name,salinity_obs_avg_g_l,salinity_obs_time,salinity_obs_source'}
+        wb = load_workbook(io.BytesIO(self.client.get(f'{BASE}/export.xlsx', params=params).content))
+        self.assertEqual([c.value for c in wb['Số liệu'][1]], ['Ngày', 'Trạm', 'Độ mặn đo (g/L)', 'Giờ đo', 'Nguồn'])
+        self.assertEqual(wb['Ghi chú'].max_row, 6)
 
     def test_export_keeps_only_requested_columns(self):
         self.staff()
         params = {'stations': 'VAM_KENH', 'date_from': '2026-01-01', 'date_to': '2026-02-28', 'resolution': 'month',
                   'columns': 'temp_avg_c,bucket_date,not_a_column'}
         header = self.client.get(f'{BASE}/export.csv', params=params).content.decode('utf-8-sig').splitlines()[0]
-        self.assertEqual(header, 'bucket_date,temp_avg_c')
+        self.assertEqual(header, 'Ngày,Nhiệt độ (°C)')
         wb = load_workbook(io.BytesIO(self.client.get(f'{BASE}/export.xlsx', params=params).content))
-        self.assertEqual([c.value for c in wb['Du_lieu_sach'][1]], ['bucket_date', 'temp_avg_c'])
+        self.assertEqual([c.value for c in wb['Số liệu'][1]], ['Ngày', 'Nhiệt độ (°C)'])
 
 
 if __name__ == '__main__':

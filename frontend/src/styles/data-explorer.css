@@ -45,8 +45,10 @@
   .de-print th, .de-print td { border:1px solid #999; padding:2px 4px; text-align:left; overflow-wrap:anywhere; }
   .de-print thead { display:table-header-group; }
 }
-.de-groups { display:flex; flex-wrap:nowrap; gap:6px; align-items:center; overflow-x:auto; padding:4px 0; }
+.de-export-actions { margin-left:auto; }
+.de-groups { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:4px 0; }
 .de-groups label { display:inline-flex; flex-direction:row; align-items:center; gap:5px; margin:0; padding:5px 9px; border:1px solid #cbd5e1; border-radius:999px; font-size:12px; white-space:nowrap; cursor:pointer; }
 .de-groups label:has(input:checked) { background:#e6f4f1; border-color:#0f766e; }
 .de-groups input { width:auto; min-height:0; margin:0; }
-.de-groups button { white-space:nowrap; flex:0 0 auto; }
+.de-chart-box { margin:0 0 12px; } .de-chart { width:100%; height:auto; }
+#downloadRows[hidden] { display:none; }

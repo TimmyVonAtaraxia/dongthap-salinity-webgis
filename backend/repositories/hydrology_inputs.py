@@ -7,7 +7,9 @@ from functools import lru_cache
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 LOCAL_TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 FEATURES = ["kratie_q_t2", "kratie_q3_t2", "kratie_q_ratio_t2",
             "tc_stage_t2", "tc_stage3_t2"]

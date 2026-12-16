@@ -42,7 +42,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
   const actions = node('div', undefined, 'actions');
   const apply = node('button', 'Tải lịch sử'); apply.type = 'submit';
   const full = node('button', 'Toàn bộ thời gian'); full.type = 'button';
-  const csv = node('button', 'Xuất CSV đã lọc'); csv.type = 'button';
+  const csv = node('button', 'Xuất CSV đã lọc'); csv.type = 'button'; csv.hidden = true;
   actions.append(apply, full, csv); fields.append(controls, actions); form.append(fields);
   const metrics = node('p');
   const chart = node('div', undefined, 'history-chart');

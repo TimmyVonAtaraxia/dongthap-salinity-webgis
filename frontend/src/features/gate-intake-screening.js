@@ -51,26 +51,23 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
   serverEvaluate = payload => requestJSON('/gate-screening/evaluate', { method: 'POST', body: payload }),
   loadDailyP90 = () => requestJSON('/gate-screening/reference-p90'),
   loadDailyContext = null,
-  eventTarget = globalThis.window, documentTarget = globalThis.document, role = 'INSPECTOR', defaultUnit = 'gl' } = {}) {
+  eventTarget = globalThis.window, documentTarget = globalThis.document, defaultUnit = 'gl', contextHost = null } = {}) {
   if (!host) return { setGate() {}, setSpatialFrame() {}, destroy() {} };
   let gate = null, baseFrame = null, externalForecast = activeForecastContext, result = null, expiryTimer = null, disposed = false, evaluationSerial = 0, unit = defaultUnit;
   let dailyPayload = null, dailyLoading = false, dailyError = '', manualStationId = null, lastCoordKey = '';
   const dailyRequests = createRequestGate();
-  const staff = role !== 'PUBLIC';
   const controls = new Map();
   const panel = node('section', undefined, 'panel gate-intake-screening');
   panel.append(node('h3', DEFAULT_GATE_RULE_PROFILE.ruleName));
   const gateTitle = node('p', 'Chọn cống để kiểm tra điều kiện lấy nước.', 'gate-screening-gate');
-  const version = node('p', `${DEFAULT_GATE_RULE_PROFILE.ruleId} · ${DEFAULT_GATE_RULE_PROFILE.ruleVersion}`, 'subtle');
-  const technical = node('details'); technical.append(node('summary', 'Thông tin kỹ thuật'), version);
   panel.append(gateTitle);
   const contextSection = node('section', undefined, 'gate-screening-forecast');
-  contextSection.append(node('h3', 'Phần A · Xu thế dự báo'));
+  contextSection.append(node('h3', 'Thông tin cống'));
   const forecastSummary = node('div'); forecastSummary.id = 'gateIntakeForecastSummary';
   forecastSummary.setAttribute('aria-live', 'polite');
   contextSection.append(forecastSummary);
   const fieldSection = node('section');
-  fieldSection.append(node('h3', 'Phần B · Số đo tại cống (cùng một thời điểm)'));
+  fieldSection.append(node('h3', 'Nhập số đo (cùng một thời điểm)'));
   const form = node('form', undefined, 'field-grid gate-intake-form');
   form.id = 'gateIntakeForm'; form.noValidate = true;
   const addControl = (name, label, type = 'number', target = controls, parent = form) => {
@@ -83,22 +80,22 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     for (const name of ['exteriorEcMsM', 'interiorEcMsM']) controls.get(name).value = convertInput(controls.get(name).value, next);
     unit = next; edited();
   } });
-  const profileEditor = staff ? createGateRuleProfileEditor(addControl, { loadDailyP90, onChange: () => edited() }) : null;
-  const evaluationDetails = staff ? createGateIntakeEvaluationDetails() : null;
+  const profileEditor = createGateRuleProfileEditor(addControl, { loadDailyP90, onChange: () => edited() });
+  const evaluationDetails = createGateIntakeEvaluationDetails();
   const actions = node('div', undefined, 'wide draft-actions');
   const submit = node('button', 'Kiểm tra điều kiện xem xét lấy nước'); submit.type = 'submit'; submit.disabled = true;
-  const download = staff ? node('button', 'Tải bảng kiểm tra JSON ↓', 'secondary') : null;
-  if (download) { download.type = 'button'; download.disabled = true; }
-  actions.append(submit);
-  if (staff) { form.append(profileEditor.details); actions.append(download); }
+  const download = node('button', 'Tải bảng kiểm tra ↓', 'secondary');
+  download.type = 'button'; download.disabled = true;
+  actions.append(submit, download);
+  form.append(profileEditor.details);
   form.append(actions);
   const conclusion = node('div', undefined, 'gate-intake-conclusion'); conclusion.id = 'gateIntakeConclusion'; conclusion.setAttribute('role', 'status');
   const serverStatus = node('p', '', 'subtle'); serverStatus.id = 'gateIntakeServerStatus';
-  fieldSection.append(form, conclusion);
-  if (staff) fieldSection.append(evaluationDetails.expiry);
-  fieldSection.append(serverStatus);
-  if (staff) fieldSection.append(evaluationDetails.wrap);
-  panel.append(contextSection, fieldSection); if (staff) panel.append(technical); host.replaceChildren(panel);
+  fieldSection.append(form, conclusion, evaluationDetails.expiry, serverStatus, evaluationDetails.wrap);
+  // The page puts the forecast context in its left column; without that slot it stays in this panel.
+  if (contextHost) { contextSection.className += ' panel'; contextHost.replaceChildren(contextSection); }
+  else panel.append(contextSection);
+  panel.append(fieldSection); host.replaceChildren(panel);
 
   function readProfile() {
     return profileEditor ? profileEditor.readGateRuleProfile() : DEFAULT_GATE_RULE_PROFILE;
@@ -167,7 +164,6 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     forecastSummary.replaceChildren();
     try {
       const profile = readProfile();
-      version.textContent = `${profile.ruleId} · ${profile.ruleVersion}`;
       if (dailyLoading && !externalForecast) {
         forecastSummary.append(node('strong', 'Đang tải xu thế dự báo 7 ngày…'));
         forecastSummary.append(node('p', 'Đang đối chiếu trạm dự báo ngày phù hợp cho công trình.', 'subtle'));
@@ -242,19 +238,10 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
         more.append(node('summary', 'Xem chi tiết'));
         more.append(node(
           'p',
-          `So sánh kích hoạt cảnh giác cao: đỉnh dự báo tại ${station.name} là ${num(advisory.stationForecastEc)} mS/m (${num(station.peak?.salinityGL)} g/L), `
-          + `đối chiếu ngưỡng P90 đang áp dụng ${num(advisory.p90Threshold)} mS/m và 80% ngưỡng EC ngoài (${num(advisory.gateRatioThresholdEcMsM)} mS/m).`,
+          `Dự báo cao nhất tại ${station.name} là ${num(advisory.stationForecastEc)} mS/m (${num(station.peak?.salinityGL)} g/L). `
+          + `Cần cảnh giác khi đạt ${num(advisory.p90Threshold)} mS/m, hoặc 80% mức mặn tối đa ngoài sông (${num(advisory.gateRatioThresholdEcMsM)} mS/m).`,
         ));
-        if (station.stationP90) {
-          const p90 = station.stationP90;
-          more.append(node(
-            'p',
-            `P90 thực nghiệm chuỗi ngày tại ${station.name}: thô ${num(p90.rawP90MsM)} mS/m`
-            + (p90.cappedBySafetyLimit ? ` (trần an toàn ${num(p90.appliedP90MsM)} mS/m).` : '.'),
-            'subtle',
-          ));
-        }
-        more.append(node('p', 'Lưu ý khoa học: dự báo 7 ngày tại trạm tham chiếu chưa xác lập liên thông thủy lực tới cống, chỉ điều chỉnh thời hạn mẫu đo ở Phần B và không thay thế số đo tại chỗ.', 'subtle'));
+        more.append(node('p', 'Lưu ý: chưa biết nước từ trạm này có chảy tới cống hay không. Dự báo chỉ đổi thời gian dùng được của số đo, không thay số đo tại cống.', 'subtle'));
         forecastSummary.append(more);
         return;
       }
@@ -294,7 +281,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
           : 'Chưa có vị trí chiếu hợp lệ của cống; dùng EC dự báo Mỹ Tho làm ngữ cảnh thay thế, không coi là EC tại cống.'));
         more.append(node('p', `Cảnh giác cao nếu Mỹ Tho ≥ P90 ${num(advisory.p90Threshold)} mS/m, hoặc EC tại vị trí chiếu ≥ 80% ngưỡng EC ngoài (${num(advisory.gateRatioThresholdEcMsM)} mS/m), hoặc ngữ cảnh mô hình đã bật cảnh giác cao.`, 'subtle'));
       }
-      more.append(node('p', 'Xu thế dự báo chỉ điều chỉnh thời hạn mẫu đo. Kết luận ở Phần B cần số đo hiện trường của cả hai phía cống.', 'subtle'));
+      more.append(node('p', 'Xu thế dự báo chỉ điều chỉnh thời hạn mẫu đo. Kết luận ở phần Nhập số đo cần số đo hiện trường của cả hai phía cống.', 'subtle'));
       forecastSummary.append(more);
     } catch (error) { forecastSummary.append(node('p', error.message, 'error')); }
   }
@@ -365,9 +352,9 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
             : localResult;
           const localChecks = compared.criteriaChecks.map(item => [item.id, item.status]);
           const remoteChecks = (remote.criteriaChecks || []).map(item => [item.id, item.status]);
-          const matches = staff ? remote.status === compared.status && JSON.stringify(remoteChecks) === JSON.stringify(localChecks) &&
-            remote.effectiveMaxSampleAgeHours === compared.forecastAdvisory.effectiveMaxSampleAgeHours : remote.status === compared.status;
-          serverStatus.textContent = matches ? staff ? 'Máy chủ đã đối chiếu cùng kết quả và từng tiêu chí.' : 'Máy chủ đã đối chiếu kết luận.' :
+          const matches = remote.status === compared.status && JSON.stringify(remoteChecks) === JSON.stringify(localChecks) &&
+            remote.effectiveMaxSampleAgeHours === compared.forecastAdvisory.effectiveMaxSampleAgeHours;
+          serverStatus.textContent = matches ? 'Máy chủ đã đối chiếu cùng kết quả và từng tiêu chí.' :
             `Kết quả khác nhau: giao diện ${compared.status}, máy chủ ${remote.status || 'không rõ'}. Cần kiểm tra trước khi dùng.`;
           serverStatus.dataset.status = matches ? 'MATCH' : 'MISMATCH';
           if (download) download.disabled = !matches;

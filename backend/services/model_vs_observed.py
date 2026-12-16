@@ -14,10 +14,11 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.services import station_page, trained_daily
 from backend.services.workspace import WorkspaceError
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 SARIMA_FILE = ROOT / 'outputs/daily_research/sarima_daily_20261214/predictions.csv'
 PROSPECTIVE_FILE = ROOT / 'data/prospective/scores.csv'
 PROSPECTIVE_PROTOCOL = 'PROSPECTIVE_DAILY_2026_27_V2'

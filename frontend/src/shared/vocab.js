@@ -20,7 +20,7 @@ const TERMS = {
   chainage: 'Khoảng cách dọc sông từ cửa biển', bin: 'Đoạn khảo sát',
   PRIVATE: 'Dữ liệu nội bộ', FIXED_TIME_REPORTED: 'Số liệu tại giờ đo cố định',
   RESEARCH: 'Gồm neo tọa độ gần đúng (nghiên cứu)', STRICT: 'Chỉ neo đã xác minh',
-  daily_max_2peaks: 'Lớn nhất của hai đỉnh triều trong ngày', tidal_peak_am: 'Đỉnh triều sáng', tidal_peak_pm: 'Đỉnh triều chiều', at_07h: 'Số liệu lúc 7 giờ',
+  daily_max_2peaks: 'Cao nhất trong ngày', tidal_peak_am: 'Đỉnh triều sáng', tidal_peak_pm: 'Đỉnh triều chiều', at_07h: 'Số liệu lúc 7 giờ',
   LEGACY: 'quy tắc nhãn ngày cũ', CORRECTED: 'nhãn ngày đã sửa',
   INTERPOLATED: 'Có giá trị nội suy', OUTSIDE_ANCHOR_DOMAIN: 'Ngoài miền neo', INSUFFICIENT_ANCHORS: 'Thiếu neo',
   LINEAR: 'tuyến tính', PROVISIONAL_DEFAULT_AFTER_B1: 'mặc định tạm thời',

@@ -243,7 +243,7 @@ test('isPresentationStation, shouldShowStationOnMap and stationOptionLabel unify
   assert.equal(shouldShowStationOnMap(sparse, { showAll: false, selectedId: null }), false);
   assert.equal(shouldShowStationOnMap(sparse, { showAll: false, selectedId: 'SPARSE' }), true);
   assert.equal(shouldShowStationOnMap(sparse, { showAll: true, selectedId: null }), true);
-  assert.equal(stationOptionLabel(vk), 'Vàm Kênh · Cửa Tiểu · RF + Sóng 2h');
+  assert.equal(stationOptionLabel(vk), 'Vàm Kênh');
   const grouped = splitStationPickerGroups([sparse, vk]);
   assert.deepEqual(grouped.primary.map(s => s.station_id), ['VAM_KENH']);
   assert.deepEqual(grouped.secondary.map(s => s.station_id), ['SPARSE']);

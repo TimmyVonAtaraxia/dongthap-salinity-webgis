@@ -57,3 +57,5 @@ data/raw/tides/fes2022b/ocean_tide_extrapolated/*.xz
 # Research runs 09/12/2026 (app_dmax, not served): keep evidence tables, not the 23-29 MB model files; rerun train_daily_delivery.py --kinds app_dmax to rebuild.
 outputs/integration_delivery_20261204/trained_daily/20261209T211844448194Z/*.joblib
 outputs/integration_delivery_20261204/trained_daily/20261209T211950274235Z/*.joblib
+# web copy of the files stored in PostgreSQL
+.cache/

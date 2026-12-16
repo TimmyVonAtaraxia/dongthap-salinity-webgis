@@ -2,8 +2,8 @@ import { systemLabel } from '../shared/system-label.js';
 import { getAuthorizationHeader } from '../auth/auth-service.js';
 import { node, save } from '../shared/ui.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { COLUMN_GROUPS, DEFAULT_GROUPS, cellText, groupColumnKeys, columnLabel, explorerFilename, explorerQueryParams, parseCsv, previewColumns,
-  screenColumns, sourceColumns } from './data-explorer-model.js';
+import { COLUMN_GROUPS, DEFAULT_GROUPS, cellText, groupColumnKeys, explorerFilename, explorerQueryParams, parseCsv, previewColumns,
+  sourceColumns } from './data-explorer-model.js';
 import { isPresentationStation } from './map-reading.js';
 
 const fmt = (v, d = 2) => (Number.isFinite(v) ? v.toLocaleString('vi-VN', { maximumFractionDigits: d }) : '—');
@@ -15,15 +15,43 @@ const select = (options, val, aria) => {
   s.value = val; return s;
 };
 
-const FLAG_META = {
-  OBSERVED_AND_RF: ['Thực đo + RF', 'ok'],
-  OBSERVED_ONLY: ['Chỉ thực đo', 'info'],
-  RF_FORECAST_ONLY: ['Chỉ RF', 'warn'],
-  WITHHELD: ['Hạn chế', 'muted'],
-  NO_SALINITY_DATA: ['Thiếu đo', 'muted'],
-};
-
+const CHART_LIMIT = 500;
 const PDF_MAX_ROWS = 2000;
+const SERIES_COLORS = ['#0f6b7c', '#b45f1d', '#5b4b9a', '#2f7d4f', '#a3364a', '#3b6fb5', '#7a6a12', '#6b6f73'];
+
+/** Measured salinity over the range, one line per station. */
+function salinityChart(rows, gapDays = 3) {
+  const points = rows.filter(r => Number.isFinite(r.salinity_obs_avg_g_l));
+  if (!points.length) return node('p', 'Không có số đo trong khoảng đang chọn.', 'station-small');
+  const svgNode = (name, attrs, text) => { const el = document.createElementNS('http://www.w3.org/2000/svg', name); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); if (text !== undefined) el.textContent = text; return el; };
+  const W = 900, H = 240, L = 40, R = 10, T = 10, B = 24;
+  const times = points.map(r => Date.parse(r.bucket_date)), first = Math.min(...times), span = Math.max(1, Math.max(...times) - first);
+  const top = Math.max(1, Math.ceil(Math.max(...points.map(r => r.salinity_obs_avg_g_l))));
+  const x = day => L + (W - L - R) * (Date.parse(day) - first) / span, y = v => T + (H - T - B) * (1 - v / top);
+  const svg = svgNode('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Độ mặn đo theo ngày (g/L)', class: 'de-chart' });
+  for (const v of [0, top / 2, top]) svg.append(svgNode('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#d8e2e6' }), svgNode('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#475569' }, fmt(v, 1)));
+  const sorted = [...points].sort((a, b) => a.bucket_date.localeCompare(b.bucket_date));
+  svg.append(svgNode('text', { x: L, y: H - 6, 'font-size': 12, fill: '#475569' }, sorted[0].bucket_date), svgNode('text', { x: W - R, y: H - 6, 'text-anchor': 'end', 'font-size': 12, fill: '#475569' }, sorted.at(-1).bucket_date));
+  const legend = node('p', undefined, 'station-small');
+  [...new Set(sorted.map(r => r.station_name))].forEach((name, index) => {
+    const color = SERIES_COLORS[index % SERIES_COLORS.length], mine = sorted.filter(r => r.station_name === name);
+    // the line breaks where measurements are missing: a gap is not a value
+    const segments = [];
+    for (const r of mine) {
+      const last = segments.at(-1)?.at(-1);
+      if (last && Date.parse(r.bucket_date) - Date.parse(last.bucket_date) <= gapDays * 86_400_000) segments.at(-1).push(r);
+      else segments.push([r]);
+    }
+    for (const part of segments) {
+      if (part.length === 1) svg.append(svgNode('circle', { cx: x(part[0].bucket_date), cy: y(part[0].salinity_obs_avg_g_l), r: 2.5, fill: color }));
+      else svg.append(svgNode('polyline', { fill: 'none', stroke: color, 'stroke-width': 2, points: part.map(r => `${x(r.bucket_date)},${y(r.salinity_obs_avg_g_l)}`).join(' ') }));
+    }
+    const key = node('span', `■ ${name}  `); key.style.color = color; legend.append(key);
+  });
+  const box = node('figure', undefined, 'de-chart-box');
+  box.append(node('figcaption', 'Độ mặn đo (g/L)'), svg, legend);
+  return box;
+}
 
 export function createDataExplorer(host) {
   if (!host) return { load() {}, reload() {}, focusStation() {}, destroy() {} };
@@ -39,19 +67,17 @@ export function createDataExplorer(host) {
     resolution: 'day',
     statistic: 'at_07h',
     rowFilter: 'all',
-    limit: 25,
+    limit: 10,
     offset: 0,
     activeScenario: null,
     onlyReadyPicker: true,
     groups: [...DEFAULT_GROUPS],
-    allColumns: false,
-    unit: 'gl',
   };
 
   const root = node('div', undefined, 'de-root');
   root.append(
     node('h2', 'Xuất dữ liệu'),
-    node('p', 'Lọc, xem và xuất dữ liệu mặn, dự báo, triều, thời tiết nhiều trạm (CSV / Excel / PDF).', 'station-small'),
+    node('p', 'Lọc, xem và tải số liệu độ mặn nhiều trạm.', 'station-small'),
   );
 
   // ---- Use-case scenario bar (Self-Service)
@@ -121,17 +147,12 @@ export function createDataExplorer(host) {
   resBar.append(...resButtons);
 
   const exportCsvBtn = node('button', 'Tải CSV', 'st-export-btn'); exportCsvBtn.type = 'button';
-  const exportXlsxBtn = node('button', 'Tải Excel (.xlsx)', 'de-xlsx-btn'); exportXlsxBtn.type = 'button';
+  const exportXlsxBtn = node('button', 'Tải Excel', 'de-xlsx-btn'); exportXlsxBtn.type = 'button';
+  const exportPdfBtn = node('button', 'Tải PDF', 'st-export-btn'); exportPdfBtn.type = 'button';
   const exportActions = node('div', undefined, 'de-export-actions');
-  const exportPdfBtn = node('button', 'Tải PDF', 'de-xlsx-btn'); exportPdfBtn.type = 'button';
   exportActions.append(exportCsvBtn, exportXlsxBtn, exportPdfBtn);
   const groupBar = node('div', undefined, 'de-groups');
-  groupBar.setAttribute('role', 'group'); groupBar.setAttribute('aria-label', 'Nhóm dữ liệu hiển thị và tải về');
-  const unitSelect = node('select');
-  for (const [value, text] of [['gl', 'Độ mặn (g/L)'], ['ec', 'EC (mS/m)']]) { const o = node('option', text); o.value = value; unitSelect.append(o); }
-  unitSelect.value = 'gl';
-  unitSelect.addEventListener('change', () => { state.unit = unitSelect.value; if (lastQuery) renderTable(lastQuery); });
-  exportActions.append(unitSelect);
+  groupBar.setAttribute('role', 'group'); groupBar.setAttribute('aria-label', 'Cột thêm vào bảng và tệp tải về');
 
   const filterControls = node('div', undefined, 'station-controls');
   filterControls.append(
@@ -146,6 +167,7 @@ export function createDataExplorer(host) {
 
   // ---- Summary KPI + Table + Pagination + Dictionary
   const summaryBar = node('div', undefined, 'st-summary-bar');
+  const chartHost = node('div');
   const tableHost = node('div', undefined, 'de-table-host');
   const pagerHost = node('div', undefined, 'de-pager');
   const dictDetails = node('details', undefined, 'de-dict-details');
@@ -156,7 +178,7 @@ export function createDataExplorer(host) {
   const previewCard = node('article', undefined, 'panel de-card');
   const previewHead = node('div', undefined, 'de-station-header');
   previewHead.append(node('h3', '3. Xem trước và tải'), exportActions);
-  previewCard.append(previewHead, groupBar, summaryBar, tableHost, pagerHost);
+  previewCard.append(previewHead, groupBar, summaryBar, chartHost, tableHost, pagerHost);
   root.append(scenarioBar, stationCard, filterCard, previewCard, dictDetails);
   host.replaceChildren(root);
 
@@ -202,16 +224,17 @@ export function createDataExplorer(host) {
     const wrap = node('div', undefined, 'station-table-wrap');
     const tbl = node('table', undefined, 'station-table');
     const head = node('tr');
-    for (const h of ['Tên cột (key)', 'Ý nghĩa', 'Đơn vị', 'Nguồn dữ liệu', 'Quyền công bố', 'Mô tả']) head.append(node('th', h));
+    for (const h of ['Cột', 'Đơn vị', 'Nghĩa']) head.append(node('th', h));
     const thead = node('thead'); thead.append(head); tbl.append(thead);
     const tbody = node('tbody');
-    for (const c of catalogData.columns) {
+    const chosen = new Set(sourceColumns(chosenColumns()));
+    for (const c of catalogData.columns.filter(column => chosen.has(column.key))) {
       const tr = node('tr');
-      tr.append(node('td', c.key), node('td', c.label_vi), node('td', c.unit), node('td', c.source), node('td', c.licence), node('td', c.description));
+      tr.append(node('td', c.label_vi), node('td', c.unit), node('td', c.description));
       tbody.append(tr);
     }
     tbl.append(tbody); wrap.append(tbl);
-    dictBody.replaceChildren(node('p', 'Bảng xem trước và tệp tải về gồm đúng các nhóm dữ liệu đang chọn.', 'station-small'), wrap);
+    dictBody.replaceChildren(wrap);
   }
 
   function syncControls() {
@@ -224,43 +247,30 @@ export function createDataExplorer(host) {
     renderStationGrid();
   }
 
-  const chosenColumns = () => groupColumnKeys(catalogData?.columns || [], state.groups, { all: state.allColumns, resolution: state.resolution });
+  const chosenColumns = () => groupColumnKeys(catalogData?.columns || [], state.groups);
 
-  function setGroups(groups, all = false) {
+  function setGroups(groups) {
     state.groups = groups;
-    state.allColumns = all;
-    renderGroupBar();
+    renderDictionary();
     if (lastQuery) renderTable(lastQuery);
   }
 
   function renderGroupBar() {
-    if (!catalogData) return;
-    const groups = COLUMN_GROUPS.filter(g => !g.staffOnly || catalogData.internal_access);
-    const optional = groups.filter(g => !g.alwaysOn).map(g => g.id);
-    const chips = groups.map(group => {
-      const tick = node('input'); tick.type = 'checkbox';
-      tick.checked = group.alwaysOn || state.groups.includes(group.id);
-      tick.disabled = Boolean(group.alwaysOn);
+    groupBar.replaceChildren(node('span', 'Thêm cột:', 'station-small'), ...COLUMN_GROUPS.map(group => {
+      const tick = node('input'); tick.type = 'checkbox'; tick.checked = state.groups.includes(group.id);
       tick.addEventListener('change', () => setGroups(tick.checked ? [...state.groups, group.id] : state.groups.filter(id => id !== group.id)));
       const label = node('label'); label.append(tick, node('span', group.label));
       return label;
-    });
-    const all = node('button', 'Chọn tất cả', 'st-preset-btn'); all.type = 'button';
-    all.setAttribute('aria-pressed', String(state.allColumns));
-    all.addEventListener('click', () => state.allColumns ? setGroups([...DEFAULT_GROUPS]) : setGroups(optional, true));
-    groupBar.replaceChildren(...chips, all);
+    }));
   }
 
   function renderTable(data) {
-    // in EC mode the converted salinity columns already show EC
-    const shown = chosenColumns().filter(key => state.allColumns || state.unit !== 'ec' || key !== 'ec_obs_avg_mS_m');
-    const cols = previewColumns(data.columns, shown, state.unit);
+    const cols = previewColumns(data.columns, chosenColumns());
     const wrap = node('div', undefined, 'station-table-wrap de-table-wrap');
     const tbl = node('table', undefined, 'station-table');
     const head = node('tr');
     for (const c of cols) {
       const th = node('th', c.label);
-      th.title = `${c.key} · ${c.source}`;
       head.append(th);
     }
     const thead = node('thead'); thead.append(head); tbl.append(thead);
@@ -274,13 +284,8 @@ export function createDataExplorer(host) {
       for (const r of data.rows) {
         const tr = node('tr');
         for (const c of cols) {
-          if (c.key === 'salinity_source_flag') {
-            const [txt, tone] = FLAG_META[r[c.key]] || [r[c.key] || '—', 'muted'];
-            const td = node('td'); td.append(badge(txt, tone)); tr.append(td);
-          } else {
-            const text = cellText(r, c.key, state.unit);
-            tr.append(node('td', text, text === '—' ? 'st-null-cell' : undefined));
-          }
+          const text = cellText(r, c.key);
+          tr.append(node('td', text, text === '—' ? 'st-null-cell' : undefined));
         }
         tbody.append(tr);
       }
@@ -312,9 +317,12 @@ export function createDataExplorer(host) {
     const mine = ++reqId;
     summaryBar.replaceChildren(node('span', 'Đang truy vấn Kho dữ liệu…', 'station-small'));
     try {
-      const data = await workspaceAPI(`/station-research/data-explorer/query?${explorerQueryParams(state)}`, { timeoutMs: 90_000 });
+      const get = params => workspaceAPI(`/station-research/data-explorer/query?${explorerQueryParams(params)}`, { timeoutMs: 90_000 });
+      const [data, series] = await Promise.all([get(state), get({ ...state, rowFilter: state.rowFilter === 'all' ? 'observed_only' : state.rowFilter, limit: CHART_LIMIT, offset: 0 })]);
       if (destroyed || mine !== reqId) return;
       lastQuery = data;
+      chartHost.replaceChildren(salinityChart(series.rows, { week: 10, month: 45 }[state.resolution] || 3),
+        ...(series.total_rows > series.rows.length ? [node('p', `Biểu đồ hiện ${series.rows.length} dòng mới nhất.`, 'station-small')] : []));
       const sum = data.summary || {};
       summaryBar.replaceChildren(
         badge(`${sum.total_rows?.toLocaleString('vi-VN') ?? 0} bản ghi`, 'info'),
@@ -348,16 +356,15 @@ export function createDataExplorer(host) {
     try {
       const response = await fetch(`/api/v1/workspace/station-research/data-explorer/export.csv?${q}`, { headers: getAuthorizationHeader() });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const [keys, ...rows] = parseCsv(await response.text());
+      const [headings, ...rows] = parseCsv(await response.text());
       if (rows.length > PDF_MAX_ROWS) throw new Error(`${rows.length} dòng, PDF chỉ nhận tối đa ${PDF_MAX_ROWS}. Thu hẹp thời gian hoặc tải Excel.`);
-      const cols = previewColumns(catalogData.columns, chosenColumns(), state.unit);
       const sheet = node('div', undefined, 'de-print');
       const table = node('table'), head = node('tr'), body = node('tbody');
-      head.append(...cols.map(c => node('th', c.label)));
+      head.append(...headings.map(h => node('th', h)));
       const thead = node('thead'); thead.append(head);
       for (const values of rows) {
-        const row = Object.fromEntries(keys.map((key, i) => [key, values[i]])), tr = node('tr');
-        tr.append(...cols.map(c => node('td', cellText(row, c.key, state.unit)))); body.append(tr);
+        const tr = node('tr');
+        tr.append(...values.map(v => node('td', v === '' ? '—' : Number.isFinite(Number(v)) ? fmt(Number(v)) : v))); body.append(tr);
       }
       table.append(thead, body);
       sheet.append(node('h1', 'Số liệu xâm nhập mặn'), node('p', `${state.dateFrom} đến ${state.dateTo} · ${rows.length} dòng`), table);

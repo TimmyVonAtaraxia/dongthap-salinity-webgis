@@ -5,9 +5,10 @@ from pathlib import Path
 import hashlib
 import json
 import math
+from backend.paths import DATA_ROOT
 from backend.repositories import hydrology_inputs
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 WEATHER_AGG = {
     'rainfall_mm': 'sum', 'temperature_degC': 'mean', 'wind_source_units': 'mean',
 }

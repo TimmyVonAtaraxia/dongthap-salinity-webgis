@@ -7,9 +7,13 @@ file or directory (old -> new). Code that has to open a path read from such a re
 """
 import csv
 from functools import lru_cache
+import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[1]
+# The web server sets WEBGIS_DATA_ROOT to its copy of the files stored in PostgreSQL (backend/repositories/web_files.py).
+# Scripts and tests leave it unset and work on the repository.
+ROOT = DATA_ROOT = Path(os.getenv('WEBGIS_DATA_ROOT') or REPO_ROOT).resolve()
 MAP_FILE = ROOT / 'data/metadata/path_map.csv'
 
 

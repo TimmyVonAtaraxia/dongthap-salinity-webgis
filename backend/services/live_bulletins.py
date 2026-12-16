@@ -17,6 +17,8 @@ import math
 import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -26,7 +28,9 @@ import urllib.request
 from zoneinfo import ZoneInfo
 
 from backend.services import gate_screening_context, station_page, trained_daily
-from backend.services.workspace import ROOT, WorkspaceError
+from backend.paths import DATA_ROOT, REPO_ROOT as ROOT
+from backend.repositories import web_files
+from backend.services.workspace import WorkspaceError
 
 VN_TZ = ZoneInfo('Asia/Ho_Chi_Minh')
 LIVE_ROOT = ROOT / 'data/live'
@@ -625,7 +629,20 @@ def _merge_live_rows(incoming: list[dict], store: Path) -> dict:
     return {'added': len(added), 'total': len(existing) + len(added), 'new_dates': sorted({r['observation_date'] for r in added})}
 
 
+def publish_to_web() -> None:
+    """In the running web server, load the new readings into PostgreSQL and refresh the server's copy."""
+    if not os.getenv('WEBGIS_DATA_ROOT'):
+        return
+    env = {k: v for k, v in os.environ.items() if k not in ('WEBGIS_DATA_ROOT', 'WEBGIS_RESEARCH_MODE')}
+    done = subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts/db/sync_web_data.py'), '--apply'],
+                          env=env, capture_output=True, timeout=600)
+    if done.returncode:
+        raise WorkspaceError(503, 'Đã lưu số đo mới nhưng chưa nạp được vào PostgreSQL; bản đồ chưa đổi.')
+    web_files.ensure_current(0)
+
+
 def _invalidate_caches() -> None:
+    publish_to_web()
     gate_screening_context.clear_cache()
     station_page._load_live_ec.cache_clear()
     trained_daily._load_live_targets.cache_clear()
@@ -634,7 +651,9 @@ def _invalidate_caches() -> None:
 
 def status() -> dict:
     store = _live_store_path()
-    rows = [r for r in _read_csv_rows(store) if (r.get('source_id') or '').strip() in ('tiengiang', 'tiengiang_manual', '')]
+    # the web reports what PostgreSQL holds; collectors keep writing `store` in the repository
+    shown = DATA_ROOT / 'data/live/ec_live_2026_27.csv' if store == LIVE_EC_FILE else store
+    rows = [r for r in _read_csv_rows(shown) if (r.get('source_id') or '').strip() in ('tiengiang', 'tiengiang_manual', '')]
     dates = sorted({r['observation_date'] for r in rows if r.get('observation_date')})
     stations = sorted({r['station'] for r in rows if r.get('station')})
     retrieved = [r['retrieved_at_utc'] for r in rows if r.get('retrieved_at_utc')]

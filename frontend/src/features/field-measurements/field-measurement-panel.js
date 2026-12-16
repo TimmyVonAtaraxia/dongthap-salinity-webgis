@@ -9,7 +9,7 @@ export function mountFieldMeasurementPanelForRole(host, role = 'PUBLIC', { reloa
   if (!host) return { loadApproved: async () => {}, destroy() {} };
   const panel = node('section', undefined, 'panel field-measurements');
   panel.append(node('h3', 'Phiếu EC thực địa'),
-    node('p', 'Phiếu mới luôn chờ duyệt, tách khỏi chuỗi MRC. Chỉ phiếu đã duyệt mới hiện trên bản đồ và danh sách công khai tại tab Quan trắc.', 'subtle'));
+    node('p', 'Phiếu mới luôn chờ duyệt, tách khỏi chuỗi MRC. Chỉ phiếu đã duyệt mới hiện trên bản đồ và danh sách công khai tại tab Bản đồ mặn.', 'subtle'));
   let destroyForm = () => {};
   let loadApproved;
   if (typeof reloadApproved === 'function') {

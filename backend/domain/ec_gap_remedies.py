@@ -4,7 +4,9 @@ import json
 from io import BytesIO
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 DIRECTORY = ROOT / "outputs/monthly_research/frozen_ec_remedies_20261108"
 PROTOCOL = "FROZEN_EC_REMEDY_RESEARCH_V1"
 LABELS = {

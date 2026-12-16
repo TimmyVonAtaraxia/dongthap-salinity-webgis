@@ -4,9 +4,10 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.paths import resolve
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 PROTOCOL = 'FROZEN_EC_WEATHER_ONLY_V1'
 INDEX = ROOT / 'data/models/frozen_ec_gap_evaluation.json'
 LABELS = {

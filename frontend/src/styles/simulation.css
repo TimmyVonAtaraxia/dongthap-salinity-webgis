@@ -500,3 +500,78 @@
 .drawer-big { display: grid; gap: 2px; }
 .drawer-big span { font-size: .8rem; color: #475569; }
 .drawer-weather { font-size: .85rem; font-weight: 600; margin: 6px 0; }
+
+.threshold-buttons { display:grid; gap:6px; }
+.threshold-buttons button { display:grid; gap:2px; min-height:44px; padding:6px 10px; text-align:left; border:1px solid var(--color-rule); border-radius:8px; background:var(--surface); color:var(--color-ink); cursor:pointer; }
+.threshold-buttons button[aria-pressed="true"] { border-color:var(--color-accent); box-shadow:inset 0 0 0 1px var(--color-accent); }
+.threshold-buttons small { color:var(--color-muted); }
+.threshold-buttons button[aria-pressed="true"] small { color:inherit; }
+.map-ec-scale .scale-level::before { content:""; display:inline-block; width:10px; height:10px; margin-right:6px; border-radius:2px; background:var(--ec-safe); }
+.map-ec-scale .scale-caution::before { background:var(--ec-caution); }
+.map-ec-scale .scale-risk::before { background:var(--ec-risk); }
+.map-ec-scale small { display:block; }
+
+/* Simple map (plan 16/12, việc 7): staff open the old controls with "Lớp bản đồ". */
+.simple-map:not(.layers-open) :is(.feature-bar, .feature-drawer, .simulation-hud, .map-header-actions, .map-waterway-picker, .map-legend-control, #simulationTimeline, #mapDirectionStatus) { display:none !important; }
+.simple-map .map-ec-scale { display:none !important; }
+.map-layout:has(.simple-map) { grid-template-rows:calc(100dvh - 122px) !important; height:calc(100dvh - 122px) !important; min-height:560px; }
+.map-layout .map-panel:has(.simple-map), .map-layout .simple-map { height:100% !important; min-height:0 !important; overflow:hidden; }
+.map-layout .simple-map #researchMap { height:100% !important; min-height:0 !important; }
+.simple-map:not(.layers-open) .map-toolbar { display:none !important; }
+.simple-map #mapInterpolationReading { left:auto; right:12px; }
+.simple-panel { position:absolute; z-index:18; top:12px; left:12px; width:min(290px, calc(100% - 24px)); max-height:calc(100% - 190px); overflow:auto; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:12px; box-shadow:0 8px 24px #0f172a26; }
+.simple-panel-body { display:grid; gap:10px; padding:12px; }
+.simple-panel-toggle { display:none; width:100%; min-height:44px; border:0; background:none; color:inherit; font-weight:700; }
+.simple-panel input { min-height:44px; padding:8px 10px; border:1px solid #94a3b8; border-radius:8px; font-size:14px; color:#0f172a; background:#fff; }
+.simple-answer { margin:0; font-size:14px; line-height:1.45; }
+.simple-answer:empty { display:none; }
+.simple-cards { display:grid; gap:8px; }
+.simple-cards button { display:grid; gap:2px; min-height:44px; padding:8px 10px; text-align:left; background:#fff; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; }
+.simple-cards button[aria-pressed=true] { border:2px solid #0369a1; background:#e0f2fe; }
+.simple-cards em { font-style:normal; font-size:12px; color:#0369a1; }
+.simple-layers { min-height:44px; border:1px solid #94a3b8; border-radius:8px; background:#f8fafc; color:#0f172a; }
+.simple-legend { position:absolute; z-index:17; left:12px; bottom:96px; margin:0; padding:8px 12px; list-style:none; font-size:12px; line-height:1.7; background:#fffffff0; color:#0f172a; border:1px solid #cbd5e1; border-radius:8px; max-width:min(330px, calc(100% - 24px)); }
+.simple-legend li::before { content:''; display:inline-block; width:10px; height:10px; margin-right:7px; border-radius:50%; background:#94a3b8; }
+.simple-legend .level-safe::before { background:#22c55e; }
+.simple-legend .level-caution::before { background:#f59e0b; }
+.simple-legend .level-risk::before { background:#ef4444; }
+.simple-bottom { position:absolute; z-index:17; left:0; right:0; bottom:0; padding:8px 12px; background:#fffffff5; color:#0f172a; border-top:1px solid #cbd5e1; }
+.simple-days { display:flex; gap:6px; overflow-x:auto; }
+.simple-days button { flex:none; min-height:44px; padding:6px 12px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; color:#0f172a; font-size:13px; }
+.simple-days button[aria-pressed=true] { background:#0369a1; border-color:#0369a1; color:#fff; }
+.simple-fresh { margin:6px 0 0; font-size:12px; }
+.simple-fresh.is-stale { display:inline-block; padding:2px 8px; background:#fef08a; color:#713f12; border-radius:4px; }
+.simple-map.layers-open :is(.simple-panel-body > :not(.simple-layers), .simple-legend, .simple-bottom) { display:none; }
+.simple-map.layers-open .simple-panel { top:auto; bottom:150px; width:auto; left:auto; right:12px; }
+@media (max-width:700px) {
+  .simple-panel-toggle { display:block; }
+  .simple-panel:not(.is-open) .simple-panel-body { display:none; }
+  .simple-legend { display:none; }
+}
+
+.drawer-topic { border-top:1px solid #e2e8f0; }
+.drawer-topic > summary { min-height:40px; display:flex; align-items:center; cursor:pointer; font-weight:600; }
+.drawer-big .map-reading-value { font-size:28px; }
+.spark-bar-solid { fill:#0f766e; }
+.spark-bar-dashed { fill:#99d5cf; }
+.spark-bar-held { fill:#e6f4f2; stroke:#0f766e; stroke-width:1; stroke-dasharray:3 2; }
+.spark-mark { stroke:#b91c1c; stroke-width:1; stroke-dasharray:4 3; }
+
+.gate-verdict { padding:12px 14px; border-radius:10px; border:1px solid #cbd5e1; background:#f1f5f9; color:#0f172a; }
+.gate-verdict[data-level=safe] { background:#dcfce7; border-color:#16a34a; }
+.gate-verdict[data-level=caution] { background:#fef3c7; border-color:#d97706; }
+.gate-verdict[data-level=risk] { background:#fee2e2; border-color:#dc2626; }
+.gate-verdict p { margin:4px 0 0; }
+#publicGateContext .spark { max-width:560px; }
+.gate-facts { display:grid; grid-template-columns:max-content 1fr; gap:6px 16px; }
+.gate-facts dt { color:#475569; }
+.gate-facts dd { margin:0; font-weight:600; }
+@media (min-width:1100px) {
+  #gates:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-content:start; align-items:start; }
+  #gates:not([hidden]) > * { grid-column:1 / -1; }
+  #gates:not([hidden]) > #gateLeft { grid-column:1; min-width:0; }
+  #gates:not([hidden]) > #gateIntakeScreeningHost { grid-column:2; min-width:0; }
+}
+#gates .gate-time-row { flex-wrap:wrap; min-width:0; }
+#gates .gate-time-row input { flex:1 1 170px; min-width:0; }
+.simple-map .simple-panel button:not(.simple-panel-toggle):hover, .simple-map .simple-days button:not([aria-pressed=true]):hover { background:#f0f9ff; color:#0f172a; border-color:#0369a1; }

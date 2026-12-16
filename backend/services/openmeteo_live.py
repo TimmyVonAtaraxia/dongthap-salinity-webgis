@@ -17,7 +17,9 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 ARCHIVE_CSV = ROOT / 'data/external/openmeteo_stations_daily_20261207/daily.csv'
 ONSHORE_AXIS_DEG = 115.0  # ESE estuary axis matching scripts/etl_meteo/transform.py
 _FORECAST_URL = 'https://api.open-meteo.com/v1/forecast'

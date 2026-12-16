@@ -13,10 +13,11 @@ from pathlib import Path
 import joblib
 import numpy as np
 
+from backend.paths import DATA_ROOT
 from backend.services import station_research, trained_daily
 from backend.services.workspace import WorkspaceError
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 RUN_DIR = ROOT / 'runs/intraday_2h/20261212T_INTRADAY_SHAPE_V1'
 TIDE_CSV = ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'
 DIRECT_STATIONS = frozenset(('VAM_KENH', 'HOA_BINH', 'AN_DINH'))

@@ -233,7 +233,7 @@ export function createGateDrafts(
       ? simulationFrame.gates.find(item => item?.gate_code === currentGate.gate_code)
       : null;
     if (frameGate && Number.isFinite(frameGate.simulated_outside_ec_mS_m) && simulationFrame?.year_month) {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · ngữ cảnh tháng ${simulationFrame.year_month}, EC ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (tham khảo, không đưa vào Phần B).`;
+      previewNote.textContent = `Cống ${currentGate.gate_code} · ngữ cảnh tháng ${simulationFrame.year_month}, EC ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (tham khảo, không đưa vào phần Nhập số đo).`;
     } else {
       previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC tham khảo; nút Lưu sẽ tạo bản nháp trống.`;
     }

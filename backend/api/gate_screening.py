@@ -7,14 +7,14 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from backend.paths import DATA_ROOT
 from backend.domain.gate_intake_rules import evaluate
-from backend.domain.gate_intake_rules import DEFAULT_PROFILE
 from backend.auth.current_user import AuthenticatedUser, read_optional_user
 from backend.auth.roles import Role
 from backend.services import gate_screening_context
 
 router = APIRouter(tags=['Gate screening'])
-DAILY_P90_REFERENCE = Path(__file__).resolve().parents[2] / 'data/models/gate_alert_reference_daily_20261210.json'
+DAILY_P90_REFERENCE = DATA_ROOT / 'data/models/gate_alert_reference_daily_20261210.json'
 
 
 class ScreeningRequest(BaseModel):
@@ -59,7 +59,7 @@ def gate_screening_daily_context(
 
 
 @router.post('/gate-screening/evaluate')
-async def gate_screening(request: Request, user=Depends(read_optional_user)):
+async def gate_screening(request: Request):
     body = bytearray()
     async for chunk in request.stream():
         body.extend(chunk)
@@ -69,8 +69,6 @@ async def gate_screening(request: Request, user=Depends(read_optional_user)):
         payload = ScreeningRequest.model_validate_json(body)
     except ValidationError as exc:
         raise HTTPException(422, 'Phiếu kiểm tra không đúng cấu trúc.') from exc
-    if user is None and payload.profile is not None and payload.profile != DEFAULT_PROFILE:
-        raise HTTPException(403, 'Khách chỉ được dùng ngưỡng mặc định.')
     try:
         result = evaluate(payload.measurement, payload.profile, payload.forecast_context,
                           datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).isoformat(timespec='milliseconds'))
@@ -80,7 +78,6 @@ async def gate_screening(request: Request, user=Depends(read_optional_user)):
             'INSUFFICIENT_OR_EXPIRED_DATA': 'Cần bổ sung hoặc đo lại dữ liệu hiện trường.',
         }
         result['summaryReason'] = reasons[result['status']]
-        return result if user else {key: result[key] for key in
-                                    ('status', 'statusTitle', 'summaryReason', 'evaluatedAtIso')}
+        return result
     except (ValueError, TypeError, OverflowError) as exc:
         raise HTTPException(422, str(exc)) from exc

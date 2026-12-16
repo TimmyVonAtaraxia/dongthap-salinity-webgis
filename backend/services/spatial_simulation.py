@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 
+from backend.paths import DATA_ROOT
 from backend.repositories import workspace as store
 from backend.services.spatial_inputs import monthly_inputs, cache_metadata
 from backend.services.workspace import WorkspaceError, load_bundle
@@ -20,7 +21,7 @@ from backend.domain.river_interpolation import (MY_THUAN_KM, MY_THUAN_COORDINATE
     THREE_STATION_MODE, TWO_STATION_MODE, interpolate_anchors)
 from backend.domain import daily_anchors
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = DATA_ROOT
 CORRIDOR_PATH = ROOT / 'data/spatial/river_network/tien_river_corridor.geojson'
 GATE_CATALOG = ROOT / 'data/raw/supplied/salinity_gate_compilation/03_sluice_gates_190_and_27_verified_gis.csv'
 ESTUARY_CONFIG_PATH = ROOT / 'data/models/estuary_boundary_v2.json'

@@ -55,8 +55,7 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def load_tides():
-    path = ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'
+def load_tides(path=ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'):
     d = pd.read_csv(path, usecols=['station_id','observation_time','value'])
     d['day'] = d.observation_time.str[:10]
     d = d.groupby(['station_id','day']).value.agg(['max','min'])

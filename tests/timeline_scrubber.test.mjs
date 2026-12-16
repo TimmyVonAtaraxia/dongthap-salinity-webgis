@@ -20,9 +20,9 @@ function harness() {
 
 test('crop presets retain EC units and ordered threshold pairs', () => {
   assert.deepEqual(ADVISORY_PRESETS, {
-    durian: { open_below_ec: 50, close_above_ec: 80 },
-    citrus: { open_below_ec: 100, close_above_ec: 150 },
-    rice: { open_below_ec: 120, close_above_ec: 200 },
+    common: { open_below_ec: 156.25, close_above_ec: 625 },
+    fruit: { open_below_ec: 78.125, close_above_ec: 156.25 },
+    rice: { open_below_ec: 156.25, close_above_ec: 312.5 },
   });
   for (const value of Object.values(ADVISORY_PRESETS)) {
     assert.deepEqual(validateThresholds(String(value.open_below_ec), String(value.close_above_ec)), value);
@@ -66,14 +66,14 @@ test('cancel without a replacement silences both late success and late failure',
 test('threshold changes supersede pending requests for the same month', async () => {
   const h = harness();
   const old = h.loader.load('2024-04', thresholds);
-  const current = h.loader.load('2024-04', ADVISORY_PRESETS.durian);
+  const current = h.loader.load('2024-04', ADVISORY_PRESETS.fruit);
   const query = new URL(h.pending[1].path, 'https://test.invalid').searchParams;
-  assert.equal(query.get('open_below_ec'), '50');
-  assert.equal(query.get('close_above_ec'), '80');
+  assert.equal(query.get('open_below_ec'), '78.125');
+  assert.equal(query.get('close_above_ec'), '156.25');
   h.pending[0].reject(new Error('stale thresholds'));
-  h.pending[1].resolve(frame('2024-04', ADVISORY_PRESETS.durian));
+  h.pending[1].resolve(frame('2024-04', ADVISORY_PRESETS.fruit));
   assert.equal(await old, null);
-  assert.equal((await current).thresholds.open_below_ec_ms_m, 50);
+  assert.equal((await current).thresholds.open_below_ec_ms_m, 78.125);
   assert.equal(h.frames.length, 1);
   assert.deepEqual(h.errors, []);
 });
@@ -252,18 +252,18 @@ test('scenario event before timeline load preserves preset and selects nearest a
     let body;
     if (url.pathname.endsWith('/timeline')) body = { items: [{ year_month: '2022-10', data_regime: 'OBSERVED_MRC' }, { year_month: '2024-03', data_regime: 'ML_FORECAST_ERA5' }] };
     else if (url.pathname.endsWith('/corridor')) body = { gates: [], corridor: {} };
-    else { queries.push(url.searchParams); body = { ...frame(url.searchParams.get('year_month'), ADVISORY_PRESETS.durian), inputs: { year_month: url.searchParams.get('year_month'), data_regime: 'ML_FORECAST_ERA5' } }; }
+    else { queries.push(url.searchParams); body = { ...frame(url.searchParams.get('year_month'), ADVISORY_PRESETS.fruit), inputs: { year_month: url.searchParams.get('year_month'), data_regime: 'ML_FORECAST_ERA5' } }; }
     return { ok: true, json: async () => body };
   });
   const scrubber = createTimelineScrubber({ initialMode: 'month' });
-  window.dispatchEvent(new CustomEvent('workspace:simulation-scenario', { detail: { month: '2024-04', preset: 'durian' } }));
+  window.dispatchEvent(new CustomEvent('workspace:simulation-scenario', { detail: { month: '2024-04', preset: 'fruit' } }));
   await scrubber.load();
   assert.equal(get('simulationMonth').textContent, '2024-03');
-  assert.equal(get('simulationThresholdPreset').value, 'durian');
+  assert.equal(get('simulationThresholdPreset').value, 'fruit');
   assert.equal(queries.length, 1);
   assert.equal(queries[0].get('year_month'), '2024-03');
-  assert.equal(queries[0].get('open_below_ec'), '50');
-  assert.equal(queries[0].get('close_above_ec'), '80');
+  assert.equal(queries[0].get('open_below_ec'), '78.125');
+  assert.equal(queries[0].get('close_above_ec'), '156.25');
   await scrubber.selectMonth('2024-04', { source: 'forecast' });
   assert.deepEqual(selections.at(-1), { year_month: '2024-03', source: 'forecast' });
   assert.match(get('simulationStatus').textContent, /2024-04 không có frame dữ liệu; đã chuyển về 2024-03/);
@@ -481,4 +481,14 @@ test('day mode survives /timeline failure and switching to month mode emits mode
   assert.equal(frames[1].year_month, '2026-12');
   assert.equal(get('simulationMonth').textContent, '2026-12');
   scrubber.stop();
+});
+
+test('month list arriving late does not abort the day frame in flight', async () => {
+  const h = harness();
+  const day = h.loader.load('2026-12-17', thresholds, { daily: true });
+  h.loader.setAvailableMonths(['2026-12']);
+  assert.equal(h.pending[0].request.signal.aborted, false);
+  h.loader.cancel();
+  h.pending[0].resolve(frame('2026-12'));
+  await day;
 });

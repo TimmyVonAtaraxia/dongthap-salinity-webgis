@@ -8,7 +8,7 @@ import { formatWater, ecRiverColor } from '../shared/simulation-display.js';
 // Strict daily observation layer (WP D): one observation type, one route, values only between
 // two anchors of the same day. Null pieces are drawn as dashed "no data" lines, never coloured.
 export const OBSERVATION_TYPE_OPTIONS = [
-  { value: 'daily_max_2peaks', label: 'Max hai đỉnh triều' },
+  { value: 'daily_max_2peaks', label: 'Cao nhất trong ngày' },
   { value: 'tidal_peak_am', label: 'Đỉnh triều sáng' },
   { value: 'tidal_peak_pm', label: 'Đỉnh triều chiều' },
   { value: 'at_07h', label: 'Lúc 07h' },

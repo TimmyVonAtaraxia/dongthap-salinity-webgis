@@ -9,7 +9,7 @@ from backend.services import workspace, forecasts, gates, spatial_simulation
 from backend.api.multivariate import router as multivariate_router
 from backend.api.dss_storage import router as dss_storage_router
 from backend.api.station_research import internal_access, router as station_research_router
-from backend.services.station_research import withhold_daily_frame
+from backend.services.station_research import data_freshness, withhold_daily_frame
 from backend.domain import publication, publication_legacy
 from backend.auth.current_user import require_role
 from backend.auth.roles import Role
@@ -20,6 +20,12 @@ router = APIRouter()
 router.include_router(multivariate_router)
 router.include_router(dss_storage_router)
 router.include_router(station_research_router)
+
+
+@router.get('/data-freshness')
+def public_data_freshness():
+    """Time and coverage of the newest scraped reading; the open map asks again every 10 minutes."""
+    return data_freshness()
 
 core_router.add_api_route('/summary', workspace.summary, methods=['GET'])
 staff_only = [Depends(require_role(Role.FIELD_STAFF, Role.INSPECTOR))]
@@ -44,6 +50,7 @@ def public_observations(site_code: str, date_from: date | None = None, date_to: 
 core_router.add_api_route('/experiments/{experiment_id}', workspace.experiment, methods=['GET'], dependencies=staff_only)
 core_router.add_api_route('/experiments/{experiment_id}/next-forecast', forecasts.next_forecast, methods=['GET'], dependencies=staff_only)
 core_router.add_api_route('/boundaries', workspace.boundaries, methods=['GET'])
+core_router.add_api_route('/communes', workspace.communes, methods=['GET'])
 core_router.add_api_route('/gates', workspace.gates, methods=['GET'])
 core_router.add_api_route('/database-gates', workspace.database_gates, methods=['GET'])
 core_router.add_api_route('/future-forecast', forecasts.monthly_estimates, methods=['GET'], dependencies=staff_only)

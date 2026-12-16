@@ -1,21 +1,37 @@
-// Illustrative scenario thresholds; these are not validated irrigation standards.
+// Reference marks stored as EC (mS/m); g/L = 0.0064 × EC. Sources: docs/ke_hoach_sua_theo_gop_y_2026-12-16.md, việc 4.
 export const ADVISORY_PRESETS = {
-  durian: { open_below_ec: 50, close_above_ec: 80 },
-  citrus: { open_below_ec: 100, close_above_ec: 150 },
-  rice: { open_below_ec: 120, close_above_ec: 200 },
+  common: { open_below_ec: 156.25, close_above_ec: 625 },
+  fruit: { open_below_ec: 78.125, close_above_ec: 156.25 },
+  rice: { open_below_ec: 156.25, close_above_ec: 312.5 },
 };
+
+export const PRESET_INFO = {
+  common: {
+    label: 'Ranh xâm nhập mặn', hint: '1 và 4 g/L · phổ biến nhất', note: 'Mốc theo dõi xâm nhập mặn.',
+    levels: ['Dưới 1: chưa tới ranh mặn', '1 đến 4: đã nhiễm mặn', 'Từ 4: mặn cao'],
+  },
+  fruit: {
+    label: 'Cây ăn trái', hint: '0,5 và 1 g/L', note: 'Mốc tham khảo, có thể khác theo giống và giai đoạn.',
+    levels: ['Dưới 0,5: trong ngưỡng cả ba cây', '0,5 đến 1: không tưới sầu riêng', 'Từ 1: không tưới sầu riêng, chôm chôm, măng cụt'],
+  },
+  rice: {
+    label: 'Lúa theo giai đoạn', hint: '1 và 2 g/L', note: 'Mốc tham khảo, có thể khác theo giống và giai đoạn.',
+    levels: ['Dưới 1: trong ngưỡng các giai đoạn nêu trên', '1 đến 2: chỉ hợp mạ, đẻ nhánh; tránh lúc làm đòng, trổ', 'Từ 2: không đưa vào ruộng'],
+  },
+};
+
+/** Preset whose pair equals these two marks, or null for a hand-typed pair. */
+export function presetFor(open, close) {
+  return Object.keys(ADVISORY_PRESETS).find(id => ADVISORY_PRESETS[id].open_below_ec === Number(open)
+    && ADVISORY_PRESETS[id].close_above_ec === Number(close)) || null;
+}
 
 export function cropAdvisories(ec) {
   const valid = typeof ec === 'number' && Number.isFinite(ec) && ec >= 0;
-  return [['durian', 'Sầu riêng'], ['citrus', 'Cây có múi'], ['rice', 'Lúa']].map(([id, label]) => {
-    const { open_below_ec: openBelowEc, close_above_ec: closeAboveEc } = ADVISORY_PRESETS[id];
+  return Object.entries(ADVISORY_PRESETS).map(([id, { open_below_ec: openBelowEc, close_above_ec: closeAboveEc }]) => {
     const status = !valid ? 'missing' : ec < openBelowEc ? 'below' : ec < closeAboveEc ? 'transition' : 'above';
-    const text = {
-      missing: 'Thiếu EC hợp lệ để đối chiếu',
-      below: 'Dưới ngưỡng thấp của kịch bản · vẫn cần đo kiểm tại nơi lấy nước',
-      transition: 'Trong vùng chuyển tiếp của kịch bản · cần đo kiểm trước khi cân nhắc lấy nước',
-      above: 'Đạt hoặc vượt ngưỡng cao của kịch bản · cần đánh giá nguồn nước thay thế',
-    }[status];
-    return { id, label, openBelowEc, closeAboveEc, status, text };
+    const level = PRESET_INFO[id].levels[['below', 'transition', 'above'].indexOf(status)];
+    const text = valid ? `${level} · cần đo kiểm tại nơi lấy nước` : 'Thiếu EC hợp lệ để đối chiếu';
+    return { id, label: PRESET_INFO[id].label, openBelowEc, closeAboveEc, status, text };
   });
 }

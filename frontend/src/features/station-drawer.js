@@ -1,8 +1,8 @@
-// Card for the station picked on the map: measured and forecast, one salinity chart with the tide, one weather line.
+// Card for the station picked on the map: one big number, one sentence, one chart; other topics stay closed.
 import { node } from '../shared/ui.js';
-import { sparkline } from '../shared/sparkline.js';
+import { sparkline, barChart } from '../shared/sparkline.js';
 import { addDays } from '../shared/day-label.js';
-import { fmtSalinity, fmtEc, fmtTideMetres, windText } from '../shared/format.js';
+import { fmtSalinity, fmtEc, fmtTideMetres, fmtWind, windText } from '../shared/format.js';
 
 const shortDate = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const byDate = variable => new Map((variable?.points || []).filter(p => p.status === 'OK' || p.value != null)
@@ -37,64 +37,97 @@ export function headline(series, forecast, anchor) {
   return { measured: measured && { day: measured.x, value: measured.value }, forecast: next ? { day: next.date, value: next.value } : null };
 }
 
-export function createStationDrawer({ api, stationId, anchor, statistic, internal, unit = 'salinity', level = () => 'unknown', doc = document }) {
+export const conclusion = level => ({ safe: 'Chưa mặn', caution: 'Đã nhiễm mặn', risk: 'Mặn cao' })[level] || 'Chưa đủ dữ liệu';
+
+export function measuredText(day, statistic, today) {
+  if (day !== today) return `Đo ngày ${shortDate(day)}`;
+  return statistic === 'at_07h' ? 'Đo lúc 07h hôm nay' : 'Đo hôm nay';
+}
+
+export function createStationDrawer({ api, stationId, anchor, statistic, internal, level = () => 'unknown', marks = [], doc = document }) {
   const root = node('div', undefined, 'drawer-charts');
   const note = text => node('p', text, 'drawer-note');
   root.append(note('Đang tải…'));
   const base = `/station-research/stations/${encodeURIComponent(stationId)}`;
   const series = params => api(`${base}/series?${new URLSearchParams({ statistic, ...params })}`, { timeoutMs: 60_000 });
-  const ec = unit === 'ec';
-  const show = value => ec ? `${fmtEc(value / 0.0064)} mS/m` : `${fmtSalinity(value)} g/L`;
-  const chart = (title, items, options, empty) => {
-    const svg = sparkline(doc, items, { label: title, tickLabel: shortDate, ...options });
-    return [node('h4', title), svg || note(empty)];
-  };
-  const big = (title, entry) => {
-    const box = node('div', undefined, 'drawer-big');
-    const value = node('strong', entry ? show(entry.value) : '—', 'map-reading-value');
-    value.dataset.level = entry ? level(entry.value) : 'unknown';
-    box.append(node('span', entry ? `${title} ${shortDate(entry.day)}` : title), value);
-    return box;
+  const chart = (draw, title, items, options, empty) => draw(doc, items, { label: title, tickLabel: shortDate, ...options }) || note(empty);
+  const week = (data, id, offset = 0) => {
+    const values = byDate(variableOf(data, id));
+    return Array.from({ length: 7 }, (_, i) => addDays(anchor, i + offset)).map(x => ({ x, value: values.get(x) ?? null }));
   };
 
+  // Closed topics ask the server only when first opened; the shared `name` keeps one open at a time.
+  function topic(title, build, open = false) {
+    const details = node('details', undefined, 'drawer-topic');
+    details.name = `drawer-${stationId}`;
+    const body = node('div');
+    details.append(node('summary', title), body);
+    let loaded = false;
+    const load = () => {
+      if (loaded || !details.open) return;
+      loaded = true;
+      body.replaceChildren(note('Đang tải…'));
+      build().then(parts => body.replaceChildren(...parts))
+        .catch(error => { loaded = false; body.replaceChildren(note(`Chưa đọc được số liệu: ${error.message}`)); });
+    };
+    details.addEventListener('toggle', load);
+    if (open) { details.open = true; load(); }
+    return details;
+  }
+
+  function salinity(data, ahead) {
+    const items = salinityItems(data, ahead, anchor);
+    const parts = [chart(barChart, 'Độ mặn (g/L)', items, { format: fmtSalinity, lines: marks }, 'Trạm chưa có số đo trong 7 ngày này.'),
+      note('Cột đậm: đã đo. Cột nhạt: dự báo. Vạch đứt: mốc đang chọn.')];
+    if (items.some(i => i.style === 'held')) parts.push(note('Cột viền đứt: dự báo đang giữ số đo cuối.'));
+    return parts;
+  }
+
+  async function tide() {
+    if (internal) {
+      const hourly = await series({ vars: 'tide_hourly', date_from: anchor, date_to: addDays(anchor, 1), resolution: 'hour' }).catch(() => null);
+      const hours = (variableOf(hourly, 'tide_hourly')?.points || []).slice(0, 25).map(p => ({ x: p.time, value: p.value }));
+      if (hours.length) {
+        return [chart(sparkline, 'Triều 24 giờ (m)', hours, { format: fmtTideMetres, tickLabel: t => `${t.slice(11, 13)}h ${shortDate(t)}` }, 'Chưa có số liệu triều.')];
+      }
+    }
+    const data = await series({ vars: 'tide_max', date_from: anchor, date_to: addDays(anchor, 6), resolution: 'day' });
+    return [chart(barChart, 'Đỉnh triều 7 ngày (m)', week(data, 'tide_max'), { format: fmtTideMetres }, 'Chưa có số liệu triều.')];
+  }
+
+  async function weather() {
+    const data = await series({ vars: 'meteo_precip,meteo_temp', date_from: anchor, date_to: addDays(anchor, 6), resolution: 'day' });
+    const one = value => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+    return [node('h4', 'Mưa (mm)'), chart(barChart, 'Mưa (mm)', week(data, 'meteo_precip'), { format: one }, 'Chưa có số liệu mưa.'),
+      node('h4', 'Nhiệt độ (°C)'), chart(sparkline, 'Nhiệt độ (°C)', week(data, 'meteo_temp'), { format: one }, 'Chưa có số liệu nhiệt độ.')];
+  }
+
+  async function wind() {
+    const data = await series({ vars: 'meteo_wind_speed,meteo_wind_dir', date_from: anchor, date_to: addDays(anchor, 6), resolution: 'day' });
+    const direction = byDate(variableOf(data, 'meteo_wind_dir'));
+    const items = week(data, 'meteo_wind_speed').map(i => ({ ...i, mark: windText(direction.get(i.x)).split(' ')[0] || '' }));
+    return [chart(barChart, 'Tốc độ gió (m/s)', items, { format: fmtWind }, 'Chưa có số liệu gió.'),
+      note('Mũi tên chỉ hướng gió thổi tới.')];
+  }
+
   async function load() {
-    const vars = `salinity,tide_max,meteo_temp,meteo_precip,meteo_wind_speed,meteo_wind_dir${internal ? ',q_kratie,wl_tanchau' : ''}`;
-    const [data, ahead, hourly] = await Promise.all([
-      series({ vars, date_from: addDays(anchor, -20), date_to: addDays(anchor, 6), resolution: 'day' }),
+    const [data, ahead] = await Promise.all([
+      series({ vars: 'salinity', date_from: addDays(anchor, -20), date_to: addDays(anchor, 6), resolution: 'day' }),
       api(`${base}/forecast7`, { timeoutMs: 60_000 }).catch(() => null),
-      internal ? series({ vars: 'tide_hourly', date_from: anchor, date_to: addDays(anchor, 1), resolution: 'hour' }).catch(() => null) : null,
     ]);
     const now = headline(data, ahead, anchor);
-    const duo = node('div', undefined, 'drawer-duo'); duo.append(big('Thực đo', now.measured), big('Dự báo', now.forecast));
-    const items = salinityItems(data, ahead, anchor);
-    const out = [duo, ...chart(ec ? 'Độ mặn (EC, mS/m)' : 'Độ mặn (g/L)', ec ? toEc(items) : items,
-      { format: ec ? fmtEc : fmtSalinity }, 'Trạm chưa có số đo trong 7 ngày này.')];
-    if (items.some(i => i.style !== 'solid')) {
-      out.push(note(`Nét liền: đã đo. Nét đứt: dự báo.${items.some(i => i.style === 'held') ? ' Chấm rỗng: giữ số đo cuối.' : ''}`));
-    }
-    const hours = (variableOf(hourly, 'tide_hourly')?.points || []).slice(0, 25).map(p => ({ x: p.time, value: p.value }));
-    out.push(...(hours.length
-      ? chart('Triều 24 giờ (m)', hours, { format: fmtTideMetres, tickLabel: t => `${t.slice(11, 13)}h ${shortDate(t)}` }, 'Chưa có số liệu triều.')
-      : chart('Đỉnh triều 7 ngày (m)', Array.from({ length: 7 }, (_, i) => addDays(anchor, i)).map(day => ({ x: day, value: byDate(variableOf(data, 'tide_max')).get(day) ?? null })),
-        { format: fmtTideMetres }, 'Chưa có số liệu triều.')));
-    const on = id => byDate(variableOf(data, id)).get(anchor);
-    const one = value => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
-    const parts = [
-      Number.isFinite(on('tide_max')) && `Đỉnh triều ${one(on('tide_max') / 100)} m`,
-      Number.isFinite(on('meteo_precip')) && `Mưa ${one(on('meteo_precip'))} mm`,
-      Number.isFinite(on('meteo_temp')) && `${one(on('meteo_temp'))} °C`,
-      windText(on('meteo_wind_dir'), on('meteo_wind_speed')),
-    ].filter(Boolean);
-    if (parts.length) out.push(node('p', parts.join(' · '), 'drawer-weather'));
-    if (internal) {
-      const latest = id => [...byDate(variableOf(data, id))].filter(([day, value]) => day <= anchor && Number.isFinite(value)).sort().at(-1);
-      const staff = [['q_kratie', 'Lưu lượng Kratie', 'm³/s'], ['wl_tanchau', 'Mực nước Tân Châu', 'm']].flatMap(([id, label, u]) => {
-        const found = latest(id);
-        return found ? [node('p', `${label} ${shortDate(found[0])}: ${found[1].toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ${u}`, 'drawer-note')] : [];
-      });
-      if (staff.length) out.push(node('h4', 'Cán bộ'), ...staff);
-    }
-    root.replaceChildren(...out);
+    const current = now.measured?.day === anchor ? now.measured : now.forecast || now.measured;
+    const head = node('div', undefined, 'drawer-big');
+    const value = node('strong', current ? `${fmtSalinity(current.value)} g/L` : '—', 'map-reading-value');
+    value.dataset.level = current ? level(current.value) : 'unknown';
+    const when = !current ? 'Chưa có số đo'
+      : current === now.measured ? measuredText(current.day, statistic, anchor) : `Dự báo ngày ${shortDate(current.day)}`;
+    head.append(value, node('span', `${when} · ${conclusion(value.dataset.level)}`));
+    const ec = async () => [chart(sparkline, 'EC 7 ngày (mS/m)', toEc(salinityItems(data, ahead, anchor)), { format: fmtEc }, 'Trạm chưa có số đo trong 7 ngày này.'),
+      note('EC càng cao, nước càng mặn. EC quy đổi từ độ mặn.')];
+    root.replaceChildren(head,
+      topic('Độ mặn 7 ngày qua và 7 ngày tới', async () => salinity(data, ahead), true),
+      topic('Thủy triều', tide), topic('Mưa và nhiệt độ', weather), topic('Gió', wind), topic('EC (độ dẫn điện)', ec));
   }
   load().catch(error => root.replaceChildren(note(`Chưa đọc được số liệu: ${error.message}`)));
   return root;

@@ -1,6 +1,6 @@
 import { $, num, node } from '../shared/ui.js';
 import { workspaceAPI as api } from '../shared/workspace-api.js';
-import { createRequestGate } from '../api.js';
+import { createRequestGate, requestJSON } from '../api.js';
 import { loadMultivariateForecastContext } from '../shared/forecast-map-overlay.js';
 import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
@@ -8,6 +8,7 @@ import { createGateTemplates } from './gate-templates.js';
 import { createGateDrafts } from './gate-drafts.js';
 import { sourceLocatorText } from '../shared/source-locator.js';
 import { guideButton } from '../shared/help.js';
+import { createGatePublicCard, orderGates } from './gate-public-card.js';
 
 const LEGACY_MRC_IDS = new Set(['MYTHO', 'MYTHUAN', 'TANCHAU']);
 
@@ -49,13 +50,13 @@ export function nearbyCurrentStations(gate, researchStations = [], { maxKm = 50,
 
 export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null, loadDailyContext = null } = {}) {
   $('gateGuideHost')?.replaceChildren(guideButton('gates'));
-  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role, loadDailyContext });
+  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { loadDailyContext, contextHost: $('gateForecastHost') });
   const templates = createGateTemplates($('gateTemplatesHost'));
-  if ($('gateTemplatesHost')) $('gateTemplatesHost').hidden = role === 'PUBLIC';   // template files are a staff tool
   const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
   let gates = [], catalog = [], spatialGates = [], databaseGates = [], publicSpatialCatalog = [];
-  let researchStations = [], corridorLoaded = false;
+  let researchStations = [], corridorLoaded = false, gateGroups = [], picked = false;
+  const card = createGatePublicCard($('publicGateContext'));
   if (initialSimulationFrame) {
     spatialGates = (Array.isArray(initialSimulationFrame.gates) ? initialSimulationFrame.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
     screening.setSpatialFrame(initialSimulationFrame);
@@ -68,15 +69,15 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
       if (!gate?.gate_code) continue;
       merged.set(gate.gate_code, { ...merged.get(gate.gate_code), ...gate });
     }
-    gates = [...merged.values()];
+    gates = orderGates([...merged.values()], gateGroups);
     $('gateSelect').replaceChildren();
     for (const gate of gates) {
-      const suffix = gate.database_catalog ? ' · danh mục lưu trữ' : gate.spatial_catalog ? ' · GIS' : '';
-      const option = node('option', `${gate.gate_name || gate.gate_code}${suffix}`);
+      const option = node('option', gate.gate_name || gate.gate_code);
       option.value = gate.gate_code;
       $('gateSelect').append(option);
     }
-    $('gateSelect').value = gates.some(gate => gate.gate_code === preferred) ? preferred : gates[0]?.gate_code || '';
+    // until someone chooses, keep the first structure that has coordinates
+    $('gateSelect').value = picked && gates.some(gate => gate.gate_code === preferred) ? preferred : gates[0]?.gate_code || '';
   }
 
   async function selectGate() {
@@ -100,13 +101,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     if (locator && staffView) description.push(locator);
     $('gateInfo').textContent = description.join(' · ');
     $('gateInfo').title = staffView ? gate.source_locator || '' : '';
-    const publicNearby = $('publicGateNearby');
-    if (publicNearby) {
-      const nearby = nearbyCurrentStations(gate, researchStations);
-      if (nearby === null) publicNearby.textContent = 'Công trình này chưa có tọa độ xác minh.';
-      else if (nearby.length) publicNearby.textContent = `Trạm quan trắc gần nhất (đường chim bay): ${nearby.map(s => `${s.name} (${num(s.km)} km)`).join('; ')}.`;
-      else publicNearby.textContent = 'Chưa có trạm quan trắc hiện hành trong bán kính 50 km.';
-    }
+    card.show(gate, nearbyCurrentStations(gate, researchStations));
     if (!gate.database_catalog) return;
     try {
       const candidates = await api(`/database-gates/${encodeURIComponent(code)}/candidate-stations`, req);
@@ -137,6 +132,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     const gate = { ...event.detail.gate, spatial_catalog: true };
     const index = spatialGates.findIndex(item => item.gate_code === gate.gate_code);
     if (index < 0) spatialGates.push(gate); else spatialGates[index] = gate;
+    picked = true;
     rebuildOptions(gate.gate_code);
     selectGate();
     location.hash = 'gates';
@@ -150,7 +146,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
       const context = await loadMultivariateForecastContext(event.detail, api, req);
       if (!req.isCurrent()) return;
       screening.setForecastContext(context);
-      status.textContent = `Đã dùng dự báo đa biến tháng ${context.targetMonth} làm ngữ cảnh kiểm tra cống. Nhập số đo hiện trường ở Phần B để đánh giá.`;
+      status.textContent = `Đã dùng dự báo đa biến tháng ${context.targetMonth} làm ngữ cảnh kiểm tra cống. Nhập số đo hiện trường ở phần Nhập số đo để đánh giá.`;
     } catch (error) {
       if (req.isCurrent() && error.name !== 'AbortError') status.textContent = `Chưa áp dụng được dự báo: ${error.message}`;
     }
@@ -186,11 +182,13 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   const listeners = [['workspace:simulation-frame', onSpatialFrame], ['workspace:apply-simulation-gate', onMapGate],
     ['workspace:apply-forecast-to-gate', onForecast], ['workspace:active-forecast-context', onActiveForecast]];
   listeners.forEach(([name, listener]) => window.addEventListener(name, listener));
-  $('gateSelect').addEventListener('change', selectGate);
+  const onPick = () => { picked = true; selectGate(); };
+  $('gateSelect').addEventListener('change', onPick);
   return {
     async load(items) {
       catalog = Array.isArray(items) ? items.map(gate => ({ ...gate })) : [];
-      if (catalog.length && $('publicGateNearby') && !corridorLoaded) {
+      if ($('publicGateContext') && !gateGroups.length) gateGroups = await requestJSON('/gate-review').then(data => data.gates || []).catch(() => []);
+      if (catalog.length && $('publicGateContext') && !corridorLoaded) {
         try {
           const [corridor, stations] = await Promise.all([api('/simulation/corridor'), api('/station-research/catalog')]);
           if (stations?.stations) researchStations = stations.stations;
@@ -205,7 +203,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     destroy() {
       candidateRequests.next(); databaseRequests.next(); forecastRequests.next(); screening.destroy(); templates.destroy(); drafts.destroy();
       listeners.forEach(([name, listener]) => window.removeEventListener(name, listener));
-      $('gateSelect').removeEventListener('change', selectGate);
+      $('gateSelect').removeEventListener('change', onPick);
     },
   };
 }

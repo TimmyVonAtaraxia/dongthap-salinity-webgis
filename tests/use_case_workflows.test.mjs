@@ -181,7 +181,7 @@ test('CN16 role visibility separates INSPECTOR trigger from FIELD_STAFF ledger a
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'data-quality'), false);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'overview'), false);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'data-explorer'), false);
-  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'tien-analysis'), false);
+  assert.equal(roleCanViewSection(ROLE_PUBLIC, 'data-explorer'), false);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'gates'), true);
   assert.equal(roleCanViewSection(ROLE_PUBLIC, 'observations'), true);
   assert.equal(roleCanViewSection(ROLE_FIELD_STAFF, 'forecasts'), true);
@@ -322,13 +322,13 @@ test('CN26 gate drafts ignore late responses after switching gates, validate pay
     return { ok: true, status: 200, json: async () => ({ items: [] }) };
   };
 
-  // 1. PUBLIC cannot see gate drafts or custom rule profile, and makes zero draft API calls
+  // 1. PUBLIC gets the screening tools but no gate drafts, and makes zero draft API calls
   const publicApp = createGateDossiers({}, ROLE_PUBLIC);
   await publicApp.load([{ gate_code: 'G_A', gate_name: 'Cống A' }, { gate_code: 'G_B', gate_name: 'Cống B' }]);
   assert.equal(elements.get('gateDraftsHost').hidden, true);
   assert.equal(pendingDraftGets.size, 0);
   assert.equal(templateCalls.length, 0, 'selecting gate does not auto-fetch templates');
-  assert.equal(walkNodes(elements.get('gateIntakeScreeningHost')).some(el => el.className?.includes('gate-rule-profile')), false);
+  assert.equal(walkNodes(elements.get('gateIntakeScreeningHost')).some(el => el.className?.includes('gate-rule-profile')), true);
   publicApp.destroy();
 
   // 2. FIELD_STAFF sees gate drafts; switching gate A -> B ignores stale response from A

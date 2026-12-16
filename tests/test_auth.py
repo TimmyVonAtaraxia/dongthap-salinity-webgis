@@ -216,14 +216,14 @@ class AuthTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['actor'], 'USER:inspector')
 
-    def test_guest_gate_result_is_reduced_and_custom_profile_is_forbidden(self):
+    def test_guest_gate_screening_matches_staff(self):
         payload = {'measurement': {}, 'now_iso': '2026-11-17T10:00:00+07:00'}
         result = self.client.post('/api/v1/gate-screening/evaluate', json=payload)
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(set(result.json()), {'status', 'statusTitle', 'summaryReason', 'evaluatedAtIso'})
+        self.assertIn('criteriaChecks', result.json())
         changed = dict(DEFAULT_PROFILE, maxExteriorEcMsM=200)
         self.assertEqual(self.client.post('/api/v1/gate-screening/evaluate',
-                                          json=payload | {'profile': changed}).status_code, 403)
+                                          json=payload | {'profile': changed}).status_code, 200)
 
 
 if __name__ == '__main__':

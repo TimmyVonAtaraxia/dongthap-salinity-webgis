@@ -1,14 +1,15 @@
 import { windText } from '../shared/format.js';
 
 // Pure helpers for the Self-Service Data Explorer (no DOM, no network).
+// Optional column sets; the five default columns are always present.
 export const COLUMN_GROUPS = [
-  { id: 'basic', label: 'Vị trí & Thời gian', alwaysOn: true },
-  { id: 'salinity', label: 'Độ mặn thực đo' },
-  { id: 'rf', label: 'Dự báo' },
-  { id: 'tide', label: 'Thủy triều' },
-  { id: 'meteo', label: 'Thời tiết' },
-  { id: 'provenance', label: 'Nguồn dữ liệu' },
-  { id: 'hydro_internal', label: 'Thủy văn thượng nguồn (cán bộ)', staffOnly: true },
+  { id: 'ec', label: 'EC', columns: ['ec_obs_avg_mS_m'] },
+  { id: 'tide', label: 'Thủy triều', columns: ['tide_max_peak_cm', 'tide_range_peak_cm'] },
+  { id: 'rain', label: 'Mưa', columns: ['precip_total_mm'] },
+  { id: 'temp', label: 'Nhiệt độ', columns: ['temp_avg_c'] },
+  { id: 'wind', label: 'Gió', columns: ['wind'] },
+  { id: 'humidity', label: 'Độ ẩm', columns: ['rh_avg_pct'] },
+  { id: 'evaporation', label: 'Bốc hơi', columns: ['et0_total_mm'] },
 ];
 
 export function explorerQueryParams(state, { forExport = false } = {}) {
@@ -33,32 +34,28 @@ export function explorerFilename(state, ext = 'csv') {
   return `webgis_kho_du_lieu_${state.dateFrom || 'all'}_${state.dateTo || 'all'}_${state.resolution || 'day'}.${ext}`;
 }
 
-// Columns ticked by default, with short headings.
+// Short headings.
 const SHORT_LABELS = {
   bucket_date: 'Ngày',
-  station_name: 'Tên trạm',
-  position: 'Vị trí',
-  salinity_obs_avg_g_l: 'Độ mặn thực đo (g/L)',
-  salinity_rf_avg_g_l: 'Dự báo (g/L)',
+  station_name: 'Trạm',
+  salinity_obs_avg_g_l: 'Độ mặn đo (g/L)',
+  salinity_obs_time: 'Giờ đo',
+  salinity_obs_source: 'Nguồn',
+  ec_obs_avg_mS_m: 'EC (mS/m)',
   tide_max_peak_cm: 'Đỉnh triều (m)',
   precip_total_mm: 'Mưa (mm)',
   temp_avg_c: 'Nhiệt độ (°C)',
+  tide_range_peak_cm: 'Biên độ triều (m)',
+  rh_avg_pct: 'Độ ẩm (%)',
+  et0_total_mm: 'Bốc hơi (mm)',
 };
-export const DEFAULT_GROUPS = ['salinity', 'rf'];
-const DEFAULT_COLUMNS = Object.keys(SHORT_LABELS);
-// Always shown. The rest of the basic group (code, coordinates...) only comes with "select all".
-const BASIC_COLUMNS = ['bucket_date', 'station_name', 'position'];
+export const DEFAULT_GROUPS = [];
+export const DEFAULT_COLUMNS = ['bucket_date', 'station_name', 'salinity_obs_avg_g_l', 'salinity_obs_time', 'salinity_obs_source'];
 
 /** Screen columns for the ticked groups. The table and the downloaded files use the same list. */
-export function groupColumnKeys(columns, groups, { all = false, resolution = 'day' } = {}) {
-  const available = screenColumns(columns);
-  if (all) return available.map(c => c.key);
-  const wanted = new Set(groups);
-  return available
-    .filter(c => BASIC_COLUMNS.includes(c.key) || (c.group !== 'basic' && wanted.has(c.group)))
-    // the number of measured days only means something for week or month rows
-    .filter(c => !(resolution === 'day' && c.key === 'salinity_obs_days'))
-    .map(c => c.key);
+export function groupColumnKeys(columns, groups = DEFAULT_GROUPS) {
+  const wanted = new Set([...DEFAULT_COLUMNS, ...COLUMN_GROUPS.filter(g => groups.includes(g.id)).flatMap(g => g.columns)]);
+  return screenColumns(columns).filter(c => wanted.has(c.key)).map(c => c.key);
 }
 
 // Screen-only columns built from several data columns; files keep the raw numbers.
@@ -67,7 +64,7 @@ const MERGED = {
   wind: { sources: ['wind_dir_deg', 'wind_speed_avg_ms'], group: 'meteo', label_vi: 'Gió' },
 };
 const SALINITY_KEYS = new Set(['salinity_obs_avg_g_l', 'salinity_obs_max_g_l', 'salinity_rf_avg_g_l', 'salinity_rf_max_g_l']);
-const TEXT_KEYS = new Set(['bucket_date', 'station_id', 'station_name', 'river_system', 'branch', 'resolution']);
+const TEXT_KEYS = new Set(['salinity_obs_time', 'salinity_obs_source', 'bucket_date', 'station_id', 'station_name', 'river_system', 'branch', 'resolution']);
 
 /** Catalogue columns with the merged ones put where their first source was. */
 export function screenColumns(columns) {

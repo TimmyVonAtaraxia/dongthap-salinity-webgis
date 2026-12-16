@@ -49,7 +49,7 @@ def validate_lan_host(host):
 def main():
     load_local_env()
     parser = argparse.ArgumentParser(description=DESCRIPTION)
-    parser.add_argument('--mode', choices=['snapshot', 'postgres'], default=os.getenv('WEBGIS_RESEARCH_MODE', 'postgres'))
+    parser.add_argument('--mode', choices=['postgres'], default='postgres', help='The web reads PostgreSQL only.')
     parser.add_argument('--host', type=bind_host, default='127.0.0.1')
     parser.add_argument('--port', type=port_number, default=8000)
     parser.add_argument('--api-only', action='store_true', help='Run without the built frontend.')
@@ -59,18 +59,18 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     os.environ['WEBGIS_RESEARCH_MODE'] = args.mode
+    # Data root = the private copy of the files stored in PostgreSQL. Must be set before any backend module is imported.
+    from backend.repositories import web_files
+    os.environ['WEBGIS_DATA_ROOT'] = str(web_files.MIRROR_DIR)
     from backend.security import enabled
     if not enabled():
         parser.error('Security must be enabled. Run python -m tools.security_setup roles --apply first.')
-    if args.mode == 'postgres':
-        from backend.database import read_connection
-        with read_connection() as conn:
-            conn.execute('SELECT 1')
-    if not os.getenv('WEBGIS_STATION_RESEARCH_DIR'):
-        # derived, git-ignored station snapshot the daily model was trained on; rebuilt from committed inputs
-        from scripts.processing import build_canonical_snapshot
-        if build_canonical_snapshot.ensure():
-            print('Built data/derived/station_research_canonical from committed inputs.', flush=True)
+    print('Loading data from PostgreSQL...', flush=True)
+    try:
+        web_files.ensure_current(0)
+    except Exception as exc:
+        parser.error(f'Cannot load data from PostgreSQL ({type(exc).__name__}: {exc}). '
+                     'Check the database, then run python scripts/db/sync_web_data.py --apply.')
     from backend.main import app
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import RedirectResponse

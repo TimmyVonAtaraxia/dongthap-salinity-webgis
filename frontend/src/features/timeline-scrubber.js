@@ -6,7 +6,7 @@ import { validMonth, validEc, forecastMonthFromToday } from '../shared/forecast-
 import { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 export { resolveValidTimelineMonth } from '../shared/timeline-months.js';
 
-import { ADVISORY_PRESETS } from '../shared/water-advisory.js';
+import { ADVISORY_PRESETS, PRESET_INFO, presetFor } from '../shared/water-advisory.js';
 import { EXPANDED_TYPE_OPTIONS, typeLabel, dailyControlsMarkup, strictLegendItems, monthlyContextNotes, OBSERVATION_TYPE_OPTIONS } from './daily-strict-layer.js';
 export { ADVISORY_PRESETS };
 
@@ -38,7 +38,7 @@ export function createSimulationFrameLoader({ api = workspaceAPI, onFrame, onErr
   const requests = createRequestGate();
   return {
     cancel() { requests.next(); },
-    setAvailableMonths(months) { availableMonths = [...months]; requests.next(); },
+    setAvailableMonths(months) { availableMonths = [...months]; },
     async load(period, thresholds, { daily = false, observationType, anchorPolicy, method, subset, basis, config, model, h, referenceDate } = {}) {
       const req = requests.next();
       let year_month = daily ? period.slice(0, 7) : period;
@@ -131,7 +131,7 @@ export function renderSpatialSummary(frame) {
 
 export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   const host = $('simulationTimeline');
-  const state = { items: [], index: 0, unit: 'ec', thresholds: { ...ADVISORY_PRESETS.citrus }, playing: false, speed: 1 };
+  const state = { items: [], index: 0, unit: 'ec', thresholds: { ...ADVISORY_PRESETS.common }, playing: false, speed: 1 };
   const initialRequests = createRequestGate();
   const dateRequests = createRequestGate();
   let mode = initialMode;
@@ -146,7 +146,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   host.innerHTML = `<div id="simulationProfilePanel" hidden><div id="simulationRiverProfile" hidden></div></div><div class="timeline-banner"><div class="timeline-month"><small>${mode === 'day' ? 'Ngày đang xem' : 'Tháng đang xem'}</small><strong id="simulationMonth">—</strong><span id="simulationRegime" class="timeline-regime">Đang đọc dữ liệu</span></div><div class="timeline-stations"><div><small>Thượng lưu: Tân Châu</small><strong id="simulationTanChau">—</strong></div><div><small>Trung lưu: Mỹ Thuận</small><strong id="simulationMyThuan">—</strong></div><div><small>Hạ lưu: Mỹ Tho</small><strong id="simulationMyTho">—</strong></div></div><p id="simulationWeather" class="timeline-weather"></p></div>
     <div class="timeline-controls"><button id="simulationPrev" type="button" aria-label="Lùi một bước">‹</button><button id="simulationPlay" type="button" disabled>Phát</button><button id="simulationNext" type="button" aria-label="Tiến một bước">›</button><label class="timeline-speed">Tốc độ<select id="simulationSpeed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label><label class="timeline-month-picker">Chọn tháng<select id="simulationMonthPicker" aria-label="Chọn tháng có dữ liệu" disabled></select></label><input id="simulationSlider" type="range" min="0" max="0" value="0" step="1" disabled aria-label="Tháng đang xem" aria-valuetext="Đang tải"><button id="simulationRetry" type="button" hidden>Thử lại</button></div>
     <div class="timeline-axis"><span id="simulationStart">—</span><span>QUAN TRẮC MRC <i></i> KHÍ TƯỢNG &amp; ML</span><span id="simulationEnd">—</span></div>
-    <div class="timeline-secondary"><div class="profile-dock-heading"><button id="simulationProfileToggle" type="button" aria-expanded="false" aria-controls="simulationProfilePanel">Xem cắt dọc sông</button><span id="simulationProfileTitle" class="profile-dock-title">Sơ đồ cắt dọc Sông Tiền</span></div><div id="simulationJumps" class="timeline-jumps" aria-label="Chọn nhanh giai đoạn"></div></div><p id="simulationStatus" class="timeline-status" role="status">Đang tải dòng thời gian…</p>`;
+    <div class="timeline-secondary"><div id="simulationJumps" class="timeline-jumps" aria-label="Chọn nhanh giai đoạn"></div></div><p id="simulationStatus" class="timeline-status" role="status">Đang tải dòng thời gian…</p>`;
   host.dataset.profileExpanded = 'false';
   host.dataset.mode = mode;
   host.innerHTML = `<div class="daily-map-controls" role="group" aria-label="Thời điểm xem">
@@ -157,14 +157,6 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
     ${dailyControlsMarkup()}
   </div>${host.innerHTML}`;
   const datePicker = $('simulationDatePicker');
-  $('simulationProfileToggle').addEventListener('click', () => {
-    const expanded = $('simulationProfilePanel').hidden;
-    $('simulationProfilePanel').hidden = !expanded;
-    host.dataset.profileExpanded = String(expanded);
-    $('simulationProfileToggle').setAttribute('aria-expanded', String(expanded));
-    $('simulationProfileToggle').textContent = expanded ? 'Ẩn cắt dọc sông' : 'Xem cắt dọc sông';
-    emit('workspace:simulation-profile-toggle', { expanded });
-  });
   const slider = $('simulationSlider'), play = $('simulationPlay');
   function emit(name, detail) { window.dispatchEvent(new CustomEvent(name, { detail })); }
   function refreshForecastJumps() {
@@ -223,10 +215,11 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
         ? 'Dải màu cảnh báo · mS/m (kèm g/L ước tính)'
         : 'Dải màu cảnh báo EC · mS/m';
     }
-    $('simulationLegendGateThresholds').textContent = valid
+    const info = PRESET_INFO[presetFor(open, close)];
+    $('simulationLegendGateThresholds').textContent = info ? info.note : valid
       ? `EC càng cao nước càng mặn · Xem xét lấy <${num(open)} mS/m; ngăn mặn từ ${num(close)} mS/m.`
       : 'Ngưỡng cảnh báo chưa hợp lệ; kiểm tra hai giá trị đã nhập.';
-    $('simulationLegendTicks').replaceChildren(...(valid ? [
+    $('simulationLegendTicks').replaceChildren(...(info ? info.levels.map((text, index) => node('span', text, `ec-level-${['safe', 'caution', 'risk'][index]}`)) : valid ? [
       node('span', `An toàn · Dưới ${formatLegendBound(open)}`, 'ec-level-safe'),
       node('span', `Chú ý · ${num(open)} đến dưới ${formatLegendBound(close)}`, 'ec-level-caution'),
       node('span', `Nguy cơ mặn · Từ ${formatLegendBound(close)}`, 'ec-level-risk'),
@@ -272,7 +265,6 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
     },
     onFrame(frame) {
       currentFrame = frame;
-      $('simulationProfileTitle').textContent = 'Sơ đồ cắt dọc Sông Tiền';
       renderGateThresholds(frame.thresholds?.open_below_ec_ms_m, frame.thresholds?.close_at_or_above_ec_ms_m);
       renderSpatialSummary(frame);
       host.dataset.loading = 'false';

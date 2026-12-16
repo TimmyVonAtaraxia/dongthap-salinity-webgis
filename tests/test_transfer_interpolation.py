@@ -50,7 +50,8 @@ class TransferTests(unittest.TestCase):
         self.assertIn('34,4',f['unavailable_station_reasons']['MYTHUAN'])
         with patch.object(publication,'PUBLIC_DAILY_MODEL_VALUES',False):
             hidden=research.map_frame('2026-01-23','at_07h',basis='delivery')
-        self.assertTrue(all(r['ec_mS_m'] is None for r in hidden['daily_station_observations']))
+        self.assertTrue(all(r['ec_mS_m'] is None for r in hidden['daily_station_observations'] if r['value_basis']!='OBSERVED'),
+                        'số đo công khai vẫn hiện; số mô hình và số suy ra phải ẩn')
 
 
 if __name__=='__main__': unittest.main()

@@ -42,5 +42,16 @@ try {
     & $Python -I -u -X utf8 (Join-Path $PSScriptRoot 'run_events.py') --events $EventsPath --mark-stale $runId | Out-Null
 } catch { }
 $logPath = Join-Path $LogDirectory ((Get-Date -Format 'yyyy-MM-dd') + '.log')
-Invoke-LoggedProcess -Executable $Python -Arguments $childArguments -LogPath $logPath -EventsPath $EventsPath `
-    -RunId $runId -Environment @{ TLCN_RUN_ID = $runId; TLCN_EVENTS_PATH = $EventsPath }
+try {
+    Invoke-LoggedProcess -Executable $Python -Arguments $childArguments -LogPath $logPath -EventsPath $EventsPath `
+        -RunId $runId -Environment @{ TLCN_RUN_ID = $runId; TLCN_EVENTS_PATH = $EventsPath }
+} finally {
+    # The web reads PostgreSQL only: load what this cycle collected, even a partial one.
+    # Skipped for test fixtures (-CycleScript).
+    if (-not $PSBoundParameters.ContainsKey('CycleScript')) {
+        $ErrorActionPreference = 'Continue'   # Python warnings on stderr must not stop the load
+        $lines = @(& $Python -I -X utf8 (Join-Path $Root 'scripts\db\sync_web_data.py') --apply 2>&1 | ForEach-Object { "$_" })
+        $syncExit = $LASTEXITCODE
+        Add-Content -Path $logPath -Encoding utf8 -Value ($lines + "WEB_DATA_SYNC exit $syncExit")
+    }
+}

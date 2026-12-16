@@ -85,11 +85,11 @@ export function initObservationsShell() {
   if (details && title && !document.getElementById('stationDrawerToggle')) {
     details.classList.add('drawer');
     details.open = false;
-    const close = document.createElement('button'); close.type = 'button'; close.className = 'drawer-close'; close.textContent = 'Đóng'; close.setAttribute('aria-label', 'Đóng đối chiếu ngưỡng');
+    const close = document.createElement('button'); close.type = 'button'; close.className = 'drawer-close'; close.textContent = 'Đóng'; close.setAttribute('aria-label', 'Đóng chọn ngưỡng mặn');
     close.addEventListener('click', () => { details.open = false; });
     details.querySelector('summary')?.after(close);
-    const summary = details.querySelector('summary'); if (summary) summary.textContent = 'Đối chiếu ngưỡng EC nâng cao';
-    const open = document.createElement('button'); open.type = 'button'; open.id = 'stationDrawerToggle'; open.className = 'layer-toggle'; open.textContent = 'Đối chiếu ngưỡng'; open.setAttribute('aria-controls', 'stationDetails');
+    const summary = details.querySelector('summary'); if (summary) summary.textContent = 'Chọn ngưỡng mặn nâng cao';
+    const open = document.createElement('button'); open.type = 'button'; open.id = 'stationDrawerToggle'; open.className = 'layer-toggle'; open.textContent = 'Chọn ngưỡng mặn'; open.dataset.visibleForRoles = 'FIELD_STAFF INSPECTOR'; open.hidden = true; open.setAttribute('aria-controls', 'stationDetails');
     open.addEventListener('click', () => { details.open = !details.open; });
     actions.prepend(open);
   }

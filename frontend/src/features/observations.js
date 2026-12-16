@@ -10,6 +10,7 @@ import { createTimelineScrubber, renderSpatialSummary } from "./timeline-scrubbe
 import { formatWater } from "../shared/simulation-display.js";
 import { isPresentationStation, sortStationsByCoverage } from './map-reading.js';
 import { createRiverProfile } from './river-profile.js';
+import { createMapSimple } from './map-simple.js';
 import { createObservationLoader } from '../shared/observation-contract.js';
 import { validPrediction } from '../shared/forecast-contract.js';
 import { getCurrentRole } from '../auth/auth-service.js';
@@ -53,6 +54,7 @@ export function createObservations({ onForecast } = {}) {
   map.setMappedGateVisible(true);
   const timeline = createTimelineScrubber();
   const profile = createRiverProfile($('simulationRiverProfile'));
+  createMapSimple(document, { map });
   let activeForecast = null, baselineMonth = null;
   const overlayRequests = createRequestGate();
   const rasterRequests = createRequestGate();
@@ -359,8 +361,7 @@ export function createObservations({ onForecast } = {}) {
         const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
         button.type = "button";
         button.setAttribute("aria-pressed", String(active));
-        const tags = [s.has_rf ? 'RF' : null, s.has_intraday_2h ? 'Sóng 2h' : null].filter(Boolean).join(' · ');
-        const meta = `${s.branch || 'Sông Tiền'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${tags ? ` · ${tags}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
+        const meta = `${s.branch || 'Sông Tiền'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
         button.append(node("strong", s.name), node("small", meta));
         button.addEventListener("click", () => map.readStationById?.(s.station_id, true));
         $("stationList").append(button);
@@ -511,7 +512,7 @@ export function createObservations({ onForecast } = {}) {
     $("ecComparisonStatus").textContent = value ? `${value.purpose} · ${num(value.threshold)} mS/m · ${value.reference}. Đây là đối chiếu kịch bản; chưa xác lập mức an toàn cho cây trồng hay cấp nước.` : "Chưa áp dụng ngưỡng. Điền giá trị và nguồn để đối chiếu.";
     $("mapComparisonLegend").textContent = value
       ? `Đang áp dụng ngưỡng đối chiếu ${num(value.threshold)} mS/m: trạm màu đỏ là đạt hoặc vượt ngưỡng, màu xanh là thấp hơn ngưỡng.`
-      : "Có thể mở mục Đối chiếu ngưỡng ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.";
+      : "Có thể mở mục Chọn ngưỡng mặn ở bên dưới để tự nhập mức độ mặn cần cảnh báo riêng.";
     map.refreshComparison();
     renderStationComparison();
     if (state.site && !state.filterDirty) renderObservations();

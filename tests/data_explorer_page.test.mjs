@@ -18,9 +18,9 @@ class Element extends EventTarget {
 const catalog = { internal_access: true, default_station_ids: ['VAM_KENH'], default_date_from: '2026-01-01', default_date_to: '2026-01-31',
   policy_note: 'ghi chú', limits: { max_stations: 15 }, presets: [{ id: 'song_tien_key', label: '8 trạm', station_ids: ['VAM_KENH'] }],
   columns: [{ key: 'bucket_date', group: 'basic', public: true, label_vi: 'Ngày', unit: '—', source: 's', licence: 'l', description: 'd' },
-    { key: 'rh_avg_pct', group: 'meteo', public: true, label_vi: 'Độ ẩm (TB)', unit: '%', source: 's', licence: 'l', description: 'd' }],
+    { key: 'temp_avg_c', group: 'meteo', public: true, label_vi: 'Nhiệt độ (TB)', unit: '°C', source: 's', licence: 'l', description: 'd' }],
   stations: [{ station_id: 'VAM_KENH', name: 'Vàm Kênh', branch: 'b', days: 900, rows: 900, chainage_km: 1 }] };
-const query = { internal_access: true, columns: catalog.columns, rows: [{ bucket_date: '2026-01-01', rh_avg_pct: 27.5 }], total_rows: 1, offset: 0, summary: {} };
+const query = { internal_access: true, columns: catalog.columns, rows: [{ bucket_date: '2026-01-01', temp_avg_c: 27.5 }], total_rows: 1, offset: 0, summary: {} };
 
 test('data explorer loads its catalogue and first page', async t => {
   const before = { document: globalThis.document, fetch: globalThis.fetch };
@@ -35,11 +35,11 @@ test('data explorer loads its catalogue and first page', async t => {
   const text = host.textContent;
   const all = el => [el, ...(el.children || []).flatMap(all)];
   const headings = () => all(host).filter(el => el.tagName === 'th').map(el => el.textContent);
-  assert.ok(!headings().includes('Độ ẩm (TB) (%)'));
-  const tick = all(host).find(el => el.tagName === 'label' && el.textContent.includes('Thời tiết')).children[0];
+  assert.ok(!headings().includes('Nhiệt độ (°C)'));
+  const tick = all(host).find(el => el.tagName === 'label' && el.textContent.includes('Nhiệt độ')).children[0];
   tick.checked = true;
   tick.dispatchEvent(new Event('change'));
-  assert.ok(headings().includes('Độ ẩm (TB) (%)'), 'ticking a group adds its columns to the preview table');
+  assert.ok(headings().includes('Nhiệt độ (°C)'), 'ticking a group adds its columns to the preview table');
   app.destroy();
   assert.doesNotMatch(text, /Không tải được|is not defined/);
   assert.match(text, /Vàm Kênh/);

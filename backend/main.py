@@ -16,6 +16,10 @@ from backend.api.auth import router as auth_router
 from backend.api.acceptance import router as acceptance_router
 from backend.api.meteo_etl import router as meteo_etl_router
 from backend.services.workspace import WorkspaceError
+from backend.repositories import web_files, multivariate_inputs
+from backend.paths import DATA_ROOT, REPO_ROOT
+from backend.repositories.salinity_warehouse import SalinityWarehouseUnavailable
+from starlette.concurrency import run_in_threadpool
 from backend.api.gate_review import router as gate_review_router
 from backend.intake import router as intake_router
 from backend.auth.current_user import require_role
@@ -66,6 +70,25 @@ app = FastAPI(
         "Chọn rõ snapshot bằng dataset_code khi đọc lịch sử."
     ),
 )
+# multivariate_inputs.py is checksummed as frozen evidence, so its folders are redirected here instead of edited
+if DATA_ROOT != REPO_ROOT:
+    for _name in ('CANONICAL', 'EXTERNAL', 'MYTHUAN_EXTERNAL'):
+        setattr(multivariate_inputs, _name, DATA_ROOT / getattr(multivariate_inputs, _name).relative_to(REPO_ROOT))
+    multivariate_inputs.ROOT = DATA_ROOT
+
+
+@app.middleware('http')
+async def postgres_data_only(request: Request, call_next):
+    """The web's data is a copy of what PostgreSQL holds; refresh it, and refuse to answer if it cannot be checked."""
+    if os.getenv('WEBGIS_DATA_ROOT') and request.url.path.startswith('/api/'):
+        try:
+            await run_in_threadpool(web_files.ensure_current)
+        except Exception as exc:
+            logger.warning('PostgreSQL data refresh failed: %s', type(exc).__name__)
+            return JSONResponse({'detail': 'Cơ sở dữ liệu PostgreSQL chưa sẵn sàng.'}, status_code=503)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -96,6 +119,12 @@ app.include_router(intake_router, prefix='/api/v1/research')
 app.add_middleware(SecurityMiddleware)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=[value.strip() for value in os.getenv(
     'WEBGIS_ALLOWED_HOSTS', 'localhost,127.0.0.1,[::1],testserver').split(',') if value.strip()])
+
+
+@app.exception_handler(SalinityWarehouseUnavailable)
+async def warehouse_error(request: Request, exc: SalinityWarehouseUnavailable):
+    logger.error('Salinity warehouse unavailable: %s', exc)
+    return JSONResponse(status_code=503, content={'detail': 'Cơ sở dữ liệu PostgreSQL chưa sẵn sàng.'})
 
 
 @app.exception_handler(WorkspaceError)

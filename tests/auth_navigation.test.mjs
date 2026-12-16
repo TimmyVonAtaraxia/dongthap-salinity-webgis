@@ -8,8 +8,8 @@ test('guest opens observations and gate lookup, staff-only panels stay hidden, o
   const previous = { window: globalThis.window, document: globalThis.document, location: globalThis.location,
     sessionStorage: globalThis.sessionStorage, fetch: globalThis.fetch, CustomEvent: globalThis.CustomEvent };
   const events = new EventTarget();
-  const staffOnly = new Set(['overview', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality']);
-  const elements = ['overview', 'observations', 'tien-analysis', 'data-explorer', 'forecasts', 'data-quality', 'gates'].map(view => ({
+  const staffOnly = new Set(['overview', 'data-explorer', 'forecasts', 'data-quality']);
+  const elements = ['overview', 'observations', 'data-explorer', 'forecasts', 'data-quality', 'gates'].map(view => ({
     dataset: { view, ...(staffOnly.has(view) ? { visibleForRoles: 'FIELD_STAFF INSPECTOR' } : {}) },
     hidden: false, scrollIntoView() {},
   }));
@@ -41,7 +41,7 @@ test('guest opens observations and gate lookup, staff-only panels stay hidden, o
     bindNavigation(view => roleCanViewSection(getCurrentRole(), view));
     assert.equal(location.hash, '#observations');
     assert.equal(elements.find(item => item.dataset.view === 'data-quality').hidden, true);
-    for (const restricted of ['overview', 'data-explorer', 'tien-analysis', 'forecasts']) {
+    for (const restricted of ['overview', 'data-explorer', 'forecasts']) {
       location.hash = '#' + restricted; events.dispatchEvent(new Event('hashchange'));
       assert.equal(location.hash, '#observations');
       assert.equal(links.find(link => link.hash === '#' + restricted).hidden, true);

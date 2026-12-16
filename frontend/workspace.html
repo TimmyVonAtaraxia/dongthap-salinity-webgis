@@ -26,68 +26,48 @@
         <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 13c8-7 14 7 22 0 3-2 5-3 8-3M5 23c8-7 14 7 22 0 3-2 5-3 8-3M5 33c8-7 14 7 22 0 3-2 5-3 8-3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>
         <strong>WebGIS Đồng Tháp</strong>
       </a>
-      <h1 id="screenTitle" class="screen-title">Quan trắc</h1>
+      <h1 id="screenTitle" class="screen-title">Bản đồ mặn</h1>
       <span id="modeBadge" class="badge" hidden>Đang tải…</span>
       <div id="authHost" class="account"></div>
     </header>
     <nav class="sidebar" id="sidebar" aria-label="Điều hướng chính">
         <a href="#overview" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tổng quan</span></a>
-        <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Quan trắc</span></a>
-        <a href="#tien-analysis" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 7-9"/><path d="M3 20h18"/></svg><span>Phân tích Sông Tiền</span></a>
+        <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Bản đồ mặn</span></a>
         <a href="#data-explorer" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
-        <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Hồ sơ cống</span></a>
+        <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Quản lý cống</span></a>
     </nav>
     <main id="main" class="shell">
-      <section id="overview" data-view="overview" class="ov-head">
-        <div class="ov-lead">
-          <h2 class="ov-title">Cảnh báo xâm nhập mặn &amp; Kho dữ liệu Sông Tiền</h2>
-          <p>Giám sát độ mặn thực đo, dự báo 7 ngày dọc Sông Tiền và hỗ trợ kiểm tra lấy nước tại cống.</p>
+      <section id="overview" data-view="overview" class="guide">
+        <h2>Hướng dẫn dùng trang cho cán bộ</h2>
+        <p class="guide-lead">Trang theo dõi độ mặn ở hạ lưu sông Tiền. Mỗi mục làm một việc.</p>
+        <ol class="guide-steps">
+          <li><b>1</b><h3>Bản đồ mặn</h3><p>Xem nơi nào mặn, mặn bao nhiêu, hôm nay và 7 ngày tới.</p><a href="#observations">Mở bản đồ</a></li>
+          <li><b>2</b><h3>Quản lý cống</h3><p>Xem cảnh báo tại cống và nhập số đo.</p><a href="#gates">Mở quản lý cống</a></li>
+          <li><b>3</b><h3>Kho dữ liệu</h3><p>Tra bảng số liệu và tải Excel.</p><a href="#data-explorer">Mở kho</a></li>
+        </ol>
+        <div class="guide-tables">
+          <article><h3>Việc làm mỗi ngày</h3><dl>
+            <div><dt>Sau 9:00</dt><dd>Kiểm tra số đo mới trên Bản đồ mặn</dd></div>
+            <div><dt>Trước khi lấy nước</dt><dd>Đo tại cống, nhập ở Quản lý cống</dd></div>
+            <div><dt>Cuối tuần</dt><dd>Tải số liệu ở Kho dữ liệu</dd></div>
+          </dl></article>
+          <article><h3>Cách đọc</h3><dl>
+            <div><dt>Số đo</dt><dd>Lấy từ bản tin hoặc đo tại chỗ</dd></div>
+            <div><dt>Dự báo</dt><dd>Máy tính ra cho ngày tới</dd></div>
+            <div><dt>Ước tính</dt><dd>Suy từ trạm gần đó, dùng để tham khảo</dd></div>
+          </dl></article>
         </div>
-        <div class="ov-actions"><a class="btn primary" href="#observations">Mở bản đồ quan trắc</a><a class="btn" href="#tien-analysis">Phân tích Sông Tiền</a><a class="btn" href="#data-explorer">Kho dữ liệu</a></div>
-        <aside class="scope" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <strong>Kết nối dữ liệu</strong>
-          <p id="dbStatus" role="status">Chế độ dữ liệu ghi ở góc trên bên phải.</p>
-          <button id="checkDatabase" class="text-button" type="button">Kiểm tra kết nối dữ liệu</button>
-        </aside>
       </section>
       <div id="loadError" class="notice error" role="alert" hidden>
       </div>
       <button id="retryWorkspace" class="secondary" hidden>Tải lại dữ liệu nền</button>
-      <section data-view="overview" class="stats" aria-label="Tổng quan hệ thống" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-        <article>
-          <span>Trạm đủ dữ liệu trình bày</span>
-          <strong id="statReadyStations">12</strong>
-          <small>Tuyến Sông Tiền &amp; nhánh liên quan</small>
-        </article>
-        <article>
-          <span>Dự báo độ mặn ngày</span>
-          <strong>Hôm nay + 7 ngày</strong>
-          <small>Cảnh báo sớm theo trạm dọc Sông Tiền</small>
-        </article>
-        <article>
-          <span>Diễn biến theo giờ (2h)</span>
-          <strong>3 trạm cửa sông</strong>
-          <small>Vàm Kênh · Hòa Bình · An Định (xem khung giờ lấy nước ngọt)</small>
-        </article>
-        <article>
-          <span>Thời tiết &amp; gió bản đồ</span>
-          <strong>Cập nhật trực tiếp</strong>
-          <small>Nhiệt độ, mưa, gió làm mới mỗi 15 phút</small>
-        </article>
-      </section>
-      <section data-view="overview" class="workflow-cards" aria-label="Lối vào nhanh">
-        <a class="quick" href="#observations"><strong>Quan trắc</strong><span>Bản đồ độ mặn, thời tiết, triều và dự báo 7 ngày theo trạm.</span></a>
-        <a class="quick" href="#tien-analysis"><strong>Phân tích Sông Tiền</strong><span>Diễn biến 12 tháng và mặt cắt dọc theo ngưỡng 1 &amp; 4 g/L.</span></a>
-        <a class="quick" href="#data-explorer"><strong>Kho dữ liệu</strong><span>Lọc bảng dữ liệu đa trạm và xuất CSV / Excel / PDF.</span></a>
-        <a class="quick" href="#gates"><strong>Hồ sơ cống</strong><span>Kiểm tra điều kiện xem xét lấy nước tại công trình.</span></a>
-      </section>
       <section data-view="observations" id="observations" class="section">
         <div class="section-title">
           <div>
             <h2 id="mapQuantityHeading">Độ mặn tại trạm và dọc sông</h2>
           </div>
           <div class="section-title-actions">
-            <span class="subtle">Sông Tiền · Quan trắc &amp; dự báo ngày</span>
+            <span class="subtle">Sông Tiền · Số đo &amp; dự báo ngày</span>
             <button id="openLiveBulletinBtn" type="button" class="btn-live-sync" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Cập nhật bản tin mặn</button>
           </div>
         </div>
@@ -113,13 +93,13 @@
                 <label title="Độ dẫn điện của nước, đơn vị mS/m. Đây là đại lượng gốc của mô hình và các mốc cảnh báo."><input type="radio" name="simulationUnit" value="ec" aria-label="Độ dẫn điện EC (mS/m)"><span>EC <small>mS/m</small></span></label>
                 <label title="Độ mặn g/L chỉ là ước tính quy đổi từ EC; hệ số quy đổi phụ thuộc thành phần nước và nhiệt độ. Mức cảnh báo vẫn tính theo EC."><input type="radio" name="simulationUnit" value="salinity" aria-label="Độ mặn ước tính (g/L)" checked><span>Độ mặn <small>g/L</small></span></label>
               </fieldset>
-              <label class="crop-preset"><span class="visually-hidden">Mục đích dùng nước và cặp mốc cảnh báo EC</span><select id="simulationThresholdPreset" title="Chọn mục đích dùng nước để xem cặp mốc EC tham khảo (mS/m). Cần đo tại chỗ trước khi quyết định.">
-                <option value="durian">Sầu riêng (50/80)</option>
-                <option value="citrus" selected>Cây có múi (100/150)</option>
-                <option value="rice">Lúa &amp; nước ngọt (120/200)</option>
+              <label class="crop-preset" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><span class="visually-hidden">Mục đích dùng nước và cặp mốc cảnh báo EC</span><select id="simulationThresholdPreset" title="Chọn mục đích dùng nước để xem cặp mốc EC tham khảo (mS/m). Cần đo tại chỗ trước khi quyết định.">
+                <option value="common" selected>Ranh xâm nhập mặn (1 và 4 g/L)</option>
+                <option value="fruit">Cây ăn trái (0,5 và 1 g/L)</option>
+                <option value="rice">Lúa theo giai đoạn (1 và 2 g/L)</option>
                 <option value="custom">Tự nhập ngưỡng</option>
               </select></label>
-              <button id="simulationThresholdToggle" type="button" aria-expanded="false" aria-controls="simulationThresholdPopover" title="Xem và chỉnh hai mốc EC: dưới mốc xem xét lấy nước, từ mốc ngăn mặn.">Mốc cảnh báo</button>
+              <button id="simulationThresholdToggle" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden type="button" aria-expanded="false" aria-controls="simulationThresholdPopover" title="Xem và chỉnh hai mốc EC: dưới mốc xem xét lấy nước, từ mốc ngăn mặn.">Mốc cảnh báo</button>
               <span class="hud-divider" aria-hidden="true" hidden></span>
               <button id="simulationRiverToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt vệt chuyển động trên sông." hidden>Hướng dòng trên sông</button>
               <button id="simulationWindToggle" type="button" class="layer-pill" aria-pressed="true" title="Bật hoặc tắt hướng gió vùng." hidden>Hướng gió</button>
@@ -128,8 +108,8 @@
               <div id="simulationThresholdPopover" class="threshold-popover" hidden>
                 <strong>Ngưỡng cảnh báo · mS/m</strong>
                 <form id="simulationThresholdForm" class="simulation-thresholds">
-                  <label>Xem xét lấy dưới<input id="simulationOpenBelow" name="open_below_ec" type="number" min="0" step="any" value="100" required aria-label="Ngưỡng xem xét lấy nước dưới (mS/m)"></label>
-                  <label>Ngăn mặn từ<input id="simulationCloseAbove" name="close_above_ec" type="number" min="0" step="any" value="150" required aria-label="Ngưỡng ngăn mặn từ (mS/m)"></label>
+                  <label>Xem xét lấy dưới<input id="simulationOpenBelow" name="open_below_ec" type="number" min="0" step="any" value="156.25" required aria-label="Ngưỡng xem xét lấy nước dưới (mS/m)"></label>
+                  <label>Ngăn mặn từ<input id="simulationCloseAbove" name="close_above_ec" type="number" min="0" step="any" value="625" required aria-label="Ngưỡng ngăn mặn từ (mS/m)"></label>
                   <button type="submit">Áp dụng</button>
                 </form>
                 <p>Điều chỉnh cặp mốc xanh / vàng / đỏ trên bản đồ.</p>
@@ -154,9 +134,9 @@
             <section class="legend-section" aria-label="Màu sắc cảnh báo độ mặn">
               <p class="legend-heading">Màu mức độ mặn trên sông</p>
               <ul class="legend-list">
-                <li><span class="legend-swatch safe" aria-hidden="true"></span><span><strong>Xanh lá — An toàn:</strong> Độ mặn thấp, thuận lợi lấy nước.</span></li>
-                <li><span class="legend-swatch caution" aria-hidden="true"></span><span><strong>Vàng — Cần chú ý:</strong> Độ mặn tăng, nên đo kiểm lại trước khi lấy.</span></li>
-                <li><span class="legend-swatch risk" aria-hidden="true"></span><span><strong>Đỏ — Nguy cơ cao:</strong> Độ mặn vượt ngưỡng, cần đóng cống ngăn mặn.</span></li>
+                <li><span class="legend-swatch safe" aria-hidden="true"></span><span><strong id="legendSafe">Xanh</strong></span></li>
+                <li><span class="legend-swatch caution" aria-hidden="true"></span><span><strong id="legendCaution">Vàng</strong></span></li>
+                <li><span class="legend-swatch risk" aria-hidden="true"></span><span><strong id="legendRisk">Đỏ</strong></span></li>
                 <li><span class="strict-legend-nodata legend-dash-slot" aria-hidden="true"></span><span><strong>Nét đứt xám — Thiếu số liệu:</strong> Đoạn sông chưa đủ trạm đo trong ngày.</span></li>
               </ul>
             </section>
@@ -195,10 +175,9 @@
             </div>
           </div>
         </div>
-        <section id="stationDock" class="station-dock" aria-label="Dữ liệu và biểu đồ theo trạm"></section>
         <details id="stationDetails" class="panel compact-details"><summary>Biểu đồ chi tiết trạm</summary>
         <article class="panel comparison-panel">
-          <h3>Đối chiếu ngưỡng EC</h3>
+          <h3>Chọn ngưỡng mặn</h3>
           <p class="subtle">Ngưỡng tự nhập dùng chung cho màu điểm và đường ngang trên biểu đồ quan trắc / dự báo. Giá trị mẫu mới nhất tại mỗi trạm có thể khác ngày.</p>
           <form id="ecComparisonForm" class="filters">
             <label>Ngưỡng minh họa có ghi chú<select id="ecComparisonPreset">
@@ -238,7 +217,7 @@
             </label>
             <button type="submit">Áp dụng</button>
             <button type="button" class="secondary" id="allDates">Toàn bộ</button>
-            <button type="button" class="text-button" id="downloadRows">Tải CSV đang xem ↓</button>
+            <button type="button" class="text-button" id="downloadRows" hidden>Tải CSV đang xem ↓</button>
           </form>
           <button id="retryObservations" class="secondary">Tải lại quan trắc</button>
           <p id="observationStatus" role="status" class="subtle">
@@ -274,9 +253,6 @@
         </details>
         <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc đã lưu</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
       </section>
-      <section data-view="tien-analysis" id="tien-analysis" class="section" hidden>
-        <div id="tienAnalysisHost"></div>
-      </section>
       <section data-view="data-explorer" id="data-explorer" class="section" hidden>
         <div id="dataExplorerHost"></div>
       </section>
@@ -307,9 +283,12 @@
             <div id="gateTemplatesHost"></div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
+        <div id="gateLeft">
         <article class="panel" id="publicGateContext">
-          <p id="publicGateNearby">Chọn công trình để xem các trạm lân cận.</p>
+          <p>Chọn công trình để xem kết luận.</p>
         </article>
+        <div id="gateForecastHost"></div>
+        </div>
         <div id="gateIntakeScreeningHost"></div>
         <div id="gateDraftsHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
         <div id="gateSubmitHost"></div>

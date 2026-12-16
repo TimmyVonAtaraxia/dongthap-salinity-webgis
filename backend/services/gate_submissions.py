@@ -19,9 +19,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from backend.services.workspace import ROOT, WorkspaceError
+from backend.paths import REPO_ROOT
+from backend.services.workspace import WorkspaceError
 
-DEFAULT_DIR = ROOT / 'data/submissions/gates'
+DEFAULT_DIR = REPO_ROOT / 'data/submissions/gates'
 OPEN = ('PENDING', 'NEEDS_INFO')
 DECISIONS = {'APPROVE': 'APPROVED', 'REJECT': 'REJECTED', 'REQUEST_INFO': 'NEEDS_INFO'}
 MAX_FILE_BYTES = 4 * 1024 * 1024

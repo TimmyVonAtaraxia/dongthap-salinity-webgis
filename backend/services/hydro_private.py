@@ -19,7 +19,9 @@ from pathlib import Path
 import numpy as np
 from fastapi import HTTPException
 
-ROOT = Path(__file__).resolve().parents[2]
+from backend.paths import DATA_ROOT
+
+ROOT = DATA_ROOT
 ROUTES_GEOJSON = ROOT / 'data/spatial/river_network/routes_v1/routes.geojson'
 HULL_DIR = 'terrain/riverbed_bathymetry_hull_vasilopoulos_2018_20261202'
 PANGAEA_DIR = 'terrain/riverbed_bathymetry_surveys_20261202'

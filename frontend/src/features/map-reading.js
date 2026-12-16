@@ -8,7 +8,7 @@ const byUnit = (value, unit) => unit === 'g/L' ? fmtSalinity(value) : unit === '
 export function frameMoment(frame) {
   const day = frame?.observation_date || frame?.year_month || 'chưa chọn ngày';
   const type = { at_07h:'lúc 07h (GMT+7)', period_max:'cực đại theo kỳ (không gán giờ đo)',
-    daily_max_2peaks:'max hai đỉnh triều', tidal_peak_am:'đỉnh triều sáng', tidal_peak_pm:'đỉnh triều chiều', max_to_morning:'cao nhất tính tới sáng' }[frame?.observation_type];
+    daily_max_2peaks:'cao nhất trong ngày', tidal_peak_am:'đỉnh triều sáng', tidal_peak_pm:'đỉnh triều chiều', max_to_morning:'cao nhất tính tới sáng' }[frame?.observation_type];
   return `${day}${type ? ` · ${type}` : ''}`;
 }
 export function seriesStatisticForObservationType(observationType) {
@@ -83,7 +83,7 @@ const POPUP_ROWS = [
 ];
 const STAT_SUFFIX = {
   at_07h: 'lúc 07h',
-  daily_max_2peaks: 'max hai đỉnh triều',
+  daily_max_2peaks: 'cao nhất trong ngày',
   tidal_peak_am: 'cực đại hai đỉnh ngày',
   tidal_peak_pm: 'cực đại hai đỉnh ngày',
   max_to_morning: 'cao nhất tính tới sáng',
@@ -178,7 +178,7 @@ export function interpolationReading(frame, unit = 'ec', enabled = true) {
   if (frame?.value_basis === 'delivery') {
     if (frame?.delivery_kind === 'FUTURE_FORECAST') basisTag = 'Dự báo mô hình';
     else if (frame?.forecast?.status === 'POSTHOC_RECONSTRUCTION' || frame?.delivery_kind === 'HISTORICAL_RECONSTRUCTION') basisTag = 'Tái dựng mô hình';
-    else basisTag = 'Mô hình AI';
+    else basisTag = 'Dự báo';
   } else if (frame?.value_basis === 'model') basisTag = 'Mô hình hồi cứu';
   else if (frame?.value_basis === 'combined') basisTag = 'Đối chiếu số đo & mô hình';
   else if (frame?.value_basis === 'observed') basisTag = 'Số đo thực tế';
@@ -213,11 +213,8 @@ export function shouldShowStationOnMap(station, { showAll = false, selectedId = 
 }
 export function stationOptionLabel(station, duplicateName = false) {
   if (!station) return '';
-  const tags = [station.has_rf ? 'RF' : null, station.has_intraday_2h ? 'Sóng 2h' : null].filter(Boolean);
-  const branchPart = station.branch ? ` · ${station.branch}` : '';
   const idPart = duplicateName ? ` (${station.station_id})` : '';
-  const tagPart = tags.length ? ` · ${tags.join(' + ')}` : '';
-  return `${station.name || station.station_id}${branchPart}${idPart}${tagPart}`;
+  return `${station.name || station.station_id}${idPart}`;
 }
 export function splitStationPickerGroups(stations = []) {
   const byName = (a, b) => String(a.name || a.station_id || '').localeCompare(String(b.name || b.station_id || ''), 'vi');

@@ -1,3 +1,4 @@
+import { PRESET_INFO, presetFor } from '../shared/water-advisory.js';
 // Feature-first controls for the observation map: pick a quantity, a value basis and three layers.
 // Everything technical moves into one drawer that is closed by default; the existing controls are moved, not rebuilt.
 import { node } from '../shared/ui.js';
@@ -68,10 +69,8 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
 
   const basis = node('select'); basis.id = 'mapBasis'; basis.setAttribute('aria-label', 'Giá trị hiển thị theo ngày');
   basis.append(
-    option('delivery', 'Dự báo / Mô hình AI'),
+    option('delivery', 'Dự báo'),
     option('observed', 'Số đo thực tế'),
-    option('combined', 'Nghiên cứu cũ (đối chiếu)'),
-    option('model', 'Nghiên cứu cũ (mô hình)'),
   );
   const title = node('strong', 'Độ mặn · g/L'); title.id = 'mapReadingTitle';
   const barToggle = node('button', 'Thu gọn', 'feature-bar-toggle');
@@ -151,12 +150,34 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   const legend = node('p', '', 'map-reading-legend'); legend.id = 'mapInterpolationReading'; legend.setAttribute('role', 'status');
   legend.addEventListener('click', () => { legendExpanded = !legendExpanded; legend.classList.toggle('is-expanded', legendExpanded); syncReading(); });
   const scale = node('div', undefined, 'map-ec-scale');
-  const scaleTitle = node('small', 'Đường sông: Độ mặn (g/L)');
-  const scaleTicks = node('span', '0 · 1 · 4 · 6 · ≥8', 'map-ec-gradient');
-  scale.append(scaleTitle, scaleTicks, node('small', '● Trạm: xanh / vàng / đỏ theo ngưỡng cảnh báo'));
+  const scaleTitle = node('small', 'Độ mặn (g/L)');
+  const scaleLevels = ['safe', 'caution', 'risk'].map(level => node('small', '', `scale-level scale-${level}`));
+  const scaleNote = node('small', '', 'scale-note');
+  scale.append(scaleTitle, ...scaleLevels, scaleNote);
+  const thresholdGroup = node('div', undefined, 'threshold-buttons'); thresholdGroup.setAttribute('role', 'group'); thresholdGroup.setAttribute('aria-label', 'Chọn ngưỡng mặn');
+  thresholdGroup.append(node('strong', 'Chọn ngưỡng mặn'));
+  const thresholdButtons = Object.entries(PRESET_INFO).map(([id, info]) => {
+    const button = node('button'); button.type = 'button'; button.dataset.preset = id;
+    button.append(node('span', info.label), node('small', info.hint));
+    button.addEventListener('click', () => {
+      const select = doc.getElementById('simulationThresholdPreset');
+      select.value = id; select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    thresholdGroup.append(button); return button;
+  });
+  function syncThresholds() {
+    const open = Number(doc.getElementById('simulationOpenBelow')?.value), close = Number(doc.getElementById('simulationCloseAbove')?.value);
+    const id = presetFor(open, close), ec = active === 'ec', unitText = ec ? ' mS/m' : ' g/L';
+    const value = mark => (ec ? mark : mark * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+    const levels = id && !ec ? PRESET_INFO[id].levels : [`Dưới ${value(open)}${unitText}`, `${value(open)} đến ${value(close)}${unitText}`, `Từ ${value(close)}${unitText}`];
+    for (const button of thresholdButtons) button.setAttribute('aria-pressed', String(button.dataset.preset === id));
+    scaleLevels.forEach((line, index) => { line.textContent = levels[index]; });
+    scaleNote.textContent = id ? PRESET_INFO[id].note : '';
+    ['legendSafe', 'legendCaution', 'legendRisk'].forEach((target, index) => { const element = doc.getElementById(target); if (element) element.textContent = `${['Xanh', 'Vàng', 'Đỏ'][index]}: ${levels[index]}`; });
+  }
   const findGate = node('button', 'Tìm cống / công trình'); findGate.type = 'button';
   findGate.addEventListener('click', () => window.dispatchEvent(new CustomEvent('workspace:gate-panel')));
-  barBody.append(chips, modeLabel, stationLabel, scopeGroup, toggles, more);
+  barBody.append(chips, modeLabel, stationLabel, thresholdGroup, scopeGroup, toggles, more);
   bar.append(barHead, barBody);
   scene.append(legend, scale);
 
@@ -216,6 +237,9 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     control.addEventListener('change', () => { syncReading(); timeline.dispatchEvent(new CustomEvent('timeline:settings')); });
   }
   toggles.addEventListener('change', syncReading);
+  for (const id of ['simulationThresholdPreset', 'simulationOpenBelow', 'simulationCloseAbove']) {
+    for (const type of ['change', 'input']) doc.getElementById(id)?.addEventListener(type, () => queueMicrotask(syncThresholds));
+  }
   function syncReading() {
     const water = active === 'ec' || active === 'salinity', unit = active === 'salinity' ? 'salinity' : 'ec';
     modelSection.hidden = !water || !['model', 'combined'].includes(basis.value);
@@ -228,8 +252,9 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     scale.hidden = !water;
     legend.textContent = legendExpanded ? `${reading.label}. ${reading.detail}` : reading.label;
     legend.title = reading.detail;
-    scaleTitle.textContent = unit === 'salinity' ? 'Đường sông: Độ mặn (g/L)' : 'Đường sông: EC (mS/m)';
-    scaleTicks.textContent = unit === 'salinity' ? '0 · 1 · 4 · 6 · ≥8' : '0 · 156 · 625 · 938 · ≥1250';
+    scaleTitle.textContent = unit === 'salinity' ? 'Độ mặn (g/L)' : 'EC (mS/m)';
+    thresholdGroup.hidden = !water;
+    syncThresholds();
     const compactTitle = water ? `${quantityLabel(unit, frame)} · ${quantityUnit(unit)}` : buttons.get(active)?.textContent;
     const modeSuffix = frame && !frame.observation_date ? 'Bối cảnh tháng' : (basis.options[basis.selectedIndex]?.textContent || '');
     title.textContent = compactTitle;

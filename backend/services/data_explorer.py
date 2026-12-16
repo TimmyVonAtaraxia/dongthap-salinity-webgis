@@ -35,7 +35,7 @@ PRESETS = [
     },
     {
         'id': 'song_tien_all',
-        'label': 'Toàn bộ tuyến Sông Tiền có chainage (15 trạm)',
+        'label': 'Toàn bộ trạm dọc Sông Tiền',
         'station_ids': [],  # resolved dynamically from snapshot
     },
 ]
@@ -50,7 +50,9 @@ DATA_DICTIONARY = [
     {'key': 'lat', 'label_vi': 'Vĩ độ', 'unit': '°N', 'group': 'basic', 'source': 'WGS84', 'licence': 'Công khai', 'public': True, 'description': 'Vĩ độ trạm (WGS84).'},
     {'key': 'lon', 'label_vi': 'Kinh độ', 'unit': '°E', 'group': 'basic', 'source': 'WGS84', 'licence': 'Công khai', 'public': True, 'description': 'Kinh độ trạm (WGS84).'},
     {'key': 'resolution', 'label_vi': 'Độ phân giải', 'unit': '—', 'group': 'basic', 'source': 'Truy vấn', 'licence': 'Công khai', 'public': True, 'description': 'day (ngày), week (tuần), hoặc month (tháng).'},
-    {'key': 'salinity_obs_avg_g_l', 'label_vi': 'Độ mặn thực đo (TB)', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo trung bình trong mốc; để trống nếu ngày thiếu bản tin, tuyệt đối không bịa 0.'},
+    {'key': 'salinity_obs_avg_g_l', 'label_vi': 'Độ mặn đo', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo trung bình trong mốc; để trống nếu ngày thiếu bản tin, tuyệt đối không bịa 0.'},
+    {'key': 'salinity_obs_time', 'label_vi': 'Giờ đo', 'unit': '—', 'group': 'salinity', 'source': 'Theo nguồn', 'licence': 'Công khai', 'public': True, 'description': 'Giờ lấy mẫu theo kiểu số đo đã chọn.'},
+    {'key': 'salinity_obs_source', 'label_vi': 'Nguồn', 'unit': '—', 'group': 'salinity', 'source': 'Theo nguồn', 'licence': 'Công khai', 'public': True, 'description': 'Nơi công bố số liệu.'},
     {'key': 'salinity_obs_max_g_l', 'label_vi': 'Độ mặn thực đo (Max)', 'unit': 'g/L', 'group': 'salinity', 'source': 'Bản tin Tiền Giang / MRC / NCHMF / ODM', 'licence': 'Công khai (giá trị hiển thị)', 'public': True, 'description': 'Độ mặn thực đo cực đại trong mốc (ở mức ngày trùng với TB).'},
     {'key': 'ec_obs_avg_mS_m', 'label_vi': 'EC thực đo quy đổi (TB)', 'unit': 'mS/m', 'group': 'salinity', 'source': 'Quy đổi 0,0064 g/L trên 1 mS/m', 'licence': 'Công khai', 'public': True, 'description': 'Độ dẫn điện tương ứng từ độ mặn thực đo (1 g/L ≈ 156,25 mS/m).'},
     {'key': 'salinity_obs_days', 'label_vi': 'Số ngày có đo mặn', 'unit': 'ngày', 'group': 'salinity', 'source': 'Đếm số ngày thực đo', 'licence': 'Công khai', 'public': True, 'description': 'Số ngày thực sự có bản tin đo mặn trong mốc.'},
@@ -81,6 +83,44 @@ DATA_DICTIONARY = [
     {'key': 'q_kratie_m3_s', 'label_vi': 'Lưu lượng Kratie (nội bộ)', 'unit': 'm³/s', 'group': 'hydro_internal', 'source': 'MRC Kratie', 'licence': 'Nội bộ (cần đăng nhập)', 'public': False, 'description': 'Lưu lượng sông Mê Kông tại Kratie; chỉ hiển thị cho tài khoản nhân viên.'},
     {'key': 'wl_tanchau_m', 'label_vi': 'Mực nước Tân Châu (nội bộ)', 'unit': 'm', 'group': 'hydro_internal', 'source': 'MRC Tân Châu', 'licence': 'Nội bộ (cần đăng nhập)', 'public': False, 'description': 'Mực nước sông Tiền tại Tân Châu; chỉ hiển thị cho tài khoản nhân viên.'},
 ]
+
+
+# File headers and the one-sentence notes of the 'Ghi chú' sheet; other columns use the dictionary text.
+NOTES = {
+    'bucket_date': 'Ngày đo, giờ Việt Nam.',
+    'station_name': 'Nơi đo.',
+    'salinity_obs_avg_g_l': 'Số gam muối trong 1 lít nước; ô trống là không có số đo, không phải bằng 0.',
+    'salinity_obs_time': 'Giờ lấy mẫu theo nguồn.',
+    'salinity_obs_source': 'Nơi công bố số liệu.',
+}
+SOURCE_NAMES = (('tiengiang', 'Bản tin Tiền Giang'), ('nambo', 'Bản tin Nam Bộ'), ('nchmf', 'Bản tin Nam Bộ'), ('mrc', 'MRC'), ('odm', 'Open Development Mekong'), ('ria2', 'RIA2'), ('bulletins', 'Bản tin lưu trữ'), ('new_data_search', 'Tư liệu bổ sung 10/2026'), ('esia', 'Báo cáo ĐTM'))
+
+
+def source_name(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    names = [next((name for key, name in SOURCE_NAMES if key in part.lower()), part) for part in raw.split('; ')]
+    return '; '.join(dict.fromkeys(names))
+
+
+SHORT_HEADERS = {
+    'bucket_date': 'Ngày', 'station_name': 'Trạm', 'salinity_obs_avg_g_l': 'Độ mặn đo (g/L)', 'salinity_obs_time': 'Giờ đo',
+    'salinity_obs_source': 'Nguồn', 'ec_obs_avg_mS_m': 'EC (mS/m)', 'tide_max_peak_cm': 'Đỉnh triều (m)', 'precip_total_mm': 'Mưa (mm)',
+    'temp_avg_c': 'Nhiệt độ (°C)', 'tide_range_peak_cm': 'Biên độ triều (m)',
+    'rh_avg_pct': 'Độ ẩm (%)', 'et0_total_mm': 'Bốc hơi (mm)', 'wind_dir_deg': 'Hướng gió (°)', 'wind_speed_avg_ms': 'Tốc độ gió (m/s)',
+}
+
+
+def header(column: dict) -> str:
+    if column['key'] in SHORT_HEADERS:
+        return SHORT_HEADERS[column['key']]
+    unit = 'm' if column['key'].endswith('_cm') else column['unit']
+    return column['label_vi'] if unit in ('—', 'YYYY-MM-DD') else f"{column['label_vi']} ({unit})"
+
+
+def file_value(row: dict, key: str):
+    value = row.get(key)
+    return round(value / 100, 2) if key.endswith('_cm') and value is not None else value
 
 
 def _resolved_presets(stations_map: dict) -> list[dict]:
@@ -262,6 +302,8 @@ def query_dataset(
                 'lon': ds.get('lon'),
                 'resolution': resolution,
                 'salinity_obs_avg_g_l': obs_avg,
+                'salinity_obs_time': None if obs_avg is None or resolution != 'day' else ('07:00' if statistic == 'at_07h' else 'Cao nhất trong ngày'),
+                'salinity_obs_source': source_name(r.get('salinity_obs_source')),
                 'salinity_obs_max_g_l': obs_max,
                 'ec_obs_avg_mS_m': round(obs_avg / 0.0064, 1) if obs_avg is not None else None,
                 'salinity_obs_days': r['salinity_obs_days'],
@@ -361,77 +403,49 @@ def export_csv_bytes(payload: dict) -> bytes:
     cols = [c['key'] for c in payload['columns']]
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
-    writer.writerow(cols)
+    writer.writerow([header(c) for c in payload['columns']])
     for row in payload['rows']:
-        writer.writerow(['' if row.get(col) is None else row[col] for col in cols])
+        writer.writerow(['' if row.get(col) is None else file_value(row, col) for col in cols])
     return out.getvalue().encode('utf-8-sig')
 
 
 def export_xlsx_bytes(payload: dict) -> bytes:
     wb = Workbook()
     ws = wb.active
-    ws.title = 'Du_lieu_sach'
+    ws.title = 'Số liệu'
 
     cols = payload['columns']
     keys = [c['key'] for c in cols]
 
     header_fill = PatternFill(start_color='E6F4F1', end_color='E6F4F1', fill_type='solid')
     header_font = Font(bold=True, color='0F4C5C')
-    ws.append(keys)
+    ws.append([header(c) for c in cols])
     for cell in ws[1]:
         cell.fill = header_fill
         cell.font = header_font
         cell.alignment = Alignment(horizontal='center', vertical='center')
 
     for row in payload['rows']:
-        ws.append([row.get(k) for k in keys])
+        ws.append([file_value(row, k) for k in keys])
 
     ws.freeze_panes = 'A2'
     ws.auto_filter.ref = ws.dimensions
     for col_idx, col_meta in enumerate(cols, start=1):
         col_letter = ws.cell(row=1, column=col_idx).column_letter
-        width = max(len(col_meta['key']) + 3, 14)
-        if col_meta['key'] in ('station_name', 'branch', 'salinity_source_flag', 'meteo_source_flag'):
+        width = max(len(header(col_meta)) + 3, 14)
+        if col_meta['key'] in ('station_name', 'salinity_obs_source'):
             width = 24
         ws.column_dimensions[col_letter].width = min(width, 30)
 
-    # Sheet 2: Data dictionary & provenance metadata
-    ws2 = wb.create_sheet(title='Tu_dien_va_nguon')
-    meta_rows = [
-        ('Hệ thống', 'WebGIS Cảnh báo Xâm nhập mặn Đồng Tháp — Kho dữ liệu dùng chung'),
-        ('Các trạm đã lọc', ', '.join(payload['station_ids'])),
-        ('Khoảng thời gian', f"{payload['date_from']} đến {payload['date_to']}"),
-        ('Độ phân giải', payload['resolution']),
-        ('Kiểu đo mặn', payload['statistic']),
-        ('Bộ lọc dòng', payload['row_filter']),
-        ('Engine tổng hợp', payload['aggregation_engine']),
-        ('Số dòng xuất', payload['total_rows']),
-        ('Thời điểm xuất (UTC+7)', datetime.now(VN).strftime('%Y-%m-%d %H:%M:%S')),
-        ('Quy ước thiếu dữ liệu', 'Ô trống (NULL) ở cột thực đo = ngày không có bản tin đo mặn; tuyệt đối không điền 0 hoặc nội suy bịa số liệu.'),
-    ]
-    for label, val in meta_rows:
-        ws2.append([label, val])
-    for r in range(1, len(meta_rows) + 1):
-        ws2.cell(row=r, column=1).font = Font(bold=True)
-
-    ws2.append([])
-    dict_start = len(meta_rows) + 2
-    dict_headers = ['Tên cột (key)', 'Ý nghĩa tiếng Việt', 'Đơn vị', 'Nhóm', 'Nguồn gốc', 'Quyền công bố', 'Mô tả chi tiết']
-    ws2.append(dict_headers)
-    for cell in ws2[dict_start]:
+    ws2 = wb.create_sheet(title='Ghi chú')
+    ws2.append(['Cột', 'Nghĩa'])
+    for cell in ws2[1]:
         cell.fill = header_fill
         cell.font = header_font
-
     for c in cols:
-        ws2.append([c['key'], c['label_vi'], c['unit'], c['group'], c['source'], c['licence'], c['description']])
-
-    ws2.column_dimensions['A'].width = 24
-    ws2.column_dimensions['B'].width = 32
-    ws2.column_dimensions['C'].width = 14
-    ws2.column_dimensions['D'].width = 14
-    ws2.column_dimensions['E'].width = 32
-    ws2.column_dimensions['F'].width = 24
-    ws2.column_dimensions['G'].width = 56
+        ws2.append([header(c), NOTES.get(c['key'], c['description'])])
+    ws2.column_dimensions['A'].width = 30
+    ws2.column_dimensions['B'].width = 90
 
     buf = io.BytesIO()
     wb.save(buf)

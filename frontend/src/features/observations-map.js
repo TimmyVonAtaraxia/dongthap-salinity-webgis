@@ -37,7 +37,7 @@ import { todayIso } from '../shared/day-label.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { getCurrentRole } from '../auth/auth-service.js';
 import { ROLE_PUBLIC } from '../auth/auth-roles.js';
-import { stationReading, popupGroups, quantityLabel, frameMoment, stationPageUrl, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, formatMonthlyLatestHeader, splitStationPickerGroups, isPresentationStation, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
+import { stationReading, quantityLabel, frameMoment, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, splitStationPickerGroups, isPresentationStation, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -391,18 +391,10 @@ export function createResearchMap(target, { onSelect, onTileError }) {
   scene?.append(readingCard);
   let readingStation = null;
   let readingRequestId = 0;
-  const allCache = new Map();
   let pendingDock = null;
   let stationDock = {
     show(id, viewedDay, options) { pendingDock = { id, viewedDay, options }; },
   };
-  function formatLatestPopupValue(item) {
-    if (item.status !== 'AVAILABLE' || !Number.isFinite(item.value)) {
-      return item.status === 'WITHHELD' ? 'Nội bộ (cần đăng nhập)' : 'Chưa có số liệu';
-    }
-    const v = item.unit === 'g/L' ? fmtSalinity(Number(item.value)) : item.unit === 'mS/m' ? fmtEc(Number(item.value)) : Number(item.value).toLocaleString('vi-VN', { maximumFractionDigits: 2 });
-    return `${v} ${item.unit || ''}`.trim();
-  }
   function readStation(station, move = false) {
     if (!station) return;
     const gp = scene?.querySelector('.gate-review-panel'); if (gp) gp.hidden = true;
@@ -431,17 +423,11 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     });
     const headRow = node('div', undefined, 'map-reading-head');
     headRow.append(node('h3', r.name), close);
-    const history = node('button', 'Xem chi tiết & chuỗi liên tục ↓', 'map-history-button'); history.type = 'button';
-    history.addEventListener('click', () => stationDock.show(station.station_id, frame?.observation_date, { scroll: true }));
-    const openPage = node('a', 'Mở trang trạm ↗', 'map-station-link');
-    openPage.href = stationPageUrl(station.station_id, frame?.observation_date);
-    openPage.target = '_blank'; openPage.rel = 'noopener';
     const openExplorer = node('button', 'Mở trong Kho dữ liệu', 'map-station-link'); openExplorer.type = 'button';
     openExplorer.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: station.station_id } }));
     });
     const actionsRow = node('div', undefined, 'map-reading-actions');
-    actionsRow.append(openPage);
     if (getCurrentRole() !== ROLE_PUBLIC) actionsRow.append(openExplorer);
     const valueLine = node('div', undefined, 'map-reading-line');
     const badge = r.label && frame?.observation_date ? node('span', r.label, 'map-reading-badge') : null;
@@ -449,74 +435,30 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const timeLine = node('p', frame?.observation_date ? r.time : `Chế độ bối cảnh tháng ${frame?.year_month || ''} · hiển thị số đo gần nhất & thời tiết hiện tại`);
     valueLine.append(valueStrong, ...(badge ? [badge] : []));
     valueLine.title = r.tooltip;
-    const metaParts = [];
-    if (station.chainage_km != null) metaParts.push(`Vị trí tuyến: ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km từ cửa sông`);
-    if (station.branch) metaParts.push(station.branch);
-    const metaLine = metaParts.length ? node('p', metaParts.join(' · '), 'subtle') : null;
-    const box = node('div', 'Đang đọc độ mặn, RF, triều & khí tượng…', 'map-reading-all');
     const level = Number.isFinite(r.row?.ec_mS_m) ? ecWarningLevel(r.row.ec_mS_m, frame?.thresholds) : 'unknown';
     valueStrong.dataset.level = level;
     const charts = createStationDrawer({
       api: workspaceAPI, stationId: station.station_id, anchor: frame?.observation_date || todayIso(),
       statistic: seriesStatisticForObservationType(frame?.observation_type) || 'at_07h',
-      internal: getCurrentRole() !== ROLE_PUBLIC, unit: displayUnit,
+      internal: getCurrentRole() !== ROLE_PUBLIC,
+      marks: [frame?.thresholds?.open_below_ec_ms_m, frame?.thresholds?.close_at_or_above_ec_ms_m]
+        .filter(Number.isFinite).map(ec => ec * 0.0064),
       level: salinity => ecWarningLevel(salinity / 0.0064, frame?.thresholds),
     });
-    const allValues = node('details', undefined, 'drawer-all'); allValues.append(node('summary', 'Tất cả số liệu'),
-      ...(metaLine ? [metaLine] : []), ...(r.note ? [node('p', r.note)] : []), box, history);
-    const place_line = [station.branch, station.chainage_km != null ? `${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km từ cửa sông` : null].filter(Boolean).join(' · ');
-    // With a chosen day the card below shows measured and forecast side by side; the monthly context keeps its single line.
+    const place_line = [station.branch, station.chainage_km != null ? `cách biển ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` : null].filter(Boolean).join(', ');
+    // With a chosen day the card shows one big number; the monthly context keeps its single line.
     readingCard.replaceChildren(headRow, ...(place_line ? [node('p', place_line, 'subtle')] : []), ...(frame?.observation_date ? [] : [valueLine, timeLine]),
-      charts, actionsRow, allValues,
-      ...(r.row?.converted_from_g_l && displayUnit === 'ec' ? [node('small', 'EC ước tính từ độ mặn theo hệ số 0,0064 g/L trên 1 mS/m; không phải phép đo EC trực tiếp.')] : []));
+      charts, ...(actionsRow.childElementCount ? [actionsRow] : []));
     readingCard.scrollTop = 0;
     stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
-    const day = frame?.observation_date;
-    const authTag = sessionStorage.getItem('webgis.access_token') ? 'in' : 'out';
-    if (day && station.station_id) {
-      const statistic = seriesStatisticForObservationType(frame?.observation_type);
-      const key = `${station.station_id}|${day}|${statistic}|${authTag}`;
-      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/series?${new URLSearchParams({ vars: 'all', date_from: day, date_to: day, resolution: 'day', statistic })}`, { timeoutMs: 60_000 });
-      allCache.set(key, loaded);
-      loaded.then(result => {
-        if (readingStation !== station || reqId !== readingRequestId) return;
-        const groups = popupGroups(result, r.row?.value_withheld ? null : r.row?.ec_mS_m, { row: r.row, frame, unit: displayUnit, source: r.source });
-        if (!groups.length) { box.textContent = 'Chưa có số liệu nào của trạm cho ngày này.'; return; }
-        box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.rows.map(row => {
-          const line = node('div', undefined, 'map-reading-row'); line.append(node('span', row.label), node('strong', row.text));
-          if (row.source) line.title = row.source;
-          return line;
-        })]));
-      }).catch(error => { allCache.delete(key); if (readingStation === station && reqId === readingRequestId) box.textContent = `Chưa đọc được các đại lượng: ${error.message}`; });
-    } else if (station.station_id) {
-      const key = `${station.station_id}|latest|${authTag}`;
-      const loaded = allCache.get(key) || workspaceAPI(`/station-research/stations/${encodeURIComponent(station.station_id)}/latest`, { timeoutMs: 60_000 });
-      allCache.set(key, loaded);
-      loaded.then(latest => {
-        if (readingStation !== station || reqId !== readingRequestId) return;
-        const header = formatMonthlyLatestHeader(latest, displayUnit);
-        valueStrong.textContent = header.value;
-        valueStrong.dataset.level = 'unknown';
-        if (header.time) timeLine.textContent = header.time;
-        valueLine.querySelector('.map-reading-badge')?.remove();
-        if (header.badge) valueLine.append(node('span', header.badge, 'map-reading-badge'));
-        const groups = latest.groups || [];
-        if (!groups.length) { box.textContent = 'Chưa có số liệu tổng hợp.'; return; }
-        box.replaceChildren(...groups.flatMap(g => [node('h4', g.label), ...g.items.map(item => {
-          const line = node('div', undefined, 'map-reading-row');
-          line.append(node('span', item.label), node('strong', formatLatestPopupValue(item)));
-          if (item.source || item.time) line.title = `${item.time || ''} · ${item.source || ''}`.trim();
-          return line;
-        })]));
-      }).catch(error => { allCache.delete(key); if (readingStation === station && reqId === readingRequestId) box.textContent = `Chưa đọc được số liệu tổng hợp: ${error.message}`; });
-    }
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
     const place = station.location || station.display_location;
     if (move && place) map.getView().animate({ center: fromLonLat([place.lon, place.lat]), zoom: Math.max(11.5, map.getView().getZoom()), duration: 350 });
   }
   stationResearch.ready?.then(() => {
     const catalogStations = stationResearch.getStations();
-    stationDock = createStationDock(document.getElementById('stationDock'), catalogStations);
+    const dockHost = document.getElementById('stationDock');
+    if (dockHost) stationDock = createStationDock(dockHost, catalogStations);
     if (pendingDock) {
       stationDock.show(pendingDock.id, pendingDock.viewedDay, pendingDock.options);
       pendingDock = null;
@@ -751,7 +693,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const fitNote = estuaryFitNote(frame);
     if (fitNote) add('p', fitNote, 'inspect-context-note');
     if (river.distanceKm > 12) add('p', 'Điểm chọn cách trục sông trên 12 km. Nước nội đồng còn phụ thuộc kênh nhánh và vận hành cống; cần đo trực tiếp tại vị trí sử dụng.', 'inspect-distance-warning');
-    add('h4', displayUnit === 'salinity' ? 'Đối chiếu ngưỡng theo cây trồng' : 'Đối chiếu ngưỡng EC theo cây trồng');
+    add('h4', displayUnit === 'salinity' ? 'Ngưỡng mặn theo cây trồng' : 'Ngưỡng EC theo cây trồng');
     const formatThreshold = ec => displayUnit === 'salinity'
       ? `${(Number(ec) * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} g/L`
       : `${Number(ec).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} mS/m`;
@@ -1017,6 +959,16 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     },
     select(code) { selected = code; stations.changed(); },
     fit: fitMap,
+    focusArea(lonLatPoints) {
+      if (!lonLatPoints?.length || !ensureMapMounted()) return;
+      const extent = new Point(fromLonLat(lonLatPoints[0])).getExtent();
+      for (const point of lonLatPoints) {
+        const [x, y] = fromLonLat(point);
+        extent[0] = Math.min(extent[0], x); extent[1] = Math.min(extent[1], y);
+        extent[2] = Math.max(extent[2], x); extent[3] = Math.max(extent[3], y);
+      }
+      map.getView().fit(extent, { padding: [60, 40, 90, 40], maxZoom: 12, duration: 300 });
+    },
     setBase(value) {
       baseVisible = Boolean(value);
       base.setVisible(baseVisible);

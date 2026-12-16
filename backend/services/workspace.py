@@ -133,6 +133,19 @@ def boundaries():
     )
 
 
+def communes():
+    """Commune names and their bounding boxes, for the map's search box."""
+    path = ROOT / 'data/spatial/boundaries/dong_thap_communes_34.geojson'
+    items = []
+    for feature in store.read_json(path)['features'] if path.is_file() else []:
+        props, geometry = feature['properties'], feature['geometry']
+        polygons = geometry['coordinates'] if geometry['type'] == 'MultiPolygon' else [geometry['coordinates']]
+        points = [point for polygon in polygons for point in polygon[0]]
+        xs, ys = [p[0] for p in points], [p[1] for p in points]
+        items.append(dict(name=props.get('ten_xa'), points=[[min(xs), min(ys)], [max(xs), max(ys)]]))
+    return dict(items=[item for item in items if item['name']])
+
+
 def gates():
     return dict(
         items=load_bundle()['gates'],

@@ -45,13 +45,13 @@ test('server agreement permits export and a mismatch blocks it', async t => {
   const h = harness(t); h.select(); h.fill(); h.app.evaluate();
   await new Promise(resolve => setImmediate(resolve));
   assert.match(h.id('gateIntakeServerStatus').textContent, /cùng kết quả/);
-  assert.equal(h.all().find(item => item.textContent === 'Tải bảng kiểm tra JSON ↓').disabled, false);
+  assert.equal(h.all().find(item => item.textContent === 'Tải bảng kiểm tra ↓').disabled, false);
   h.app.destroy();
   const mismatch = harness(t, async () => ({ status: 'NOT_SUITABLE', criteriaChecks: [] }));
   mismatch.select(); mismatch.fill(); mismatch.app.evaluate();
   await new Promise(resolve => setImmediate(resolve));
   assert.match(mismatch.id('gateIntakeServerStatus').textContent, /Kết quả khác nhau/);
-  assert.equal(mismatch.all().find(item => item.textContent === 'Tải bảng kiểm tra JSON ↓').disabled, true);
+  assert.equal(mismatch.all().find(item => item.textContent === 'Tải bảng kiểm tra ↓').disabled, true);
 });
 
 test('server evaluation time replaces a stale local eligibility result', async t => {
@@ -69,12 +69,12 @@ test('server evaluation time replaces a stale local eligibility result', async t
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.app.getResult().status, 'INSUFFICIENT_OR_EXPIRED_DATA');
   assert.equal(h.id('gateIntakeConclusion').dataset.status, 'INSUFFICIENT_OR_EXPIRED_DATA');
-  assert.equal(h.all().find(item => item.textContent === 'Tải bảng kiểm tra JSON ↓').disabled, false);
+  assert.equal(h.all().find(item => item.textContent === 'Tải bảng kiểm tra ↓').disabled, false);
 });
 
 test('new screening shows distinct forecast and field sections with independent empty measurements', t => {
   const h = harness(t); h.select();
-  assert.match(h.host.textContent, /Phần A/); assert.match(h.host.textContent, /Phần B/);
+  assert.match(h.host.textContent, /Thông tin cống/); assert.match(h.host.textContent, /Nhập số đo/);
   h.app.setForecastContext({ mythoEc: 200, mythuanEc: 190, tanchauEc: 180, sourceModel: 'RF_compact', targetMonth: '2026-11' });
   h.app.setSpatialFrame({ gates: [{ gate_code: 'A', chainage_km: 60, simulated_outside_ec_mS_m: 99 }] });
   assert.equal(h.control('exteriorEcMsM').value, '');
@@ -173,17 +173,14 @@ test('original spatial frame projects gate forecast and can activate vigilance w
   assert.equal(h.app.getResult().status, 'INSUFFICIENT_OR_EXPIRED_DATA');
   assert.match(h.id('gateIntakeForecastSummary').textContent, /vị trí chiếu của cống: 140/);
 });
-test('guest can evaluate measurements without profile editor, criteria or JSON export', async t => {
-  const h = harness(t, payload => Promise.resolve({ status: evaluateGateIntakeCondition(
-    payload.measurement, payload.profile, payload.forecast_context, payload.now_iso).status }), 'PUBLIC');
+test('guests get the same screening tools as staff', async t => {
+  const h = harness(t, undefined, 'PUBLIC');
   h.select(); h.fill(); h.app.evaluate();
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(h.id('gateIntakeConclusion').textContent, /Đề nghị xem xét lấy nước/);
-  assert.equal(h.id('gateIntakeCriteria'), undefined);
-  assert.equal(h.id('gateIntakeExpiry'), undefined);
-  assert.equal(h.all().some(item => item.textContent === 'Tải bảng kiểm tra JSON ↓'), false);
-  assert.equal(h.all().some(item => item.textContent.includes('Ngưỡng kiểm tra (nâng cao)')), false);
-  assert.match(h.id('gateIntakeServerStatus').textContent, /đối chiếu kết luận/);
+  assert.ok(h.id('gateIntakeCriteria'));
+  assert.ok(h.all().some(item => item.textContent === 'Tải bảng kiểm tra ↓'));
+  assert.ok(h.all().some(item => item.textContent.includes('Ngưỡng kiểm tra (nâng cao)')));
+  assert.match(h.id('gateIntakeServerStatus').textContent, /cùng kết quả/);
 });
 
 test('RuleProfile loads daily P90 reference lazily on toggle, updates p90Threshold and evaluates with custom profile', async t => {

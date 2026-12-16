@@ -43,7 +43,7 @@ test('segment labels state interpolation, outside-domain and insufficient anchor
 
 test('legend lists source, method, type, anchors, spacing, coordinate quality and policy', () => {
   const text = strictLegendItems(strictFrame()).join('\n');
-  for (const pattern of [/tiengiang_dry_bulletins_20261129/, /LINEAR/, /chờ benchmark/i, /max hai đỉnh/i,
+  for (const pattern of [/tiengiang_dry_bulletins_20261129/, /LINEAR/, /chờ benchmark/i, /cao nhất trong ngày/i,
     /2 neo/, /10,34 km/, /APPROXIMATE/, /VERIFIED/, /RESEARCH/, /không phải lớp đã xác minh đầy đủ/,
     /quy đổi từ g\/L/, /ngoài miền nội suy/]) assert.match(text, pattern);
   const strict = strictLegendItems(strictFrame({ anchor_policy: 'STRICT', layer_fully_verified: true, policy_label: 'STRICT · ...' })).join('\n');

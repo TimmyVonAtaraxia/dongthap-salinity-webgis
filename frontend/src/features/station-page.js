@@ -711,7 +711,7 @@ function chartBlock(result) {
 
 function explorerSection(info) {
   const details = node('details', undefined, 'st-explorer-details');
-  details.append(node('summary', 'Trình khám phá từng biến riêng lẻ & xuất CSV dạng dọc (nâng cao)'));
+  details.append(node('summary', 'Trình khám phá từng biến riêng lẻ (nâng cao)'));
   const start = requestedDay ? defaultRange(requestedDay) : defaultRange(info.station.last || new Date().toISOString().slice(0, 10));
   const statOpts = statisticOptions(info);
   const state = { from: start.date_from, to: start.date_to, resolution: 'auto', statistic: statOpts[0][0], vars: new Set(['salinity']), last: null };
@@ -739,7 +739,7 @@ function explorerSection(info) {
     picks.append(box);
   }
   const isStaff = Boolean(getCurrentUser());
-  const download = node('button', 'Tải CSV dọc'); download.type = 'button';
+  const download = node('button', 'Tải CSV dọc'); download.type = 'button'; download.hidden = true;
   const status = node('p', '', 'station-small'); status.setAttribute('role', 'status');
   const output = node('div');
   details.append(controls, picks, Object.assign(node('div', undefined, 'station-actions'), {}), status, output);
@@ -1043,16 +1043,8 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     if (standalone) location.href = '/workspace.html#data-explorer';
     else window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: stationId } }));
   });
-  const tienBtn = node('button', 'Phân tích tuyến Sông Tiền ↗', 'st-preset-btn'); tienBtn.type = 'button';
-  tienBtn.addEventListener('click', () => {
-    if (standalone) location.href = '/workspace.html#tien-analysis';
-    else {
-      location.hash = '#tien-analysis';
-      document.getElementById('tien-analysis')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  });
-  if (isStaffPanel) rightTools.append(csvBtn, explorerBtn, tienBtn);
-  else rightTools.append(node('span', 'Quan sát công khai · đăng nhập cán bộ để tải CSV / mở Kho dữ liệu', 'station-small'));
+  if (isStaffPanel) rightTools.append(explorerBtn);
+  else rightTools.append(node('span', 'Quan sát công khai · đăng nhập cán bộ để mở Kho dữ liệu', 'station-small'));
   toolbar.append(leftTools, rightTools);
 
   const summaryBar = node('div', undefined, 'st-summary-bar');
