@@ -35,6 +35,8 @@ def windows(frame, train_end, validation_end):
 
 
 def fit(train, columns, params, seed=42, max_features=1 / 3, jobs=-1):
+    if 'own_missing' in train.columns:
+        train = train[train['own_missing'] == 0]
     if 'scenario' in train.columns and (train['scenario'] == 'NATURAL').all():
         sizes = train.groupby(['station_id', 'h']).y.transform('size').to_numpy()
     else:
@@ -49,7 +51,7 @@ def fit(train, columns, params, seed=42, max_features=1 / 3, jobs=-1):
 
 
 def predict(model, frame, columns):
-    return np.maximum(0., model.predict(frame[columns].to_numpy(float)) + anchor(frame))
+    return np.clip(model.predict(frame[columns].to_numpy(float)) + anchor(frame), 0., 35.)
 
 
 def errors(frame, predictions):
@@ -105,8 +107,9 @@ def main():
     score = score[(score.scenario == 'NATURAL') & score.persistence.notna()]
     model = fit(train, columns, params)
     trial_vals = predict(model, score, columns)
-    now = np.maximum(0., current['models'][0].predict(score[columns].to_numpy(float)) + anchor(score))
-    result = dict(train_rows=len(train), scored_rows=len(score), stations=int(score.station_id.nunique()),
+    now = np.clip(current['models'][0].predict(score[columns].to_numpy(float)) + anchor(score), 0., 35.)
+    result = dict(serving_run_id=manifest.get('run_id'), serving_version=manifest.get('version'),
+                  train_rows=len(train), scored_rows=len(score), stations=int(score.station_id.nunique()),
                   train_end=settings['train_end']['h07'], validation_end=settings['validation_end']['h07'],
                   errors=errors(score, dict(trial=trial_vals, serving=now,
                                             persistence=score.persistence.to_numpy(float))),

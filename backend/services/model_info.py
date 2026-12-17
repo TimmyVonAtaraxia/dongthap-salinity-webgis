@@ -5,14 +5,19 @@ writes into the serving run and nothing here can replace the serving model.
 """
 from __future__ import annotations
 
+import csv
+import gzip
 import hashlib
 import json
+import math
 import subprocess
 import sys
 import threading
 import time
+from collections import defaultdict
 from datetime import datetime, timezone
 from functools import lru_cache
+from pathlib import Path
 
 from backend.paths import DATA_ROOT, REPO_ROOT
 from backend.services import live_bulletins, station_research, trained_daily
@@ -140,10 +145,136 @@ def serving_run():
     return folder, manifest, artifact
 
 
+@lru_cache(maxsize=4)
+def _test_miss_summary(folder_str: str, manifest_json: str, kind: str = 'h07', family: str = 'RF') -> dict:
+    manifest = json.loads(manifest_json)
+    name = f'evaluation_{kind}_{family}.csv.gz'
+    checksum = manifest.get('files', {}).get(name)
+    if not checksum:
+        return {}
+    raw = (Path(folder_str) / name).read_bytes()
+    if hashlib.sha256(raw).hexdigest() != checksum:
+        raise ValueError('Evaluation checksum mismatch')
+
+    gates = trained_daily._gate_table(folder_str, manifest_json, kind, family)
+    reader = csv.reader(gzip.decompress(raw).decode('utf-8').splitlines())
+    header = next(reader, None)
+    if not header:
+        return {}
+    col = {k: i for i, k in enumerate(header)}
+    i_scen, i_pers = col['scenario'], col['persistence']
+    i_h, i_sid, i_pred, i_y = col['h'], col['station_id'], col['pred'], col['y']
+
+    n = 0
+    err_m = err_p = err_eff = 0.0
+    t1 = [0, 0, 0, 0, 0]   # n_ge, miss_m, miss_p, n_lt, fa_m
+    t4 = [0, 0, 0, 0, 0]
+    eff_miss1 = eff_miss4 = 0
+    by_h = defaultdict(lambda: [0, 0, 0, 0, 0, 0])   # n1, mm1, mp1, n4, mm4, mp4
+
+    for row in reader:
+        if row[i_scen] != 'NATURAL' or not row[i_pers]:
+            continue
+        pers, y_val, pred = float(row[i_pers]), float(row[i_y]), float(row[i_pred])
+        if not (math.isfinite(pers) and math.isfinite(y_val) and math.isfinite(pred)):
+            continue
+        h_int = int(row[i_h])
+        sid = row[i_sid]
+        n += 1
+        err_m += abs(pred - y_val)
+        err_p += abs(pers - y_val)
+        eff = pred if (gates.get((h_int, sid)) or {}).get('use_model') else pers
+        err_eff += abs(eff - y_val)
+
+        hb = by_h[h_int]
+        if y_val >= 1.0:
+            t1[0] += 1
+            t1[1] += int(pred < 1.0)
+            t1[2] += int(pers < 1.0)
+            eff_miss1 += int(eff < 1.0)
+            hb[0] += 1
+            hb[1] += int(pred < 1.0)
+            hb[2] += int(pers < 1.0)
+        else:
+            t1[3] += 1
+            t1[4] += int(pred >= 1.0)
+
+        if y_val >= 4.0:
+            t4[0] += 1
+            t4[1] += int(pred < 4.0)
+            t4[2] += int(pers < 4.0)
+            eff_miss4 += int(eff < 4.0)
+            hb[3] += 1
+            hb[4] += int(pred < 4.0)
+            hb[5] += int(pers < 4.0)
+        else:
+            t4[3] += 1
+            t4[4] += int(pred >= 4.0)
+
+    def _pct(num: int, den: int) -> float | None:
+        return round(num / den * 100.0, 1) if den > 0 else None
+
+    def _thr_dict(acc: list[int]) -> dict:
+        n_ge, miss_m, miss_p, n_lt, fa_m = acc
+        return dict(
+            n_ge=n_ge,
+            model_missed=miss_m,
+            model_fnr_pct=_pct(miss_m, n_ge),
+            persistence_missed=miss_p,
+            persistence_fnr_pct=_pct(miss_p, n_ge),
+            n_lt=n_lt,
+            model_false_alarm=fa_m,
+            model_far_pct=_pct(fa_m, n_lt),
+        )
+
+    total_pairs = len(gates)
+    passed_pairs = sum(1 for g in gates.values() if g.get('use_model'))
+    not_better_mae_pairs = sum(1 for g in gates.values() if g.get('reason') == 'NOT_BETTER_THAN_PERSISTENCE')
+    more_missed_4_pairs = sum(1 for g in gates.values() if g.get('reason') == 'MORE_MISSED_ALERTS')
+    too_few_pairs = sum(1 for g in gates.values() if g.get('reason') == 'TOO_FEW_TEST_PAIRS')
+
+    return dict(
+        n=n,
+        mae_micro=round(err_m / n, 3) if n else None,
+        persistence_mae_micro=round(err_p / n, 3) if n else None,
+        thr_1=_thr_dict(t1),
+        thr_4=_thr_dict(t4),
+        served_gated=dict(
+            passed_pairs=passed_pairs,
+            total_pairs=total_pairs,
+            not_better_mae_pairs=not_better_mae_pairs,
+            more_missed_4_pairs=more_missed_4_pairs,
+            too_few_pairs=too_few_pairs,
+            mae_micro=round(err_eff / n, 3) if n else None,
+            miss1_count=eff_miss1,
+            miss1_fnr_pct=_pct(eff_miss1, t1[0]),
+            miss4_count=eff_miss4,
+            miss4_fnr_pct=_pct(eff_miss4, t4[0]),
+        ),
+        by_h={
+            h_val: dict(
+                n_ge_1=hb[0],
+                model_missed_1=hb[1],
+                persistence_missed_1=hb[2],
+                model_fnr1_pct=_pct(hb[1], hb[0]),
+                persistence_fnr1_pct=_pct(hb[2], hb[0]),
+                n_ge_4=hb[3],
+                model_missed_4=hb[4],
+                persistence_missed_4=hb[5],
+                model_fnr4_pct=_pct(hb[4], hb[3]),
+                persistence_fnr4_pct=_pct(hb[5], hb[3]),
+            )
+            for h_val, hb in sorted(by_h.items())
+        },
+    )
+
+
 def info():
     folder, manifest, artifact = serving_run()
     settings = manifest['settings']
-    paired = trained_daily._paired_for(str(folder), json.dumps(manifest), 'h07', 'RF')
+    manifest_json = json.dumps(manifest)
+    paired = trained_daily._paired_for(str(folder), manifest_json, 'h07', 'RF')
+    miss = _test_miss_summary(str(folder), manifest_json, 'h07', 'RF')
     names = station_research.snapshot()['stations']
     import pandas as pd
     scored = pd.read_csv(folder / 'evaluation_h07_RF.csv.gz', usecols=['station_id', 'h', 'scenario'])
@@ -160,6 +291,7 @@ def info():
     except Exception:
         last_forecast_date = trained_daily.today().isoformat()
         last_collected_at_utc = None
+    miss_by_h = miss.get('by_h') or {}
     return dict(
         run_id=manifest['run_id'], version=manifest['version'], architecture=settings.get('architecture'),
         trained_at=settings['created_at'], model_sha256=artifact['sha256'],
@@ -169,8 +301,10 @@ def info():
         last_collected_at_utc=last_collected_at_utc,
         feature_count=feature_count,
         features=features,
-        test_errors=[dict(h=h, n=v['n'], stations=v['stations'], model_mae=round(v['model_macro_MAE'], 3),
-                          persistence_mae=round(v['persistence_macro_MAE'], 3)) for h, v in sorted(paired.items())],
+        miss_summary=miss,
+        test_errors=[dict(h=h, n=v['n'], stations=v['stations'], model_mae=round(v['model_mae'] if 'model_mae' in v else v['model_macro_MAE'], 3),
+                          persistence_mae=round(v['persistence_mae'] if 'persistence_mae' in v else v['persistence_macro_MAE'], 3),
+                          **(miss_by_h.get(h) or {})) for h, v in sorted(paired.items())],
         stations=[dict(id=u, name=(names.get(u) or {}).get('name') or u) for u in stations],
         ranges=RANGES, limit_seconds=LIMIT_SECONDS)
 
@@ -193,12 +327,29 @@ def status():
             if process.poll() is not None:
                 _running = None
         running = _running[1] if _running else None
+    try:
+        _, manifest, _ = serving_run()
+    except Exception:
+        manifest = {}
+    serving_id = manifest.get('run_id')
+    settings = manifest.get('settings') or {}
+    serving_train_end = (settings.get('train_end') or {}).get('h07')
+    serving_val_end = (settings.get('validation_end') or {}).get('h07')
     last = None
     for folder in sorted(LAB.glob('*'), reverse=True) if LAB.is_dir() else []:
         if folder.name == running:
             continue
         params, result = _read(folder / 'params.json'), _read(folder / 'result.json')
         if params:
+            if serving_id and result:
+                res_serving_id = result.get('serving_run_id')
+                if res_serving_id and res_serving_id != serving_id:
+                    continue
+                if not res_serving_id and (
+                    result.get('train_end') != serving_train_end
+                    or result.get('validation_end') != serving_val_end
+                ):
+                    continue
             last = dict(run_id=folder.name, parameters=params, result=result,
                         failed=None if result else 'Lượt chạy không hoàn tất.')
             break

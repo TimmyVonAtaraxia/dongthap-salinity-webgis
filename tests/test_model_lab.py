@@ -67,6 +67,36 @@ class ModelLabTests(unittest.TestCase):
             self.assertEqual(info['feature_count'], 61)
         self.assertTrue(len(info['features']) >= 20)
         self.assertIn('last_forecast_date', info)
+        miss = info.get('miss_summary') or {}
+        self.assertIn('thr_1', miss)
+        self.assertIn('thr_4', miss)
+        self.assertIn('served_gated', miss)
+        self.assertTrue(info['test_errors'])
+        self.assertIn('model_fnr1_pct', info['test_errors'][0])
+        self.assertIn('model_fnr4_pct', info['test_errors'][0])
+
+    def test_status_filters_out_stale_lab_runs_from_older_serving_versions(self):
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch.object(model_info, 'LAB', Path(folder)), \
+             mock.patch.object(model_info, '_running', None), \
+             mock.patch.object(model_info, 'serving_run', return_value=(
+                 Path(folder),
+                 {'run_id': 'V3_RUN', 'settings': {'train_end': {'h07': '2025-07-01'}, 'validation_end': {'h07': '2026-01-01'}}},
+                 {},
+             )):
+            stale_dir = Path(folder) / '20261217T171114877003Z'
+            stale_dir.mkdir()
+            (stale_dir / 'params.json').write_text(json.dumps({'trees': 500}), encoding='utf-8')
+            (stale_dir / 'result.json').write_text(json.dumps({'train_end': '2025-04-01', 'validation_end': '2025-10-01'}), encoding='utf-8')
+            self.assertIsNone(model_info.status()['last'])
+
+            match_dir = Path(folder) / '20261218T010000000000Z'
+            match_dir.mkdir()
+            (match_dir / 'params.json').write_text(json.dumps({'trees': 300}), encoding='utf-8')
+            (match_dir / 'result.json').write_text(json.dumps({'serving_run_id': 'V3_RUN', 'train_end': '2025-07-01', 'validation_end': '2026-01-01'}), encoding='utf-8')
+            last = model_info.status()['last']
+            self.assertIsNotNone(last)
+            self.assertEqual(last['run_id'], '20261218T010000000000Z')
 
 
 if __name__ == '__main__':

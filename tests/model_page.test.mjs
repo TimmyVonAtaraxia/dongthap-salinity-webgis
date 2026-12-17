@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parameterRows, trialRows, trialOverlayChart } from '../frontend/src/features/model-page.js';
+import { parameterRows, trialRows, trialOverlayChart, testErrorRows } from '../frontend/src/features/model-page.js';
 
 test('parameters come from the manifest with their meaning', () => {
   const rows = parameterRows({ parameters: { trees: 500, max_depth: 10, min_leaf: 5, max_features: 1 / 3, seed: 42 },
@@ -30,4 +30,28 @@ test('trialOverlayChart draws observed, serving, and trial lines', () => {
   const polylines = svg.children.filter(c => c.tagName === 'polyline');
   assert.equal(polylines.length, 3);
   assert.equal(polylines[2].attrs['stroke-dasharray'], '6 3');
+});
+
+test('testErrorRows formats model and persistence miss rates alongside MAE', () => {
+  const rows = testErrorRows({
+    test_errors: [
+      {
+        h: 1,
+        n: 2952,
+        stations: 21,
+        model_mae: 0.72,
+        persistence_mae: 0.56,
+        model_fnr1_pct: 2.1,
+        persistence_fnr1_pct: 7.0,
+        model_fnr4_pct: 13.3,
+        persistence_fnr4_pct: 12.7,
+      },
+      { h: 2, n: 2919, stations: 21, model_mae: 0.91, persistence_mae: 0.85 },
+    ],
+  });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0][5], '2,1% / 7,0%');
+  assert.equal(rows[0][6], '13,3% / 12,7%');
+  assert.equal(rows[1][5], '—');
+  assert.equal(rows[1][6], '—');
 });

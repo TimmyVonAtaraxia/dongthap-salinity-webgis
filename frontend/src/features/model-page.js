@@ -35,6 +35,67 @@ export function trialRows(result) {
   return [row('Bản chạy thử', result?.errors?.trial), row('Tham số đang dùng', result?.errors?.serving), row('Giữ số đo cuối', result?.errors?.persistence)];
 }
 
+const fmtPct = value => (Number.isFinite(value)
+  ? `${value.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+  : '—');
+
+export function testErrorRows(info) {
+  return (info?.test_errors || []).map(row => [
+    row.h,
+    row.n,
+    row.stations,
+    fmtSalinity(row.model_mae),
+    fmtSalinity(row.persistence_mae),
+    Number.isFinite(row.model_fnr1_pct) ? `${fmtPct(row.model_fnr1_pct)} / ${fmtPct(row.persistence_fnr1_pct)}` : '—',
+    Number.isFinite(row.model_fnr4_pct) ? `${fmtPct(row.model_fnr4_pct)} / ${fmtPct(row.persistence_fnr4_pct)}` : '—',
+  ]);
+}
+
+function missSummaryBlock(info) {
+  const miss = info?.miss_summary;
+  if (!miss?.thr_1 || !miss?.thr_4) return null;
+  const rows = info.test_errors || [];
+  const meanOf = key => (rows.length ? rows.reduce((s, r) => s + (Number(r[key]) || 0), 0) / rows.length : null);
+  const macroModel = meanOf('model_mae');
+  const macroPers = meanOf('persistence_mae');
+  const gated = miss.served_gated || {};
+  const kpis = [
+    [
+      'Lệch TB (MAE 7 tầm)',
+      macroModel != null ? `${fmtSalinity(macroModel)} g/L` : '—',
+      macroPers != null ? `Giữ số đo cuối: ${fmtSalinity(macroPers)} g/L` : '',
+    ],
+    [
+      'Bỏ sót mốc ≥ 1 g/L',
+      fmtPct(miss.thr_1.model_fnr_pct),
+      `${miss.thr_1.model_missed}/${miss.thr_1.n_ge} ca · giữ số đo: ${fmtPct(miss.thr_1.persistence_fnr_pct)}`,
+    ],
+    [
+      'Bỏ sót mốc ≥ 4 g/L',
+      fmtPct(miss.thr_4.model_fnr_pct),
+      `${miss.thr_4.model_missed}/${miss.thr_4.n_ge} ca · giữ số đo: ${fmtPct(miss.thr_4.persistence_fnr_pct)}`,
+    ],
+    [
+      'Sau cổng kiểm soát',
+      fmtPct(gated.miss4_fnr_pct),
+      `Bỏ sót ≥ 4 g/L · ${gated.passed_pairs || 0}/${gated.total_pairs || 0} cặp dùng mô hình`,
+    ],
+  ];
+  const grid = node('div', undefined, 'model-kpi-grid');
+  for (const [label, val, sub] of kpis) {
+    const item = node('div', undefined, 'model-kpi');
+    item.append(node('span', label, 'model-kpi-label'), node('strong', val, 'model-kpi-value'));
+    if (sub) item.append(node('small', sub, 'model-kpi-sub'));
+    grid.append(item);
+  }
+  const wrap = node('div');
+  wrap.append(
+    grid,
+    node('p', 'Độ bỏ sót (FNR) là tỷ lệ ca thực tế vượt ngưỡng nhưng dự báo dưới ngưỡng trên tập kiểm tra độc lập. Cặp trạm×tầm không vượt qua cổng kiểm soát sẽ giữ số đo cuối để hạn chế bỏ sót.', 'station-small'),
+  );
+  return wrap;
+}
+
 function table(head, rows) {
   const element = node('table', undefined, 'station-table');
   const line = (cells, tag) => { const tr = node('tr'); for (const cell of cells) tr.append(node(tag, String(cell))); return tr; };
@@ -134,22 +195,37 @@ function featuresCard(info) {
 }
 
 function trialCard(info) {
-  const inputs = {}, controls = node('div');
+  const inputs = {}, outputs = {}, controls = node('div');
+  const clamp = (val, low, high) => Math.max(low, Math.min(high, val));
   for (const { key, label, start, step } of SLIDERS) {
     const [low, high] = info.ranges[key];
-    const input = node('input'), value = node('output', String(start)), row = node('label', undefined, 'model-slider');
-    Object.assign(input, { type: 'range', min: low, max: high, step, value: start });
+    const initial = clamp(Number(info.parameters?.[key] ?? start), low, high);
+    const input = node('input'), value = node('output', String(initial)), row = node('label', undefined, 'model-slider');
+    Object.assign(input, { type: 'range', min: low, max: high, step, value: initial });
     input.addEventListener('input', () => { value.textContent = input.value; });
     row.append(node('span', label), value, input);
     inputs[key] = input;
+    outputs[key] = value;
     controls.append(row);
   }
-  const run = node('button', 'Chạy thử'), state = node('p', '', 'station-small'), results = node('div'), trialChartHost = node('div');
+  const run = node('button', 'Chạy thử'), resetBtn = node('button', 'Đặt lại theo bản đang dùng', 'model-btn-secondary');
+  const state = node('p', '', 'station-small'), results = node('div'), trialChartHost = node('div');
   run.type = 'button';
+  resetBtn.type = 'button';
+  resetBtn.addEventListener('click', () => {
+    for (const { key, start } of SLIDERS) {
+      const [low, high] = info.ranges[key];
+      const targetVal = clamp(Number(info.parameters?.[key] ?? start), low, high);
+      inputs[key].value = String(targetVal);
+      outputs[key].textContent = String(targetVal);
+    }
+  });
+  const btnRow = node('div', undefined, 'model-trial-actions');
+  btnRow.append(run, resetBtn);
   state.setAttribute('role', 'status');
   const winText = (info.train_end && info.validation_end) ? `${dmy(info.train_end)} – ${dmy(info.validation_end)}` : 'kiểm chứng';
   const note = node('p', `Chạy thử trên tập kiểm chứng (${winText}) để đối chiếu tham số; không thay mô hình đang phục vụ.`, 'station-small');
-  const box = card('Cấu hình và chạy thử', controls, run, state, results, trialChartHost, note);
+  const box = card('Cấu hình và chạy thử', controls, btnRow, state, results, trialChartHost, note);
   let timer = null, lastSeries = null;
 
   function renderTrialSeries(series) {
@@ -184,7 +260,9 @@ function trialCard(info) {
     run.disabled = Boolean(status.running);
     const last = status.last;
     state.textContent = status.running ? `Đang chạy… ${status.elapsed_seconds} giây (tối đa ${info.limit_seconds / 60} phút).`
-      : last?.failed || (last?.result ? `Lượt gần nhất: ${last.parameters.trees} cây, sâu ${last.parameters.max_depth}, lá ${last.parameters.min_leaf}. Học ${last.result.train_rows.toLocaleString('vi-VN')} dòng trước ${dmy(last.result.train_end)}, chấm ${last.result.scored_rows} dòng ở ${last.result.stations} trạm đến trước ${dmy(last.result.validation_end)}.` : '');
+      : last?.failed || (last?.result
+        ? `Lượt gần nhất: ${last.parameters.trees} cây, sâu ${last.parameters.max_depth}, lá ${last.parameters.min_leaf}. Học ${last.result.train_rows.toLocaleString('vi-VN')} dòng trước ${dmy(last.result.train_end)}, chấm ${last.result.scored_rows} dòng ở ${last.result.stations} trạm đến trước ${dmy(last.result.validation_end)}.`
+        : `Chưa có lượt chạy thử cho bản ${info.version || 'hiện tại'} (tập kiểm chứng ${winText}). Điều chỉnh thanh trượt rồi bấm "Chạy thử".`);
     results.replaceChildren(table(['Sai số trung bình (g/L)', 'Cả 7 tầm', 'Ngày mai', '3 ngày', '7 ngày'], trialRows(status.running ? null : last?.result)));
     const nextSeries = status.running ? null : last?.result?.series || null;
     if (nextSeries !== lastSeries) {
@@ -231,27 +309,46 @@ export function createModelPage(host) {
     try {
       const info = await requestJSON('/models/info', { timeoutMs: 90_000 });
       const steps = node('ol', undefined, 'model-steps');
-      for (const [title, text] of [['Dữ liệu', 'Độ mặn cũ, trạm lân cận, triều, thời tiết, mùa'],
-        [`${info.parameters.trees} cây`, 'Mỗi cây đưa ra một con số'], ['Trung bình', 'Gộp các cây thành dự báo'],
-        ['Kiểm tra', 'So với cách giữ số đo cuối'], ['Bản đồ', 'Cách tốt hơn được dùng']]) {
+      const stepItems = info.architecture === 'COUPLED_TEMPORAL_ML_SPATIAL_LAP_MM3'
+        ? [
+          ['Dữ liệu & Kênh 3 cửa', 'Độ mặn cũ, đường nước 3 cửa biển (Soài Rạp – Cửa Tiểu – Cửa Đại), triều, khí tượng'],
+          [`${info.parameters.trees} cây RF`, 'Dự báo biến động độ mặn từ số đo gần nhất cho trạm đang đo'],
+          ['Lan truyền đồ thị', 'Dùng toán tử Laplacian 3 cửa suy rộng cho trạm thiếu số đo gần đây'],
+          ['Cổng kiểm soát', 'So MAE (≤ 95%) và độ bỏ sót mốc 4 g/L với cách giữ số đo cuối'],
+          ['Bản đồ mặn', 'Tổ hợp đạt chuẩn dùng mô hình; chưa đạt giữ số đo cuối để giảm bỏ sót'],
+        ]
+        : [
+          ['Dữ liệu', 'Độ mặn cũ, trạm lân cận, triều, thời tiết, mùa'],
+          [`${info.parameters.trees} cây`, 'Mỗi cây đưa ra một con số'],
+          ['Trung bình', 'Gộp các cây thành dự báo'],
+          ['Kiểm tra', 'So với cách giữ số đo cuối'],
+          ['Bản đồ', 'Cách tốt hơn được dùng'],
+        ];
+      for (const [title, text] of stepItems) {
         const item = node('li'); item.append(node('strong', title), node('small', text)); steps.append(item);
       }
+      const verLabel = info.version ? `Bản ${info.version} · ` : '';
       const statusMeta = info.last_forecast_date
-        ? `Trạng thái: Đang hoạt động · Mốc dự báo 7 ngày theo số đo mới nhất ${dmy(info.last_forecast_date)}`
-        : 'Trạng thái: Đang hoạt động';
+        ? `Trạng thái: Đang hoạt động · ${verLabel}Mốc dự báo 7 ngày theo số đo mới nhất ${dmy(info.last_forecast_date)}`
+        : `Trạng thái: Đang hoạt động · ${info.version || ''}`.trim();
+      const servingTitle = info.architecture === 'COUPLED_TEMPORAL_ML_SPATIAL_LAP_MM3'
+        ? 'Mô hình đang chạy: Rừng cây (Random Forest) + Đồ thị kênh 3 cửa'
+        : 'Mô hình đang chạy: Rừng cây (Random Forest)';
+      const missBlock = missSummaryBlock(info);
       const top = node('div', undefined, 'model-grid');
       top.append(
-        card('Mô hình đang chạy: rừng cây (Random Forest)',
+        card(servingTitle,
           node('p', statusMeta, 'model-live-badge'),
           table(['Tham số', 'Giá trị', 'Nghĩa'], parameterRows(info)),
+          ...(missBlock ? [missBlock] : []),
           node('p', `Mã kiểm tra của mô hình: ${info.model_sha256.slice(0, 16)}…`, 'station-small')),
         trialCard(info),
       );
       const featCard = featuresCard(info);
-      const errors = card('Sai số trên tập kiểm tra cuối',
-        node('p', `Ngày từ ${dmy(info.validation_end)} trở đi, mô hình không được học. Trung bình theo trạm, lúc 07h.`, 'station-small'),
-        table(['Dự báo trước (ngày)', 'Số ngày-trạm', 'Số trạm', 'Lệch mô hình (g/L)', 'Lệch giữ số đo cuối (g/L)'],
-          info.test_errors.map(row => [row.h, row.n, row.stations, fmtSalinity(row.model_mae), fmtSalinity(row.persistence_mae)])));
+      const errors = card('Sai số và độ bỏ sót trên tập kiểm tra cuối',
+        node('p', `Ngày từ ${dmy(info.validation_end)} trở đi, mô hình không được học. Trung bình theo trạm lúc 07h; cột bỏ sót tính trên toàn bộ các ngày-trạm vượt ngưỡng.`, 'station-small'),
+        table(['Tầm (ngày)', 'Số ngày-trạm', 'Số trạm', 'Lệch mô hình (g/L)', 'Lệch giữ số đo (g/L)', 'Bỏ sót ≥ 1 g/L (MH / Giữ)', 'Bỏ sót ≥ 4 g/L (MH / Giữ)'],
+          testErrorRows(info)));
       host.replaceChildren(top, ...(featCard ? [featCard] : []), card('Cách hoạt động', steps), errors, chartBlock(info));
     } catch (error) {
       loaded = false;
