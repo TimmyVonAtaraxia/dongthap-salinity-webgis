@@ -1,9 +1,10 @@
 import importlib.util
 from pathlib import Path
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from unittest.mock import patch
 
+import numpy as np
 import pandas as pd
 from backend.services import station_research, trained_daily
 
@@ -129,11 +130,17 @@ class ReferenceDateTests(unittest.TestCase):
 
     def test_before_training_cutoff_is_explicit_posthoc_reconstruction(self):
         with patch.object(trained_daily,'today',return_value=date(2026,12,5)):
-            values,info=trained_daily.reference_values('2023-01-30','2023-01-23')
+            values,info=trained_daily.reference_values('2025-03-10','2025-03-03')
+            morning_vals,_=trained_daily.reference_values('2023-02-22','2023-02-15',kind='morning')
+            empty_vals,empty_info=trained_daily.reference_values('2023-01-30','2023-01-23',kind='h07')
         self.assertTrue(values)
+        self.assertTrue(morning_vals)
         self.assertEqual(info['artifact_phase'],'deployment')
         self.assertEqual(info['status'],'POSTHOC_RECONSTRUCTION')
         self.assertIn('dữ liệu về sau',info['nature'])
+        if info.get('version')=='DIRECT_DAILY_V3':
+            self.assertEqual(empty_vals,{})
+            self.assertEqual(empty_info['status'],'POSTHOC_RECONSTRUCTION')
 
     def test_artifact_checksum_is_checked_before_deserializing(self):
         with patch.object(Path,'read_bytes',return_value=b'untrusted'):
@@ -215,6 +222,66 @@ class ServingCacheAndWarehouseTests(unittest.TestCase):
             with self.assertRaises(station_research.WorkspaceError) as error:
                 trained_daily.bundle()
         self.assertEqual(error.exception.status_code,503)
+
+    def test_v3_apply_gate_uses_spatial_propagation_and_excludes_unsnapped(self):
+        from scripts.research import train_daily_delivery_v3 as v3
+        from backend.domain.canal_interpolation import CanalGraph
+        nodes = np.array([(106.7, 10.27), (106.6, 10.29), (106.5, 10.31), (106.4, 10.33), (106.3, 10.35)])
+        edges = np.array([(0, 1), (1, 2), (2, 3), (3, 4)])
+        sea = np.array([10.0, 20.0, 30.0, 40.0, 50.0])
+        graph = CanalGraph(nodes, edges, np.array([10.0, 10.0, 10.0, 10.0]), sea)
+        stations = {
+            'A': {'location': {'lon': 106.7, 'lat': 10.27}},
+            'B': {'location': {'lon': 106.6, 'lat': 10.29}},
+            'C': {'location': {'lon': 106.5, 'lat': 10.31}},
+            'INLAND': {'location': {'lon': 106.4, 'lat': 10.33}},
+            'SONDOC': {'location': {'lon': 106.4, 'lat': 10.06}},
+            'FAR': {'location': {'lon': 105.0, 'lat': 10.8}},
+        }
+        ctx = v3.build_spatial_context(stations, graph)
+        gate = {
+            (1, 'A'): dict(use_model=True, reason='PASSED', n=40, model_MAE=0.2, persistence_MAE=0.5, model_missed_4=0, persistence_missed_4=0),
+            (1, 'B'): dict(use_model=False, reason='NOT_BETTER_THAN_PERSISTENCE', n=40, model_MAE=0.5, persistence_MAE=0.3, model_missed_4=0, persistence_missed_4=0),
+            (1, 'C'): dict(use_model=True, reason='PASSED', n=40, model_MAE=0.1, persistence_MAE=0.3, model_missed_4=0, persistence_missed_4=0),
+        }
+        rows = [
+            dict(station_id='A', h=1, pred=9.0, persistence=8.0, own_history_missing=False, meteo_missing=False),
+            dict(station_id='B', h=1, pred=9.0, persistence=1.0, own_history_missing=False, meteo_missing=False),
+            dict(station_id='C', h=1, pred=0.0, persistence=0.0, own_history_missing=False, meteo_missing=False),
+            dict(station_id='INLAND', h=1, pred=0.0, persistence=None, own_history_missing=True, meteo_missing=False),
+            dict(station_id='SONDOC', h=1, pred=2.0, persistence=None, own_history_missing=True, meteo_missing=False),
+            dict(station_id='FAR', h=1, pred=2.0, persistence=None, own_history_missing=True, meteo_missing=False),
+        ]
+        vals, info = trained_daily._apply_gate(rows, 1, gate, v3_spatial_ctx=ctx)
+        self.assertAlmostEqual(vals['A'] * 0.0064, 9.0, places=3)
+        self.assertAlmostEqual(vals['B'] * 0.0064, 1.0, places=3)
+        self.assertEqual(info['stations']['INLAND']['source'], 'SPATIAL')
+        self.assertLessEqual(vals['INLAND'] * 0.0064, 0.2)
+        self.assertNotIn('SONDOC', vals)
+        self.assertNotIn('FAR', vals)
+        self.assertEqual(info['omitted_stations'], ['FAR', 'SONDOC'])
+
+    def test_today_map_frame_uses_yesterday_origin_and_deployment_phase(self):
+        bundle = trained_daily.bundle()
+        if not bundle or bundle['manifest'].get('version') != 'DIRECT_DAILY_V3':
+            self.skipTest('DIRECT_DAILY_V3 not published')
+        live_snap = station_research._with_live(station_research.base_snapshot())
+        h07_days = sorted(station_research._daily_values(live_snap, 'at_07h'))
+        latest_day = date.fromisoformat(h07_days[-1])
+        next_day = latest_day + timedelta(days=1)
+        with patch('backend.services.calendar_forecast.today', return_value=next_day), \
+             patch.object(trained_daily, 'today', return_value=next_day), \
+             patch.object(trained_daily, '_fetch_live_meteo_window', return_value=None):
+            frame = station_research.map_frame(next_day.isoformat(), 'at_07h', basis='delivery', internal=True)
+        fc = frame['forecast']
+        self.assertEqual(fc['version'], 'DIRECT_DAILY_V3')
+        self.assertEqual(fc['reference_date'], latest_day.isoformat())
+        self.assertEqual(fc['actual_lead_days'], 1)
+        self.assertEqual(fc['artifact_phase'], 'deployment')
+        by_st = {r['station']: r for r in frame['daily_station_observations']}
+        for inland in ('HOADINH', 'CONG_SO_1_ST', 'CAU_CHO_GAO', 'VAM_NGUYEN_TAN_THANH'):
+            if inland in by_st and by_st[inland]['ec_mS_m'] is not None:
+                self.assertLess(by_st[inland]['ec_mS_m'] * 0.0064, 0.5, inland)
 
 
 if __name__=='__main__': unittest.main()

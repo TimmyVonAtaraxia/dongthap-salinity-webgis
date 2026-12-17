@@ -18,13 +18,13 @@ export function createCanalLayer(map, colors, { api }) {
     if (!styles.has(key)) styles.set(key, new Style({ stroke: new Stroke({ color: level === 'unknown' ? '#94a3b8' : colors[level], width, lineCap: 'round' }) }));
     return styles.get(key);
   };
-  const lines = new VectorLayer({ source, zIndex: 8, opacity: .85, updateWhileAnimating: false,
+  const lines = new VectorLayer({ source, zIndex: 8, opacity: .55, updateWhileAnimating: false,
     style: (feature, resolution) => {
       const level = feature.get('level');
       if (level === 'unknown' && resolution > 40) return null;   // grey ditches only when zoomed in
       return styleFor(level, resolution > 80 ? 1 : resolution > 25 ? 2 : 3.5);
     } });
-  const cells = new ImageLayer({ zIndex: 4, opacity: .3 });
+  const cells = new ImageLayer({ zIndex: 4, opacity: .35 });
   map.addLayer(cells);
   map.addLayer(lines);
 
@@ -37,6 +37,7 @@ export function createCanalLayer(map, colors, { api }) {
   close.addEventListener('click', () => popup.setPosition(undefined));
 
   let network = null, network_data = null, shown = null, thresholds = null, day = null, ticket = 0;
+  let userVisible = true, frameActive = false, cellOpacity = 0.35;
   async function loadNetwork() {
     network ||= api('/station-research/map/canal-network', { timeoutMs: 60_000 }).then(data => {
       data.features = data.segments.map((coordinates, segment) => {
@@ -69,9 +70,25 @@ export function createCanalLayer(map, colors, { api }) {
     cells.setSource(new Static({ url: canvas.toDataURL(), projection: 'EPSG:4326', imageExtent: extent, interpolate: false }));
     cells.setExtent(transformExtent(extent, 'EPSG:4326', 'EPSG:3857'));
   }
+  function applyVisibility() {
+    const on = frameActive && userVisible;
+    lines.setVisible(on);
+    cells.setVisible(on);
+    if (!on) popup.setPosition(undefined);
+  }
   function setVisible(visible) {
-    lines.setVisible(visible); cells.setVisible(visible);
-    if (!visible) popup.setPosition(undefined);
+    frameActive = Boolean(visible);
+    applyVisibility();
+  }
+  function setUserVisible(visible) {
+    userVisible = Boolean(visible);
+    applyVisibility();
+  }
+  function setOpacity(alpha) {
+    const clamped = Math.max(0, Math.min(1, Number(alpha) || 0));
+    cellOpacity = clamped;
+    cells.setOpacity(clamped);
+    lines.setOpacity(clamped === 0 ? 0 : Math.min(1, 0.25 + clamped * 0.85));
   }
   async function setFrame(frame) {
     const wanted = frame?.observation_date || null;
@@ -110,5 +127,13 @@ export function createCanalLayer(map, colors, { api }) {
     popup.setPosition(event.coordinate);
     return true;
   }
-  return { setFrame, handleClick, hide: () => popup.setPosition(undefined) };
+  return {
+    setFrame,
+    handleClick,
+    hide: () => popup.setPosition(undefined),
+    setUserVisible,
+    getUserVisible: () => userVisible,
+    setOpacity,
+    getOpacity: () => cellOpacity,
+  };
 }

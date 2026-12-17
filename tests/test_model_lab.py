@@ -47,6 +47,27 @@ class ModelLabTests(unittest.TestCase):
         self.assertEqual(out['trial'], dict(all=0.5, by_h={'1': 1.0, '7': 0.0}))
         self.assertEqual(out['persistence'], dict(all=1.0, by_h={'1': 0.0, '7': 2.0}))
 
+    def test_trial_series_groups_by_station_and_horizon(self):
+        frame = pd.DataFrame({
+            'station_id': ['VAM_KENH', 'VAM_KENH', 'VAM_KENH'],
+            'h': [1, 1, 9],
+            'target_date': pd.to_datetime(['2025-05-02', '2025-05-01', '2025-05-03']),
+            'y': [2.0, 1.0, 3.0],
+        })
+        series = lab.trial_series(frame, [2.1, 1.2, 3.1], [1.9, 1.1, 2.9])
+        self.assertIn('VAM_KENH', series)
+        self.assertEqual([r['date'] for r in series['VAM_KENH']['1']], ['2025-05-01', '2025-05-02'])
+        self.assertNotIn('9', series['VAM_KENH'])
+
+    def test_model_info_exposes_features_version_and_last_forecast_date(self):
+        info = model_info.info()
+        if info.get('version') == 'DIRECT_DAILY_V3':
+            self.assertEqual(info['feature_count'], 37)
+        else:
+            self.assertEqual(info['feature_count'], 61)
+        self.assertTrue(len(info['features']) >= 20)
+        self.assertIn('last_forecast_date', info)
+
 
 if __name__ == '__main__':
     unittest.main()

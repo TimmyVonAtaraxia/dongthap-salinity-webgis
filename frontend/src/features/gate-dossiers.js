@@ -50,7 +50,7 @@ export function nearbyCurrentStations(gate, researchStations = [], { maxKm = 50,
 
 export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFrame = null, loadDailyContext = null } = {}) {
   $('gateGuideHost')?.replaceChildren(guideButton('gates'));
-  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { loadDailyContext, contextHost: $('gateForecastHost') });
+  const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role, loadDailyContext, contextHost: $('gateForecastHost') });
   const templates = createGateTemplates($('gateTemplatesHost'));
   const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();

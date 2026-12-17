@@ -110,8 +110,9 @@ def _collect_sources(snap: dict, live_by_station: dict) -> dict:
                 if prev is None or _QA_FLAG_RANK.get(qflag, 0) > _QA_FLAG_RANK.get(prev[1], 0):
                     obs_2h_dedup[key] = (round(val, 4), qflag)
 
-    # 5. Daily/snapshot/live salinity warehouse rows (with PUBLIC vs INTERNAL RLS classification)
-    daily_obs_rows = []
+    # 5. Daily/snapshot/live salinity warehouse rows (with PUBLIC vs INTERNAL RLS classification + collected_at)
+    sync_now = datetime.now(timezone.utc)
+    daily_obs_dedup: dict[tuple, tuple] = {}
     public_count = 0
     internal_count = 0
     for sid, rows in sorted(snap['by_unit'].items()):
@@ -123,25 +124,28 @@ def _collect_sources(snap: dict, live_by_station: dict) -> dict:
             val_ec = _finite(r.get('value_ec_mS_m_in_ec_unified'))
             is_pub = publication.observation_is_public(r)
             rc = 'PUBLIC' if is_pub else 'INTERNAL'
-            if is_pub:
-                public_count += 1
-            else:
-                internal_count += 1
-            daily_obs_rows.append((
+            stat = r.get('statistic') or ''
+            param = r.get('parameter') or 'salinity'
+            obs_time = (r.get('observation_time_local') or '')[:16] or None
+            src_ds = (r.get('source_dataset') or '')[:120]
+            is_sup = bool(r.get('supplement'))
+            nkey = (sid, date.fromisoformat(day_str), stat, param, obs_time, src_ds, is_sup, False)
+            daily_obs_dedup[nkey] = (
                 sid,
                 date.fromisoformat(day_str),
-                r.get('statistic') or '',
-                r.get('parameter') or 'salinity',
+                stat,
+                param,
                 val_nat,
                 val_ec,
                 (r.get('unit_native') or 'g/L')[:80],
-                (r.get('observation_time_local') or '')[:16] or None,
-                (r.get('source_dataset') or '')[:120],
+                obs_time,
+                src_ds,
                 (r.get('value_note') or '') or None,
-                bool(r.get('supplement')),
+                is_sup,
                 False,
                 rc,
-            ))
+                sync_now,
+            )
 
     for sid, rows in sorted(live_by_station.items()):
         for r in rows:
@@ -150,25 +154,37 @@ def _collect_sources(snap: dict, live_by_station: dict) -> dict:
                 continue
             is_pub = publication.observation_is_public(r)
             rc = 'PUBLIC' if is_pub else 'INTERNAL'
-            if is_pub:
-                public_count += 1
-            else:
-                internal_count += 1
-            daily_obs_rows.append((
+            stat = r.get('statistic') or ''
+            src_ds = (r.get('source_dataset') or 'tiengiang_live_2026_27')[:120]
+            raw_ret = (r.get('retrieved_at_utc') or '').strip()
+            try:
+                collected_dt = datetime.fromisoformat(raw_ret.replace('Z', '+00:00')) if raw_ret else sync_now
+            except ValueError:
+                collected_dt = sync_now
+            nkey = (sid, date.fromisoformat(day_str), stat, 'salinity', None, src_ds, False, True)
+            daily_obs_dedup[nkey] = (
                 sid,
                 date.fromisoformat(day_str),
-                r.get('statistic') or '',
+                stat,
                 'salinity',
                 _finite(r.get('value_native')),
                 _finite(r.get('value_ec_mS_m_in_ec_unified')),
                 'g/L',
                 None,
-                (r.get('source_dataset') or 'tiengiang_live_2026_27')[:120],
+                src_ds,
                 None,
                 False,
                 True,
                 rc,
-            ))
+                collected_dt,
+            )
+
+    daily_obs_rows = list(daily_obs_dedup.values())
+    for row in daily_obs_rows:
+        if row[12] == 'PUBLIC':
+            public_count += 1
+        else:
+            internal_count += 1
 
     # 6. RF daily forecasts (hindcast M1/M3 + DIRECT_DAILY_V2 historical + future D+1..D+7)
     fc_dedup: dict[tuple[str, str, str, str], tuple[int, int, float]] = {}
@@ -365,16 +381,55 @@ def main():
                     obs_2h_rows,
                 )
 
-            # 6. Warehouse tables in dss_reference (fast TRUNCATE + COPY)
-            conn.execute("TRUNCATE TABLE dss_reference.salinity_daily_obs RESTART IDENTITY")
+            # 6. Warehouse tables in dss_reference (idempotent UPSERT for salinity_daily_obs with collected_at)
+            has_upsert = conn.execute(
+                """SELECT 1 FROM pg_constraint
+                   WHERE conname = 'salinity_daily_obs_natural_key'
+                     AND conrelid = 'dss_reference.salinity_daily_obs'::regclass"""
+            ).fetchone()
+            if not has_upsert:
+                conn.execute((ROOT / 'sql/57_salinity_daily_obs_upsert_collected_at.sql').read_text(encoding='utf-8'))
+
+            conn.execute(
+                """CREATE TEMP TABLE _stage_salinity_daily_obs
+                   (LIKE dss_reference.salinity_daily_obs INCLUDING DEFAULTS) ON COMMIT DROP;
+                   ALTER TABLE _stage_salinity_daily_obs DROP COLUMN obs_id"""
+            )
             with conn.cursor().copy(
-                """COPY dss_reference.salinity_daily_obs
+                """COPY _stage_salinity_daily_obs
                 (station_id, obs_date, statistic, parameter, value_native, value_ec_ms_m, unit_native,
-                 observation_time_local, source_dataset, value_note, is_supplement, is_live, rights_class)
+                 observation_time_local, source_dataset, value_note, is_supplement, is_live, rights_class, collected_at)
                 FROM STDIN"""
             ) as cp:
                 for row in data['daily_obs']:
                     cp.write_row(row)
+
+            conn.execute(
+                """
+                INSERT INTO dss_reference.salinity_daily_obs (
+                    station_id, obs_date, statistic, parameter, value_native, value_ec_ms_m, unit_native,
+                    observation_time_local, source_dataset, value_note, is_supplement, is_live, rights_class, collected_at
+                )
+                SELECT
+                    station_id, obs_date, statistic, parameter, value_native, value_ec_ms_m, unit_native,
+                    observation_time_local, source_dataset, value_note, is_supplement, is_live, rights_class, collected_at
+                FROM _stage_salinity_daily_obs
+                ON CONFLICT ON CONSTRAINT salinity_daily_obs_natural_key DO UPDATE SET
+                    value_native = EXCLUDED.value_native,
+                    value_ec_ms_m = EXCLUDED.value_ec_ms_m,
+                    unit_native = EXCLUDED.unit_native,
+                    value_note = EXCLUDED.value_note,
+                    rights_class = EXCLUDED.rights_class,
+                    collected_at = CASE
+                        WHEN dss_reference.salinity_daily_obs.value_native IS DISTINCT FROM EXCLUDED.value_native
+                          OR dss_reference.salinity_daily_obs.value_ec_ms_m IS DISTINCT FROM EXCLUDED.value_ec_ms_m
+                          OR dss_reference.salinity_daily_obs.rights_class IS DISTINCT FROM EXCLUDED.rights_class
+                          OR dss_reference.salinity_daily_obs.is_live
+                        THEN EXCLUDED.collected_at
+                        ELSE dss_reference.salinity_daily_obs.collected_at
+                    END
+                """
+            )
 
             conn.execute("TRUNCATE TABLE dss_reference.salinity_daily_forecast RESTART IDENTITY")
             with conn.cursor().copy(

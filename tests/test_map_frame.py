@@ -153,6 +153,11 @@ class LiveReadingsTests(unittest.TestCase):
                 self.assertIsNone(self.row(frame, 'VAM_KENH')['ec_mS_m'], basis)
                 self.assertTrue(frame['values_withheld'], basis)
 
+    def test_delivery_dates_default_to_today_vn(self):
+        result = research.map_dates('at_07h', basis='delivery')
+        self.assertEqual(result['default_date'], '2026-12-16')
+        self.assertIn('2026-12-16', result['items'])
+
 
 if __name__ == '__main__':
     unittest.main()

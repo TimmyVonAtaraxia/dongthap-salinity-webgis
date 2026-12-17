@@ -51,7 +51,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
   serverEvaluate = payload => requestJSON('/gate-screening/evaluate', { method: 'POST', body: payload }),
   loadDailyP90 = () => requestJSON('/gate-screening/reference-p90'),
   loadDailyContext = null,
-  eventTarget = globalThis.window, documentTarget = globalThis.document, defaultUnit = 'gl', contextHost = null } = {}) {
+  eventTarget = globalThis.window, documentTarget = globalThis.document, defaultUnit = 'gl', contextHost = null, role = 'INSPECTOR' } = {}) {
   if (!host) return { setGate() {}, setSpatialFrame() {}, destroy() {} };
   let gate = null, baseFrame = null, externalForecast = activeForecastContext, result = null, expiryTimer = null, disposed = false, evaluationSerial = 0, unit = defaultUnit;
   let dailyPayload = null, dailyLoading = false, dailyError = '', manualStationId = null, lastCoordKey = '';
@@ -86,6 +86,8 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
   const submit = node('button', 'Kiểm tra điều kiện xem xét lấy nước'); submit.type = 'submit'; submit.disabled = true;
   const download = node('button', 'Tải bảng kiểm tra ↓', 'secondary');
   download.type = 'button'; download.disabled = true;
+  download.dataset.visibleForRoles = 'FIELD_STAFF INSPECTOR';
+  if (role === 'PUBLIC') download.hidden = true;
   actions.append(submit, download);
   form.append(profileEditor.details);
   form.append(actions);

@@ -38,7 +38,7 @@ import { todayIso } from '../shared/day-label.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { getCurrentRole } from '../auth/auth-service.js';
 import { ROLE_PUBLIC } from '../auth/auth-roles.js';
-import { stationReading, quantityLabel, frameMoment, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, splitStationPickerGroups, isPresentationStation, stationOptionLabel, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
+import { stationReading, quantityLabel, frameMoment, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, splitStationPickerGroups, isPresentationStation, stationOptionLabel, stationPageUrl, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
 // The ribbon, canal display and particles must follow the same constrained path.
@@ -360,6 +360,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         }
         if (key === 'mrcStations') stations.setVisible(Boolean(visible));
         if (key === 'interpolation') { dailyStrict.layer.setVisible(visible); referenceRiverLayer.setVisible(visible && frame?.mode === 'DAILY_STRICT'); riverLayer.setVisible(visible); riverDiffusion.setVisible(visible); window.dispatchEvent(new CustomEvent('workspace:interpolation-visible', { detail: { visible } })); }
+        if (key === 'canals') canalSalinity.setUserVisible(Boolean(visible));
         if (key === 'gates') gateReview.layer.setVisible(visible);
         if (key === 'meteo') meteoMap?.setVisible(visible);
         if (key === 'tide') tideLayer.setVisible(visible);
@@ -429,7 +430,12 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     openExplorer.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: station.station_id } }));
     });
+    const openDetail = node('a', 'Mở trang chi tiết trạm ↗', 'map-station-link');
+    openDetail.href = stationPageUrl(station.station_id, frame?.observation_date);
+    openDetail.target = '_blank';
+    openDetail.rel = 'noopener';
     const actionsRow = node('div', undefined, 'map-reading-actions');
+    actionsRow.append(openDetail);
     if (getCurrentRole() !== ROLE_PUBLIC) actionsRow.append(openExplorer);
     const valueLine = node('div', undefined, 'map-reading-line');
     const badge = r.label && frame?.observation_date ? node('span', r.label, 'map-reading-badge') : null;
@@ -976,6 +982,10 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       }
       map.getView().fit(extent, { padding: [60, 40, 90, 40], maxZoom: 12, duration: 300 });
     },
+    setCanalVisible(value) { canalSalinity.setUserVisible(Boolean(value)); },
+    setCanalOpacity(alpha) { canalSalinity.setOpacity(alpha); },
+    getCanalVisible() { return canalSalinity.getUserVisible(); },
+    getCanalOpacity() { return canalSalinity.getOpacity(); },
     setBase(value) {
       baseVisible = Boolean(value);
       base.setVisible(baseVisible);

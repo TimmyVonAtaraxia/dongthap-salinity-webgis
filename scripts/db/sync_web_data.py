@@ -38,7 +38,8 @@ def main():
         application_name='webgis_web_data_sync', options='-c statement_timeout=300000 -c lock_timeout=5000',
     ) as connection:
         with connection.transaction():
-            connection.execute((ROOT / 'sql/56_web_file.sql').read_text(encoding='utf-8'))
+            if connection.execute("SELECT to_regclass('dss_reference.web_file')").fetchone()[0] is None:
+                connection.execute((ROOT / 'sql/56_web_file.sql').read_text(encoding='utf-8'))
             print('PUBLISHED:', json.dumps(web_files.publish(connection)))
     if not args.files_only:
         subprocess.run([sys.executable, str(ROOT / 'scripts/db/sync_salinity_warehouse.py'), '--apply'], check=True)

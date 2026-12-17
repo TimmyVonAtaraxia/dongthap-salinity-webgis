@@ -1,6 +1,6 @@
 param(
     [switch]$DryRun,
-    [string]$Root = 'D:\Study\TLCN',
+    [string]$Root,
     [string]$Python,
     [string]$CycleScript,
     [string]$LogDirectory,
@@ -11,6 +11,7 @@ param(
 # A run with START and no END is reported as INTERRUPTED by the next run (scripts/prospective/run_events.py).
 # Overrides (-Root, -Python, -CycleScript, -LogDirectory, -EventsPath) exist for tests on fixtures only.
 $ErrorActionPreference = 'Stop'
+if (-not $Root) { $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 Set-Location $Root
 if (-not $Python) { $Python = Join-Path $Root '.venv\Scripts\python.exe' }
 if (-not $CycleScript) { $CycleScript = Join-Path $Root 'scripts\prospective\run_daily_cycle.py' }

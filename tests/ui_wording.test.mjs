@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
+import { HELP } from '../frontend/src/content/help-vi.js';
 import { stationOptionLabel } from '../frontend/src/features/map-reading.js';
 
 const read = path => fs.readFileSync(new URL(`../frontend/${path}`, import.meta.url), 'utf8');
@@ -27,4 +28,26 @@ test('menu and screen names are the plain ones', () => {
 
 test('station option shows the station name only', () => {
   assert.equal(stationOptionLabel({ station_id: 'VAM_KENH', name: 'Vàm Kênh', branch: 'Cửa Tiểu', has_rf: true, has_intraday_2h: true }), 'Vàm Kênh');
+});
+
+test('citizen map help guide has 3 illustrated steps and zero technical jargon', () => {
+  const guide = HELP.observations;
+  assert.equal(guide.steps.length, 3);
+  for (const step of guide.steps) assert.match(step.svg, /<svg/);
+  const text = [guide.title, guide.lead, guide.note, ...guide.steps.map(s => `${s.title} ${s.text}`), ...guide.legend.map(([, l]) => l)].join(' ');
+  for (const jargon of [/\bEC\b/, /mS\/m/, /\bRF\b/, /Kho dữ liệu/, /Mô hình/, /chainage/i]) {
+    assert.doesNotMatch(text, jargon);
+  }
+});
+
+test('raw EC table and gate JSON templates stay hidden for guests', () => {
+  const html = read('workspace.html');
+  assert.match(html, /id="approvedFieldMeasurementsPanel"[^>]*data-visible-for-roles="FIELD_STAFF INSPECTOR"/);
+  assert.match(html, /id="gateTemplatesHost"[^>]*data-visible-for-roles="FIELD_STAFF INSPECTOR"/);
+});
+
+test('simple-panel collapse toggle and horizontal raster checkbox styles are present', () => {
+  const css = read('src/styles/simulation.css');
+  assert.match(css, /\.simple-panel\.is-collapsed\b/);
+  assert.match(css, /\.simple-panel\s+\.simple-raster-toggle\s*\{[^}]*flex-direction:\s*row\b/);
 });

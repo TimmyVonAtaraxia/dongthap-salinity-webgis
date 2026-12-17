@@ -47,6 +47,7 @@ async def lifespan(app):
     from backend.domain.multivariate_ec import warmup_models
     from backend.database import open_read_pool, close_read_pool
     from backend.repositories.dss_storage import open_write_pool, close_write_pool, close_auth_read_pool
+    from backend.services import scrape_scheduler
     try:
         failures = warmup_models()
         if failures:
@@ -55,8 +56,11 @@ async def lifespan(app):
             open_read_pool()
         if os.getenv('WEBGIS_DSS_WRITES_ENABLED', '').lower() == 'true' and os.getenv('DSS_PGUSER'):
             open_write_pool()
+        if os.getenv('WEBGIS_SCHEDULER_ENABLED', '').lower() == 'true':
+            scrape_scheduler.start_scheduler()
         yield
     finally:
+        await scrape_scheduler.stop_scheduler()
         close_auth_read_pool()
         close_write_pool()
         close_read_pool()

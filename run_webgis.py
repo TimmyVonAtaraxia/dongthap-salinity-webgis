@@ -59,6 +59,7 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     os.environ['WEBGIS_RESEARCH_MODE'] = args.mode
+    os.environ.setdefault('WEBGIS_SCHEDULER_ENABLED', 'true')
     # Data root = the private copy of the files stored in PostgreSQL. Must be set before any backend module is imported.
     from backend.repositories import web_files
     os.environ['WEBGIS_DATA_ROOT'] = str(web_files.MIRROR_DIR)

@@ -1,8 +1,9 @@
 [CmdletBinding()]
-param([switch]$DryRun, [string]$RepoRoot = 'D:\Study\TLCN')
+param([switch]$DryRun, [string]$RepoRoot)
 # Weekly snapshot: commits the issue log, its hash anchors and the live EC store so the anchors live in Git history.
 # Never pushes. Run outside 08:45-09:45 and 16:45-17:45 (Asia/Ho_Chi_Minh) and only when no cycle.lock exists.
 $ErrorActionPreference = 'Stop'
+if (-not $RepoRoot) { $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path }
 $files = @('data/prospective/daily_issue_log.csv', 'data/prospective/log_anchors.csv', 'data/live/ec_live_2026_27.csv')
 $python = Join-Path $RepoRoot '.venv\Scripts\python.exe'
 

@@ -52,7 +52,7 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   const chips = node('div', undefined, 'feature-chips');
   const drawer = node('aside', undefined, 'feature-drawer'); drawer.id = 'featureDrawer'; drawer.hidden = true;
   drawer.setAttribute('aria-label', 'Tùy chọn nâng cao');
-  let active = 'salinity', frame = null, legendExpanded = false;
+  let active = 'salinity', frame = null, loading = false, loadError = '', legendExpanded = false;
 
   const buttons = new Map();
   for (const [group, items] of FEATURE_GROUPS) {
@@ -112,10 +112,13 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
   });
 
   const toggles = node('div', undefined, 'feature-toggles');
-  for (const [key, label] of [['interpolation', 'Độ mặn dọc sông'], ['stations', 'Trạm'], ['wind', 'Gió'], ['meteo', 'Thời tiết (nhiệt độ, mưa)'], ['tide', 'Triều ở cửa sông']]) {
-    const input = node('input'); input.type = 'checkbox'; input.checked = key === 'interpolation' || key === 'stations'; input.dataset.toggle = key;
+  for (const [key, label] of [['interpolation', 'Độ mặn dọc sông'], ['canals', 'Lan truyền mặn kênh'], ['stations', 'Trạm'], ['wind', 'Gió'], ['meteo', 'Thời tiết (nhiệt độ, mưa)'], ['tide', 'Triều ở cửa sông']]) {
+    const input = node('input'); input.type = 'checkbox'; input.checked = key === 'interpolation' || key === 'canals' || key === 'stations'; input.dataset.toggle = key;
     if (!input.checked) setLayer(key, false);
-    input.addEventListener('change', () => setLayer(key, input.checked));
+    input.addEventListener('change', () => {
+      setLayer(key, input.checked);
+      if (key === 'canals') window.dispatchEvent(new CustomEvent('workspace:canal-visibility', { detail: { visible: input.checked } }));
+    });
     const wrap = node('label'); wrap.append(input, doc.createTextNode(` ${label}`)); toggles.append(wrap);
   }
 
@@ -250,8 +253,16 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     const reading = interpolationReading(frame, unit, toggles.querySelector('[data-toggle="interpolation"]').checked);
     legend.hidden = !water;
     scale.hidden = !water;
-    legend.textContent = legendExpanded ? `${reading.label}. ${reading.detail}` : reading.label;
-    legend.title = reading.detail;
+    if (water && !frame && loadError) {
+      legend.textContent = `${unit === 'salinity' ? 'Độ mặn (g/L)' : 'EC (mS/m)'} · Chưa tải được dữ liệu`;
+      legend.title = loadError;
+    } else if (water && !frame && loading) {
+      legend.textContent = `${unit === 'salinity' ? 'Độ mặn (g/L)' : 'EC (mS/m)'} · Đang tải dữ liệu…`;
+      legend.title = 'Đang tải lớp độ mặn trên sông và kênh…';
+    } else {
+      legend.textContent = legendExpanded ? `${reading.label}. ${reading.detail}` : reading.label;
+      legend.title = reading.detail;
+    }
     scaleTitle.textContent = unit === 'salinity' ? 'Độ mặn (g/L)' : 'EC (mS/m)';
     thresholdGroup.hidden = !water;
     syncThresholds();
@@ -279,8 +290,14 @@ export function createFeatureBar(doc, { setLayer, onGatesVisible, setStationScop
     syncReading();
   }
 
-  window.addEventListener('workspace:simulation-loading', () => { adopt(); frame = null; syncReading(); });
-  window.addEventListener('workspace:simulation-frame', event => { adopt(); frame = event.detail; syncReading(); });
+  window.addEventListener('workspace:canal-visibility', event => {
+    const input = toggles.querySelector('[data-toggle="canals"]');
+    const on = Boolean(event.detail?.visible);
+    if (input && input.checked !== on) input.checked = on;
+  });
+  window.addEventListener('workspace:simulation-loading', () => { adopt(); loading = true; loadError = ''; frame = null; syncReading(); });
+  window.addEventListener('workspace:simulation-frame', event => { adopt(); loading = false; loadError = ''; frame = event.detail; syncReading(); });
+  window.addEventListener('workspace:simulation-error', event => { adopt(); loading = false; loadError = event.detail?.message || 'Chưa tải được dữ liệu ngày.'; syncReading(); });
   syncReading();
   queueMicrotask(() => {
     adopt();

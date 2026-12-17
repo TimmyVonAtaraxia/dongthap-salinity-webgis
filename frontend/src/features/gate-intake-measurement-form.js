@@ -51,10 +51,11 @@ export function createGateIntakeMeasurementForm(form, controls, addControl, { un
   }
   const mechanicalLabel = node('label', 'Trạng thái cơ khí / công trình'); mechanicalLabel.append(mechanical); form.append(mechanicalLabel);
   controls.set('mechanicalStatus', mechanical);
-  const gateState = node('select'); gateState.name = 'gateState'; gateState.required = true;
-  for (const [value, label] of [['', 'Chọn…'], ['OPEN', 'Đang mở'], ['CLOSED', 'Đang đóng'], ['UNKNOWN', 'Không rõ']]) {
+  const gateState = node('select'); gateState.name = 'gateState';
+  for (const [value, label] of [['', 'Chưa xác định'], ['OPEN', 'Đang mở'], ['CLOSED', 'Đang đóng'], ['UNKNOWN', 'Không rõ']]) {
     const option = node('option', label); option.value = value; gateState.append(option);
   }
-  const gateStateLabel = node('label', 'Cống đang đóng hay mở (bắt buộc)'); gateStateLabel.append(gateState); form.append(gateStateLabel);
+  const gateStateLabel = node('label', 'Tình trạng đóng/mở cống lúc đo (tuỳ chọn)'); gateStateLabel.append(gateState); form.append(gateStateLabel);
+  controls.set('gateState', gateState);
   addControl('sameElevationDatum', 'Tôi xác nhận hai mực nước cùng hệ quy chiếu cao độ', 'checkbox').checked = false;
 }

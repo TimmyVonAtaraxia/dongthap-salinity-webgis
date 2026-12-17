@@ -13,8 +13,12 @@ test('day buttons start today in Vietnam time and cover seven days', () => {
     ['2026-12-16', 'Hôm nay 16/12'], ['2026-12-17', 'Ngày mai 17/12'], ['2026-12-18', '18/12']]);
 });
 
-test('freshness line names the time and station count, and flags stale data', () => {
+test('freshness line names the time and station count, and appends collected time when present', () => {
   assert.equal(freshnessText({ date: '2026-12-16', time: '07:00', stations: 8 }), 'Số đo mới nhất: 07h ngày 16/12, 8 trạm');
+  assert.equal(
+    freshnessText({ date: '2026-12-16', time: '07:00', stations: 8, collected_at_utc: '2026-12-16T02:05:00Z' }),
+    'Số đo mới nhất: 07h ngày 16/12, 8 trạm · Thu thập 09:05',
+  );
   assert.equal(freshnessText({ date: null }), 'Chưa có số đo mới');
 });
 

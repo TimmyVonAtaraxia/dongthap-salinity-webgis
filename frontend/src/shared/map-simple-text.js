@@ -13,7 +13,12 @@ export function dayChoices(now = new Date(), count = 7) {
 
 export function freshnessText(data) {
   if (!data?.date) return 'Chưa có số đo mới';
-  return `Số đo mới nhất: ${String(data.time || '07:00').slice(0, 2)}h ngày ${dayMonth(data.date)}, ${data.stations} trạm`;
+  const base = `Số đo mới nhất: ${String(data.time || '07:00').slice(0, 2)}h ngày ${dayMonth(data.date)}, ${data.stations} trạm`;
+  if (!data.collected_at_utc) return base;
+  const parsed = Date.parse(data.collected_at_utc);
+  if (!Number.isFinite(parsed)) return base;
+  const clock = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(parsed));
+  return `${base} · Thu thập ${clock}`;
 }
 
 function kilometres([lonA, latA], [lonB, latB]) {

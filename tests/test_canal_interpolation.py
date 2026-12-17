@@ -54,6 +54,29 @@ class CanalInterpolationTests(unittest.TestCase):
         self.assertEqual(graph.snap(106.0001, 10.3), 0)
         self.assertIsNone(graph.snap(106.2, 10.5))
 
+    def test_three_mouth_ridge_and_schur_match_full_estimate(self):
+        from backend.domain.canal_interpolation import solve_schur, solve_schur_loo
+
+        # Two branches meeting at an inland junction (node 4): branch A salty (mouth 0), branch B fresh (mouth 1)
+        nodes = [(0.0 + i * 0.01, 0.4) for i in range(5)] + [(0.04, 0.2 + i * 0.01) for i in range(5)]
+        edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 9), (5, 6), (6, 7), (7, 8), (8, 9)]
+        sea = np.array([5, 15, 25, 35, 45, 5, 15, 25, 35, 45], dtype=float)
+        # Mouth distances [soai_rap, cua_tieu, cua_dai]
+        d3 = np.array([
+            [5, 60, 80], [15, 65, 85], [25, 70, 90], [35, 75, 95], [45, 45, 90],
+            [60, 5, 50], [65, 15, 55], [70, 25, 60], [75, 35, 65], [50, 40, 70],
+        ], dtype=float)
+        graph = CanalGraph(np.array(nodes), np.array(edges), np.ones(len(edges)), sea, d3)
+        obs = {0: 10.0, 1: 6.0, 2: 3.0, 5: 2.0, 6: 0.5, 7: 0.0}
+        full = graph.estimate(obs, max_km=100.0, min_stations=3)
+        op = graph.schur_operator([0, 1, 2, 4, 5, 6, 7, 8, 9])
+        schur = solve_schur(op, obs, min_stations=3)
+        for node_idx in (4, 8, 9):
+            self.assertAlmostEqual(schur[node_idx], float(full[node_idx]), places=6)
+        self.assertLess(schur[8], 1.0)
+        loo = solve_schur_loo(op, {**obs, 8: 0.0}, 8, min_stations=3)
+        self.assertAlmostEqual(loo, schur[8], places=6)
+
 
 if __name__ == '__main__':
     unittest.main()

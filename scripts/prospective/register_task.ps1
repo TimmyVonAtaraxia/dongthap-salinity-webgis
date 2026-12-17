@@ -1,9 +1,10 @@
 [CmdletBinding(SupportsShouldProcess)]
 param()
 $ErrorActionPreference = 'Stop'
-$taskScript = 'D:\Study\TLCN\scripts\prospective\run_cycle.ps1'
+$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$taskScript = Join-Path $RepoRoot 'scripts\prospective\run_cycle.ps1'
 $taskName = 'TLCN_DailyEC'
-$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -File `"$taskScript`"" -WorkingDirectory 'D:\Study\TLCN'
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -File `"$taskScript`"" -WorkingDirectory $RepoRoot
 $triggers = @((New-ScheduledTaskTrigger -Daily -At '09:00'), (New-ScheduledTaskTrigger -Daily -At '17:00'))
 # Interactive logon: the user must be signed in. Running while signed out would need a stored password.
 $principal = New-ScheduledTaskPrincipal -UserId ([System.Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited

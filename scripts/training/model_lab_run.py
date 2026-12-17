@@ -35,7 +35,10 @@ def windows(frame, train_end, validation_end):
 
 
 def fit(train, columns, params, seed=42, max_features=1 / 3, jobs=-1):
-    sizes = train.groupby(['station_id', 'h', 'scenario']).y.transform('size').to_numpy()
+    if 'scenario' in train.columns and (train['scenario'] == 'NATURAL').all():
+        sizes = train.groupby(['station_id', 'h']).y.transform('size').to_numpy()
+    else:
+        sizes = train.groupby(['station_id', 'h', 'scenario']).y.transform('size').to_numpy()
     weights = 1 / sizes
     weights /= weights.mean()
     model = RandomForestRegressor(n_estimators=params['trees'], max_depth=params['max_depth'],
@@ -60,6 +63,26 @@ def errors(frame, predictions):
     return out
 
 
+def trial_series(frame, trial_pred, serving_pred) -> dict:
+    """Compact validation time series per station & horizon so the UI can overlay the trial curve."""
+    out: dict[str, dict[str, list[dict]]] = {}
+    work = frame[['station_id', 'h', 'target_date', 'y']].copy()
+    work['trial'] = np.asarray(trial_pred, float)
+    work['serving'] = np.asarray(serving_pred, float)
+    work = work[work['h'].isin(SHOWN_HORIZONS)].sort_values(['station_id', 'h', 'target_date'])
+    for (sid, h_val), grp in work.groupby(['station_id', 'h'], sort=False):
+        out.setdefault(str(sid), {})[str(int(h_val))] = [
+            {
+                'date': pd.Timestamp(r.target_date).strftime('%Y-%m-%d'),
+                'observed': round(float(r.y), 3),
+                'trial': round(float(r.trial), 3),
+                'serving': round(float(r.serving), 3),
+            }
+            for r in grp.itertuples(index=False)
+        ]
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('serving', type=Path)
@@ -81,11 +104,13 @@ def main():
     train, score = windows(frame, settings['train_end']['h07'], settings['validation_end']['h07'])
     score = score[(score.scenario == 'NATURAL') & score.persistence.notna()]
     model = fit(train, columns, params)
+    trial_vals = predict(model, score, columns)
     now = np.maximum(0., current['models'][0].predict(score[columns].to_numpy(float)) + anchor(score))
     result = dict(train_rows=len(train), scored_rows=len(score), stations=int(score.station_id.nunique()),
                   train_end=settings['train_end']['h07'], validation_end=settings['validation_end']['h07'],
-                  errors=errors(score, dict(trial=predict(model, score, columns), serving=now,
-                                            persistence=score.persistence.to_numpy(float))))
+                  errors=errors(score, dict(trial=trial_vals, serving=now,
+                                            persistence=score.persistence.to_numpy(float))),
+                  series=trial_series(score, trial_vals, now))
     pending = args.out / 'result.tmp'
     pending.write_text(json.dumps(result), encoding='utf-8')
     pending.replace(args.out / 'result.json')

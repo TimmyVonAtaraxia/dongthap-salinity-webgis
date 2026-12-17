@@ -91,6 +91,7 @@ def _load_live_ec(path_str: str, mtime_ns: int) -> dict[str, list[dict]]:
                 'value_ec_mS_m_in_ec_unified': round(ec, 3),
                 'source_dataset': 'tiengiang_live_2026_27',
                 'rights_class': 'INTERNAL',
+                'retrieved_at_utc': (row.get('retrieved_at_utc') or '').strip() or None,
             }
     by_station: dict[str, list[dict]] = defaultdict(list)
     for (station, _, _), item in latest_by_key.items():

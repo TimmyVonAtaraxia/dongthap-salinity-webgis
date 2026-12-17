@@ -244,7 +244,7 @@
           </details>
         </article>
         </details>
-        <details id="approvedFieldMeasurementsPanel" class="panel compact-details">
+        <details id="approvedFieldMeasurementsPanel" class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
           <summary>Phiếu đo EC thực địa đã duyệt</summary>
           <div id="publicApprovedFieldMeasurementsHost"></div>
         </details>
@@ -267,7 +267,7 @@
           </div>
           <div class="download-links">
             <span id="gateGuideHost"></span>
-            <a class="text-button" href="/api/v1/workspace/gate-source#page=2" target="_blank" rel="noopener">Danh mục gốc ↗</a>
+            <a class="text-button" href="/api/v1/workspace/gate-source#page=2" target="_blank" rel="noopener" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Danh mục gốc ↗</a>
           </div>
         </div>
         <ol class="flow-steps" id="gateSteps" aria-label="Các bước kiểm tra">
@@ -284,7 +284,7 @@
             </p>
             <p id="databaseGateStatus" role="status" class="subtle">
             </p>
-            <div id="gateTemplatesHost"></div>
+            <div id="gateTemplatesHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
           </article>
         <p id="gateContextStatus" class="subtle" role="status"></p>
         <div id="gateLeft">

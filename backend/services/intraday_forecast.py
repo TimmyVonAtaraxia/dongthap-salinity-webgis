@@ -113,7 +113,7 @@ def _resolve_stage1_peaks(
 
     future_by_day: dict[str, list[tuple[str, float, bool]]] = {}
     for r in future.get('records', []):
-        if r.get('target_type') == 'peak2' and r.get('family') == 'RF':
+        if r.get('target_type') == 'peak2' and r.get('family') == 'RF' and r.get('pred') is not None:
             future_by_day.setdefault(r['valid_date'], []).append(
                 (r['station_id'], float(r['pred']), bool(r.get('own_history_missing')))
             )
@@ -125,7 +125,7 @@ def _resolve_stage1_peaks(
     if today_recs is None:
         yday_iso = (today_d - timedelta(days=1)).isoformat()
         inf_yday = trained_daily._infer(bundle['run'], bundle['manifest_json'], yday_iso, 'peak2', 'RF', 'deployment')
-        today_recs = [(r['station_id'], float(r['pred']), bool(r.get('own_history_missing'))) for r in _infer_rows(inf_yday) if r['h'] == 1]
+        today_recs = [(r['station_id'], float(r['pred']), bool(r.get('own_history_missing'))) for r in _infer_rows(inf_yday) if r['h'] == 1 and r.get('pred') is not None]
     picked_today = _pick_station_peak(today_recs, station_id, chainage_km, stations)
     if picked_today is not None:
         peaks_by_day[today_iso] = (picked_today[0], 0, picked_today[1], picked_today[2])
@@ -141,6 +141,8 @@ def _resolve_stage1_peaks(
         inf_today = trained_daily._infer(bundle['run'], bundle['manifest_json'], today_iso, 'peak2', 'RF', 'deployment')
         by_h: dict[int, list[tuple[str, float, bool]]] = {}
         for r in _infer_rows(inf_today):
+            if r.get('pred') is None:
+                continue
             by_h.setdefault(int(r['h']), []).append(
                 (r['station_id'], float(r['pred']), bool(r.get('own_history_missing')))
             )

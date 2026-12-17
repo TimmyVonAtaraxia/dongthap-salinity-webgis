@@ -143,6 +143,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
   let dayItems = [];
   const modelSetting = id => document.getElementById(id)?.value || undefined;
   let forecastContext = null, statusMessage = '', statusError = false, currentFrame = null;
+  let initialDateRetryDone = false;
   host.innerHTML = `<div id="simulationProfilePanel" hidden><div id="simulationRiverProfile" hidden></div></div><div class="timeline-banner"><div class="timeline-month"><small>${mode === 'day' ? 'Ngày đang xem' : 'Tháng đang xem'}</small><strong id="simulationMonth">—</strong><span id="simulationRegime" class="timeline-regime">Đang đọc dữ liệu</span></div><div class="timeline-stations"><div><small>Thượng lưu: Tân Châu</small><strong id="simulationTanChau">—</strong></div><div><small>Trung lưu: Mỹ Thuận</small><strong id="simulationMyThuan">—</strong></div><div><small>Hạ lưu: Mỹ Tho</small><strong id="simulationMyTho">—</strong></div></div><p id="simulationWeather" class="timeline-weather"></p></div>
     <div class="timeline-controls"><button id="simulationPrev" type="button" aria-label="Lùi một bước">‹</button><button id="simulationPlay" type="button" disabled>Phát</button><button id="simulationNext" type="button" aria-label="Tiến một bước">›</button><label class="timeline-speed">Tốc độ<select id="simulationSpeed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select></label><label class="timeline-month-picker">Chọn tháng<select id="simulationMonthPicker" aria-label="Chọn tháng có dữ liệu" disabled></select></label><input id="simulationSlider" type="range" min="0" max="0" value="0" step="1" disabled aria-label="Tháng đang xem" aria-valuetext="Đang tải"><button id="simulationRetry" type="button" hidden>Thử lại</button></div>
     <div class="timeline-axis"><span id="simulationStart">—</span><span>QUAN TRẮC MRC <i></i> KHÍ TƯỢNG &amp; ML</span><span id="simulationEnd">—</span></div>
@@ -290,6 +291,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
       stop();
       status(error.message, true);
       $('simulationRetry').hidden = false;
+      emit('workspace:simulation-error', { message: error.message, stage: 'frame' });
     },
   });
   function requestFrame() {
@@ -417,7 +419,7 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
       const dateQuery = mapped ? new URLSearchParams({ observation_type: $('simulationObservationType').value,
         config: modelSetting('mapModelConfig') || 'M1', model: modelSetting('mapModelFamily') || 'RF', h: modelSetting('mapModelH') || '1', basis,
         ...(basis === 'delivery' && referenceDate ? { reference_date: referenceDate } : {}) }) : query;
-      const { items, default_date: defaultDate, anchor_counts: anchorCounts = {}, min_date: firstDate, max_date: lastDate } = await workspaceAPI(`${path}?${dateQuery}`, req);
+      const { items, default_date: defaultDate, anchor_counts: anchorCounts = {}, min_date: firstDate, max_date: lastDate } = await workspaceAPI(`${path}?${dateQuery}`, { ...req, timeoutMs: 60_000 });
       if (!req.isCurrent()) return;
       if (basis === 'delivery') {
         referenceDate = '';
@@ -446,6 +448,11 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
       host.dataset.loading = 'false';
       status(error.message, true);
       $('simulationRetry').hidden = false;
+      emit('workspace:simulation-error', { message: error.message, stage: 'dates' });
+      if (currentFrame === null && !initialDateRetryDone) {
+        initialDateRetryDone = true;
+        setTimeout(() => { if (mode === 'day' && datePicker.disabled) loadDates(); }, 2000);
+      }
     }
   }
   $('simulationModeDay').addEventListener('click', () => {
@@ -705,6 +712,11 @@ export function createTimelineScrubber({ initialMode = 'day' } = {}) {
       host.dataset.loading = 'false';
       status(error.message, true);
       $('simulationRetry').hidden = false;
+      emit('workspace:simulation-error', { message: error.message, stage: 'dates' });
+      if (currentFrame === null && !initialDateRetryDone) {
+        initialDateRetryDone = true;
+        setTimeout(() => { if (mode === 'day' && datePicker.disabled) loadDates(); }, 2000);
+      }
     }
   }
   queueMicrotask(() => emit('workspace:simulation-mode', { mode }));

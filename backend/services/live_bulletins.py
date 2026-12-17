@@ -665,6 +665,7 @@ def status() -> dict:
         pdf_support = True
     except ImportError:
         pdf_support = False
+    from backend.services import scrape_scheduler
     return {
         'store_path': store.relative_to(ROOT).as_posix() if store.is_relative_to(ROOT) else str(store),
         'latest_observation_date': latest_date,
@@ -677,6 +678,7 @@ def status() -> dict:
         'age_days': age_days,
         'overlay_active': True,
         'pdf_support': pdf_support,
+        'scheduler': scrape_scheduler.scheduler_status(),
     }
 
 
@@ -700,8 +702,50 @@ def _http_fetch(url: str, *, data: dict | None = None, timeout: float = 12.0) ->
         return raw
 
 
-def sync_tiengiang(since_days: int = 30, max_articles: int = 15, actor: str = 'staff') -> dict:
+def sync_tiengiang(since_days: int = 30, max_articles: int = 15, actor: str = 'staff', _record_log: bool = True) -> dict:
     """Fetch unseen/recent daily salinity bulletins from thuyloitiengiang.vn and merge into the live store."""
+    from backend.services import scrape_scheduler
+
+    started_dt = _utcnow()
+    try:
+        result = _sync_tiengiang_inner(since_days=since_days, max_articles=max_articles, actor=actor)
+    except Exception as exc:
+        if _record_log:
+            finished_dt = _utcnow()
+            scrape_scheduler.append_run({
+                'trigger': 'MANUAL',
+                'actor': actor,
+                'started_at_utc': started_dt.isoformat(timespec='seconds').replace('+00:00', 'Z'),
+                'started_at_vn': started_dt.astimezone(VN_TZ).isoformat(timespec='seconds'),
+                'finished_at_utc': finished_dt.isoformat(timespec='seconds').replace('+00:00', 'Z'),
+                'finished_at_vn': finished_dt.astimezone(VN_TZ).isoformat(timespec='seconds'),
+                'status': 'FAILED',
+                'fetched_articles': 0,
+                'added_rows': 0,
+                'new_dates': [],
+                'error': str(exc)[:300],
+            })
+        raise
+    if _record_log:
+        finished_dt = _utcnow()
+        scrape_scheduler.append_run({
+            'trigger': 'MANUAL',
+            'actor': actor,
+            'started_at_utc': started_dt.isoformat(timespec='seconds').replace('+00:00', 'Z'),
+            'started_at_vn': started_dt.astimezone(VN_TZ).isoformat(timespec='seconds'),
+            'finished_at_utc': finished_dt.isoformat(timespec='seconds').replace('+00:00', 'Z'),
+            'finished_at_vn': finished_dt.astimezone(VN_TZ).isoformat(timespec='seconds'),
+            'status': 'SUCCESS',
+            'fetched_articles': int(result.get('fetched_articles') or 0),
+            'added_rows': int(result.get('added_rows') or 0),
+            'new_dates': list(result.get('new_dates') or []),
+            'error': '; '.join(str(e.get('error') or e) for e in (result.get('errors') or []))[:300] or None,
+        })
+        result['status'] = status()
+    return result
+
+
+def _sync_tiengiang_inner(since_days: int = 30, max_articles: int = 15, actor: str = 'staff') -> dict:
     with _SYNC_LOCK:
         today_dt = trained_daily.today()
         since = today_dt - timedelta(days=since_days)

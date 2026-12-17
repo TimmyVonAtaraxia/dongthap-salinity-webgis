@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from matplotlib.path import Path as Polygon
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import connected_components, dijkstra
 from scipy.spatial import cKDTree
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -180,7 +180,22 @@ def build():
     sea = sea_distance(land, lines)
     node_sea = sea[cell_of(nodes)]
     edge_list = np.array(sorted(edges))
-    lengths = np.hypot(*((nodes[edge_list[:, 0]] - nodes[edge_list[:, 1]]) * (KX, KY)).T)
+    lengths = np.maximum(np.hypot(*((nodes[edge_list[:, 0]] - nodes[edge_list[:, 1]]) * (KX, KY)).T), 1e-3)
+    a_e, b_e = edge_list.T
+    w_dist = coo_matrix((np.r_[lengths, lengths], (np.r_[a_e, b_e], np.r_[b_e, a_e])), shape=(len(nodes), len(nodes))).tocsr()
+    comp = connected_components(w_dist, directed=False)[1]
+    mc_mask = (comp == int(np.argmax(np.bincount(comp))))
+    mouth_sr = np.flatnonzero(mc_mask & (nodes[:, 1] >= 10.36) & (node_sea <= 14.0))
+    mouth_ct = np.flatnonzero(mc_mask & (nodes[:, 1] >= 10.22) & (nodes[:, 1] < 10.36) & (node_sea <= 14.0))
+    mouth_cd = np.flatnonzero(mc_mask & (nodes[:, 1] < 10.22) & (node_sea <= 20.0))
+    d_sr = dijkstra(w_dist, directed=False, indices=mouth_sr, min_only=True) if len(mouth_sr) else np.full(len(nodes), 999.0)
+    d_ct = dijkstra(w_dist, directed=False, indices=mouth_ct, min_only=True) if len(mouth_ct) else np.full(len(nodes), 999.0)
+    d_cd = dijkstra(w_dist, directed=False, indices=mouth_cd, min_only=True) if len(mouth_cd) else np.full(len(nodes), 999.0)
+    mouth_distances = np.column_stack([
+        np.where(np.isfinite(d_sr), d_sr, 999.0),
+        np.where(np.isfinite(d_ct), d_ct, 999.0),
+        np.where(np.isfinite(d_cd), d_cd, 999.0),
+    ]).astype(np.float32)
 
     centres = cell_centres()
     land_tree = cKDTree(centres[land.ravel()] * (KX, KY))
@@ -198,11 +213,12 @@ def build():
     geometry = [[[round(float(x), 5), round(float(y), 5)] for x, y in simplify([tuple(nodes[i]) for i in chain])]
                 for chain in segments]
     arrays = dict(nodes=nodes.astype(np.float64), edges=edge_list.astype(np.int32), lengths_km=lengths.astype(np.float32),
-                  sea_km=node_sea.astype(np.float32))
+                  sea_km=node_sea.astype(np.float32), mouth_distances_km=mouth_distances)
     display = dict(grid=dict(GRID, rows=ny, columns=nx, kx=KX, ky=KY), segments=geometry,
                    segment_nodes=[[int(i) for i in chain] for chain in segments], cells=cells)
     summary = dict(nodes=len(nodes), edges=len(edge_list), links=links, segments=len(segments), cells=len(cells),
                    nodes_without_sea_path=int((~np.isfinite(node_sea)).sum()),
+                   mouth_seed_counts=dict(soai_rap=int(len(mouth_sr)), cua_tieu=int(len(mouth_ct)), cua_dai=int(len(mouth_cd))),
                    source_sha256={p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in (SOURCE, LINKS, PROVINCE)})
     return arrays, display, summary

@@ -577,23 +577,43 @@ def _with_live(data):
 
 def data_freshness(now=None):
     """Newest scraped 07h reading, how many stations reported it, and whether collection has stopped."""
-    from backend.services import station_page
+    from backend.services import scrape_scheduler, station_page
 
     data = base_snapshot()
     latest, stations = '', set()
+    collected_timestamps: list[str] = []
     for unit in data['stations']:
         for r in station_page._live_salinity_rows(unit):
+            ret = r.get('retrieved_at_utc')
+            if ret:
+                collected_timestamps.append(ret)
             if r['statistic'] != 'fixed_time_07h' or r['day'] < latest:
                 continue
             if r['day'] > latest:
                 latest, stations = r['day'], set()
             stations.add(unit)
+    sched = scrape_scheduler.scheduler_status()
+    last_run = sched.get('last_run')
+    collected_at_utc = max(collected_timestamps) if collected_timestamps else (
+        last_run.get('finished_at_utc') if last_run and last_run.get('status') == 'SUCCESS' else None
+    )
     if not latest:
-        return dict(date=None, time=None, stations=0, source=LIVE_SOURCE_LABEL, hours_since=None, stale=True)
+        return dict(
+            date=None, time=None, stations=0, source=LIVE_SOURCE_LABEL,
+            hours_since=None, stale=True,
+            collected_at_utc=collected_at_utc,
+            next_run_at_vn=sched.get('next_run_at_vn'),
+            last_run_status=last_run.get('status') if last_run else None,
+        )
     now = now or datetime.now(timezone(timedelta(hours=7)))
     hours = (now - datetime.fromisoformat(f'{latest}T07:00:00+07:00')).total_seconds() / 3600
-    return dict(date=latest, time='07:00', stations=len(stations), source=LIVE_SOURCE_LABEL,
-                hours_since=round(hours, 1), stale=hours > STALE_AFTER_HOURS)
+    return dict(
+        date=latest, time='07:00', stations=len(stations), source=LIVE_SOURCE_LABEL,
+        hours_since=round(hours, 1), stale=hours > STALE_AFTER_HOURS,
+        collected_at_utc=collected_at_utc,
+        next_run_at_vn=sched.get('next_run_at_vn'),
+        last_run_status=last_run.get('status') if last_run else None,
+    )
 
 
 def _is_anchor(station, subset):
@@ -859,10 +879,11 @@ def map_dates(observation_type='daily_max_2peaks', config='M1', model='RF', h=1,
         from backend.services import trained_daily
         if reference_date is None:
             future_days=calendar_forecast.dates()
+            today_iso=calendar_forecast.today().isoformat()
             observed_dates=sorted(_daily_values(data,observation_type))
-            return dict(items=sorted(set(trained_daily.days(MODEL_TARGET.get(observation_type),model))|set(future_days)),
+            return dict(items=sorted(set(trained_daily.days(MODEL_TARGET.get(observation_type),model))|{today_iso}|set(future_days)),
                         min_date=observed_dates[0] if observed_dates else '1996-01-01',max_date=future_days[-1],
-                        default_date=future_days[0],anchor_counts={})
+                        default_date=today_iso,anchor_counts={})
         origin,items=trained_daily.forecast_window(reference_date)
         return dict(items=items,reference_date=origin.isoformat(),max_reference_date=trained_daily.today().isoformat(),
                     anchor_counts={},model_station_counts={},observed_station_counts={},default_date=items[0])
@@ -927,7 +948,12 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
             raise WorkspaceError(422,'Mô hình ngày chỉ hỗ trợ lúc 07h, max hai đỉnh và cao nhất tính tới sáng.')
         from backend.services import trained_daily
         if reference_date is None:
-            reference_date=(calendar_forecast.today() if is_future else selected_day-timedelta(days=7)).isoformat()
+            if is_future:
+                reference_date = calendar_forecast.today().isoformat()
+            elif selected_day == calendar_forecast.today():
+                reference_date = (selected_day - timedelta(days=1)).isoformat()
+            else:
+                reference_date = (selected_day - timedelta(days=7)).isoformat()
         if reference_date is not None:
             origin,window=trained_daily.forecast_window(reference_date)
             if day not in window:
@@ -935,7 +961,8 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
             h=window.index(day)+1
         else:
             h=7  # compatibility for previously saved target-date links
-        config = 'DIRECT_DAILY_V2'
+        active_bundle = trained_daily.bundle()
+        config = ((active_bundle or {}).get('manifest') or {}).get('version') or 'DIRECT_DAILY_V2'
     data = _with_live(base_snapshot())
     observed = _daily_values(data, observation_type).get(day, {})
     note = None
@@ -943,7 +970,17 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
     try:
         if basis == 'delivery':
             from backend.services import trained_daily
-            modeled, forecast = trained_daily.values(day,MODEL_TARGET.get(observation_type),model,h,**({'reference_date':reference_date} if reference_date is not None else {}))
+            extra_kw = {}
+            if reference_date is not None:
+                extra_kw['reference_date'] = reference_date
+            if asked_reference is None and observed:
+                obs_g_l = {
+                    u: ec * TO_G_L for u, (ec, pub) in observed.items()
+                    if (internal or pub) and ec is not None
+                }
+                if obs_g_l:
+                    extra_kw['observed_g_l'] = obs_g_l
+            modeled, forecast = trained_daily.values(day, MODEL_TARGET.get(observation_type), model, h, **extra_kw)
         elif is_future and basis == 'observed':
             modeled, forecast = {}, dict(status='NOT_ISSUED', nature='Đang chọn số đo; chuyển sang Dự báo / bổ khuyết để xem ngày tương lai.', actual_lead_days=(selected_day - calendar_forecast.today()).days, reference_dates=[])
         elif is_future:
@@ -987,9 +1024,12 @@ def map_frame(day, observation_type='daily_max_2peaks', basis='combined', config
             decision=decisions.get(row['station'])
             row['value_source']=(decision or {}).get('source') or ('MODEL' if row['station'] in modeled else None)
             row['gate_reason']=(decision or {}).get('reason')
-            row['source_labels']=(['Giữ số đo cuối của trạm (persistence): mô hình chưa vượt persistence ở trạm và tầm này']
-                                  if row['value_source']=='PERSISTENCE' else
-                                  [f'Mô hình {model} DIRECT_DAILY_V2 đã huấn luyện mới và thử nghiệm theo thời gian'])
+            if row['value_source'] == 'PERSISTENCE':
+                row['source_labels'] = ['Giữ số đo cuối của trạm (persistence): mô hình chưa vượt persistence ở trạm và tầm này']
+            elif row['value_source'] == 'SPATIAL':
+                row['source_labels'] = ['Truyền không gian 3 cửa trên mạng kênh (chưa có số đo gần đây tại trạm)']
+            else:
+                row['source_labels'] = [f'Mô hình {model} {config} đã huấn luyện mới và kiểm định theo thời gian']
             row['own_history_missing']=row['station'] in (forecast or {}).get('stations_without_recent_history',[])
             row['historical_gap_estimate']=selected_day<=calendar_forecast.today() and row['station'] not in observed
         for piece in frame['strict_segments']:

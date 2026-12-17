@@ -64,6 +64,16 @@ export function createLiveBulletinPanel(
   statusLine.id = 'liveBulletinStatus';
   statusLine.setAttribute('role', 'status');
 
+  const scheduleLine = node('p', '', 'subtle live-bulletin-schedule');
+  scheduleLine.id = 'liveBulletinSchedule';
+  scheduleLine.hidden = true;
+
+  const runsDetails = node('details', undefined, 'live-bulletin-runs');
+  runsDetails.hidden = true;
+  runsDetails.append(node('summary', 'Lịch sử các lần cào gần đây'));
+  const runsHost = node('div', undefined, 'table-wrap');
+  runsDetails.append(runsHost);
+
   const feedback = node('p', '', 'live-bulletin-feedback');
   feedback.id = 'liveBulletinFeedback';
   feedback.setAttribute('role', 'status');
@@ -125,7 +135,7 @@ export function createLiveBulletinPanel(
 
   manualBody.append(controls, textLabel, manualActions, previewHost);
   manualDetails.append(manualBody);
-  root.append(head, statusLine, feedback, manualDetails);
+  root.append(head, statusLine, scheduleLine, feedback, runsDetails, manualDetails);
   host.replaceChildren(root);
 
   function showFeedback(text, isError = false) {
@@ -134,11 +144,61 @@ export function createLiveBulletinPanel(
     feedback.hidden = !text;
   }
 
+  function fmtStampVn(iso) {
+    if (!iso) return '—';
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return iso;
+    return new Intl.DateTimeFormat('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(new Date(ms));
+  }
+
+  function renderScheduler(sched) {
+    if (!sched) {
+      scheduleLine.hidden = true;
+      runsDetails.hidden = true;
+      return;
+    }
+    const nextText = sched.next_run_at_vn ? fmtStampVn(sched.next_run_at_vn) : '—';
+    const last = sched.last_run;
+    const lastText = last ? ` · Lần gần nhất: ${fmtStampVn(last.finished_at_utc || last.started_at_utc)} (${last.status === 'SUCCESS' ? `OK, +${last.added_rows || 0} dòng` : `Lỗi: ${last.error || 'không rõ'}`})` : '';
+    scheduleLine.textContent = `Lịch tự động: ${sched.schedule_label || '09:00 & 17:00 hằng ngày'} · Kế tiếp: ${nextText}${lastText}`;
+    scheduleLine.hidden = false;
+
+    const runs = Array.isArray(sched.recent_runs) ? sched.recent_runs : [];
+    if (!runs.length) {
+      runsDetails.hidden = true;
+      return;
+    }
+    const triggerMap = { SCHEDULED: 'Tự động', STARTUP_CATCHUP: 'Cào bù', MANUAL: 'Thủ công' };
+    const table = node('table');
+    const thead = node('thead');
+    const hrow = node('tr');
+    for (const h of ['Thời điểm', 'Kiểu', 'Trạng thái', 'Bài / Dòng mới', 'Ghi chú']) hrow.append(node('th', h));
+    thead.append(hrow);
+    const tbody = node('tbody');
+    for (const r of runs) {
+      const tr = node('tr');
+      tr.append(
+        node('td', fmtStampVn(r.finished_at_utc || r.started_at_utc)),
+        node('td', triggerMap[r.trigger] || r.trigger || '—'),
+        node('td', r.status === 'SUCCESS' ? 'Thành công' : 'Lỗi'),
+        node('td', `${r.fetched_articles ?? 0} bài / +${r.added_rows ?? 0} dòng`),
+        node('td', r.error || (r.new_dates?.length ? r.new_dates.map(fmtDateVi).join(', ') : 'Không có bản tin mới')),
+      );
+      tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    runsHost.replaceChildren(table);
+    runsDetails.hidden = false;
+  }
+
   function renderStatus(info) {
     if (!info) return;
     const latest = fmtDateVi(info.latest_observation_date);
     const age = Number.isFinite(info.age_days) ? (info.age_days === 0 ? 'hôm nay' : `cách đây ${info.age_days} ngày`) : 'chưa rõ';
     statusLine.textContent = `Số đo mới nhất: ${latest} (${age}) · ${info.station_count || 0} trạm · ${info.row_count || 0} dòng live · Ghép động latest đang bật.`;
+    renderScheduler(info.scheduler);
     onStatus?.(info);
   }
 

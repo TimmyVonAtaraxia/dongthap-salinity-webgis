@@ -228,10 +228,13 @@ def _verified(run, name, checksum):
 
 
 @lru_cache(maxsize=2)
-def _context(run, input_hash, meteo_hash=''):
+def _context(run, input_hash, meteo_hash='', version='DIRECT_DAILY_V2'):
     import io
     import pandas as pd
-    from scripts.research import train_daily_delivery as training
+    if version == 'DIRECT_DAILY_V3':
+        from scripts.research import train_daily_delivery_v3 as training
+    else:
+        from scripts.research import train_daily_delivery as training
     from backend.services import station_research
     raw=_verified(run,'input_targets.csv.gz',input_hash)
     table=pd.read_csv(io.BytesIO(raw),compression='gzip',parse_dates=['date'])
@@ -248,6 +251,21 @@ def _context(run, input_hash, meteo_hash=''):
             raise ValueError('Meteo archive checksum mismatch')
         meteo = training.load_meteo(meteo_csv)
     return training,table,stations,legacy,training.load_tides(DATA_ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'),meteo
+
+
+@lru_cache(maxsize=2)
+def _v3_spatial_context_cached(stamp: int):
+    del stamp
+    from backend.services import canal_salinity, station_research
+    from scripts.research import train_daily_delivery_v3 as v3
+    return v3.build_spatial_context(station_research.snapshot()['stations'], canal_salinity.load_graph())
+
+
+def _v3_spatial_context():
+    from backend.services import canal_salinity
+    path = canal_salinity.GRAPH / 'graph.npz'
+    stamp = path.stat().st_mtime_ns if path.is_file() else 0
+    return _v3_spatial_context_cached(stamp)
 
 
 def _fetch_live_meteo_window():
@@ -419,21 +437,27 @@ def _infer(run, manifest_json, origin, kind, family, phase):
     pin degraded inputs."""
     import pandas as pd
     manifest=json.loads(manifest_json)
+    version=manifest.get('version') or 'DIRECT_DAILY_V2'
     meteo_hash=manifest.get('settings',{}).get('meteo_sha256') or ''
-    training,table,stations,legacy,tides,meteo=_context(run,manifest['files']['input_targets.csv.gz'],meteo_hash)
+    training,table,stations,legacy,tides,meteo=_context(run,manifest['files']['input_targets.csv.gz'],meteo_hash,version)
     name=f'{phase}_{kind}_{family}.joblib'
     artifact=_artifact(run,name,manifest['files'][name])
-    ids=artifact.get('station_ids') or legacy
+    is_v3=(version=='DIRECT_DAILY_V3') or (artifact.get('version')=='DIRECT_DAILY_V3')
     use_meteo=bool(artifact.get('meteo_features'))
     if use_meteo and list(artifact['meteo_features'])!=list(training.METEO_FEATURES):
         raise ValueError('Meteo feature schema mismatch')
-    columns=training.CORE+(training.METEO_FEATURES if use_meteo else [])+[f'station_{i}' for i in range(len(ids))]
+    if is_v3:
+        columns=list(training.CORE_V3)+(list(training.METEO_FEATURES) if use_meteo else [])
+    else:
+        ids=artifact.get('station_ids') or legacy
+        columns=training.CORE+(training.METEO_FEATURES if use_meteo else [])+[f'station_{i}' for i in range(len(ids))]
     if artifact['columns']!=columns: raise ValueError('Station feature schema mismatch')
     own=table[table.target_type==kind]
     frozen_max_iso=own['date'].max().date().isoformat() if not own.empty else ''
     known_units=set(own['station_id'].unique())
     overlay_rows,live_token=_live_overlay(kind,origin,frozen_max_iso,known_units)
     meteo_ctx,source=_meteo_for_origin(meteo,origin) if use_meteo else (None,'NOT_USED')
+    spatial_ctx=_v3_spatial_context() if is_v3 else None
     key=(run,hashlib.sha256(manifest_json.encode('utf-8')).hexdigest(),origin,kind,family,phase,source,live_token)
     if key in _INFER_CACHE:
         _INFER_CACHE.move_to_end(key)
@@ -441,20 +465,53 @@ def _infer(run, manifest_json, origin, kind, family, phase):
     if overlay_rows:
         extra=pd.DataFrame([dict(station_id=s,target_type=t,date=d,value=v) for s,t,d,v in overlay_rows])
         extra['date']=pd.to_datetime(extra['date']).astype(own['date'].dtype)
-        own=pd.concat([own,extra],ignore_index=True)
+        own=pd.concat([own,extra],ignore_index=True).drop_duplicates(['station_id','target_type','date'],keep='last')
     index=training.series_index(own)
-    rows=[]
-    for unit in sorted(own.station_id.unique()):
-        for lead in range(1,8):
-            rows.append(dict(station_id=unit,**training.features(unit,pd.Timestamp(origin),lead,index,stations,ids,tides,kind=kind,meteo=meteo_ctx)))
-    frame=pd.DataFrame(rows)
-    pred=training.predict(artifact,frame,columns)
-    if not all(math.isfinite(float(p)) and float(p)>=0 for p in pred):
-        raise ValueError('Invalid model prediction')
-    out=[dict(station_id=r.station_id,h=int(r.h),pred=float(p),own_history_missing=bool(r.own_missing),
-              persistence=None if r.own_missing else float(r.latest),
-              meteo_missing=bool(getattr(r,'meteo_missing',0)) if use_meteo else False)
-         for r,p in zip(frame.itertuples(),pred)]
+    all_units=sorted(own.station_id.unique())
+    if is_v3:
+        active=training.active_stations_at(index,pd.Timestamp(origin).date().toordinal())
+        active_rows=[]
+        inactive_units=[u for u in all_units if u not in active]
+        for unit in all_units:
+            if unit not in active: continue
+            for lead in range(1,8):
+                active_rows.append(dict(station_id=unit,**training.features_v3(
+                    unit,pd.Timestamp(origin),lead,index,stations,tides,spatial_ctx,
+                    kind=kind,meteo=meteo_ctx,active_at_origin=active)))
+        out=[]
+        by_lead={h:{} for h in range(1,8)}
+        if active_rows:
+            frame=pd.DataFrame(active_rows)
+            pred=training.predict_v3(artifact,frame,columns)
+            if not all(math.isfinite(float(p)) and float(p)>=0 for p in pred):
+                raise ValueError('Invalid model prediction')
+            for r,p in zip(frame.itertuples(),pred):
+                m_miss=(source=='MISSING') or (bool(getattr(r,'meteo_missing',0)) if use_meteo else False)
+                out.append(dict(station_id=r.station_id,h=int(r.h),pred=float(p),own_history_missing=False,
+                                persistence=float(r.latest),meteo_missing=m_miss))
+                by_lead[int(r.h)][r.station_id]=float(r.latest) if m_miss else float(p)
+        if inactive_units:
+            for lead in range(1,8):
+                prop=training.propagate_spatial_v3(spatial_ctx,by_lead[lead],inactive_units)
+                for unit in inactive_units:
+                    val=prop.get(unit)
+                    out.append(dict(station_id=unit,h=lead,pred=None if val is None else float(val),
+                                    own_history_missing=True,persistence=None,
+                                    meteo_missing=(source=='MISSING')))
+        out.sort(key=lambda r:(r['station_id'],r['h']))
+    else:
+        rows=[]
+        for unit in all_units:
+            for lead in range(1,8):
+                rows.append(dict(station_id=unit,**training.features(unit,pd.Timestamp(origin),lead,index,stations,ids,tides,kind=kind,meteo=meteo_ctx)))
+        frame=pd.DataFrame(rows)
+        pred=training.predict(artifact,frame,columns)
+        if not all(math.isfinite(float(p)) and float(p)>=0 for p in pred):
+            raise ValueError('Invalid model prediction')
+        out=[dict(station_id=r.station_id,h=int(r.h),pred=float(p),own_history_missing=bool(r.own_missing),
+                  persistence=None if r.own_missing else float(r.latest),
+                  meteo_missing=bool(getattr(r,'meteo_missing',0)) if use_meteo else False)
+             for r,p in zip(frame.itertuples(),pred)]
     result=dict(rows=out,meteo_source=source,uses_meteo=use_meteo,
                 live_overlay_rows=len(overlay_rows),
                 live_latest_date=max((r[2] for r in overlay_rows), default=None))
@@ -465,30 +522,79 @@ def _infer(run, manifest_json, origin, kind, family, phase):
     return result
 
 
-def _apply_gate(rows, lead, gate):
+def _apply_gate(rows, lead, gate, *, v3_spatial_ctx=None, observed_g_l=None):
     """Serve the model only where it beat persistence on the paired test; otherwise the latest own value."""
     values, decisions = {}, {}
+    if v3_spatial_ctx is None:
+        for r in rows:
+            sid, pers = r['station_id'], r['persistence']
+            if r['meteo_missing']:
+                source, reason = ('PERSISTENCE', 'METEO_MISSING') if pers is not None else (None, 'METEO_MISSING_NO_BASELINE')
+            elif pers is None:
+                source, reason = 'MODEL', 'NO_RECENT_OWN_HISTORY'
+            else:
+                g = gate.get((lead, sid))
+                source, reason = ('MODEL', 'PASSED') if g and g['use_model'] else ('PERSISTENCE', g['reason'] if g else 'NOT_EVALUATED')
+            decisions[sid] = dict(source=source, reason=reason, **({k: gate[(lead, sid)][k] for k in ('n', 'model_MAE', 'persistence_MAE', 'model_missed_4', 'persistence_missed_4')} if (lead, sid) in gate else {}))
+            if source == 'MODEL':
+                values[sid] = r['pred'] / .0064
+            elif source == 'PERSISTENCE':
+                values[sid] = pers / .0064
+        return values, dict(rule=GATE_RULE, stations=decisions,
+                            model_stations=sorted(s for s, d in decisions.items() if d['source'] == 'MODEL'),
+                            persistence_stations=sorted(s for s, d in decisions.items() if d['source'] == 'PERSISTENCE'),
+                            omitted_stations=sorted(s for s, d in decisions.items() if d['source'] is None))
+
+    from scripts.research.train_daily_delivery_v3 import EXCLUDED_SPATIAL_STATIONS, propagate_spatial_v3
+    boundary_g_l = {}
+    inactive_rows = []
     for r in rows:
         sid, pers = r['station_id'], r['persistence']
+        if pers is None:
+            inactive_rows.append(r)
+            continue
         if r['meteo_missing']:
-            source, reason = ('PERSISTENCE', 'METEO_MISSING') if pers is not None else (None, 'METEO_MISSING_NO_BASELINE')
-        elif pers is None:
-            source, reason = 'MODEL', 'NO_RECENT_OWN_HISTORY'
+            source, reason = 'PERSISTENCE', 'METEO_MISSING'
         else:
             g = gate.get((lead, sid))
             source, reason = ('MODEL', 'PASSED') if g and g['use_model'] else ('PERSISTENCE', g['reason'] if g else 'NOT_EVALUATED')
         decisions[sid] = dict(source=source, reason=reason, **({k: gate[(lead, sid)][k] for k in ('n', 'model_MAE', 'persistence_MAE', 'model_missed_4', 'persistence_missed_4')} if (lead, sid) in gate else {}))
-        if source == 'MODEL':
-            values[sid] = r['pred'] / .0064
-        elif source == 'PERSISTENCE':
-            values[sid] = pers / .0064
-    return values, dict(rule=GATE_RULE, stations=decisions,
-                        model_stations=sorted(s for s, d in decisions.items() if d['source'] == 'MODEL'),
-                        persistence_stations=sorted(s for s, d in decisions.items() if d['source'] == 'PERSISTENCE'),
-                        omitted_stations=sorted(s for s, d in decisions.items() if d['source'] is None))
+        val_g_l = float(r['pred']) if source == 'MODEL' else float(pers)
+        values[sid] = val_g_l / .0064
+        if sid not in EXCLUDED_SPATIAL_STATIONS:
+            boundary_g_l[sid] = val_g_l
+    if observed_g_l:
+        clean_obs = {
+            sid: float(val)
+            for sid, val in observed_g_l.items()
+            if sid not in EXCLUDED_SPATIAL_STATIONS
+            and sid in v3_spatial_ctx['snapped']
+            and val is not None
+            and math.isfinite(float(val))
+        }
+        if len(clean_obs) >= 4:
+            boundary_g_l = clean_obs
+        else:
+            boundary_g_l.update(clean_obs)
+    prop = propagate_spatial_v3(v3_spatial_ctx, boundary_g_l, [r['station_id'] for r in inactive_rows])
+    for r in inactive_rows:
+        sid = r['station_id']
+        val = prop.get(sid)
+        if val is not None and math.isfinite(val):
+            decisions[sid] = dict(source='SPATIAL', reason='SPATIAL_PROPAGATION')
+            values[sid] = float(val) / .0064
+        else:
+            decisions[sid] = dict(source=None, reason='NO_RECENT_OWN_HISTORY_NO_SPATIAL_SUPPORT')
+    return values, dict(
+        rule=GATE_RULE, stations=decisions,
+        model_stations=sorted(s for s, d in decisions.items() if d['source'] == 'MODEL'),
+        persistence_stations=sorted(s for s, d in decisions.items() if d['source'] == 'PERSISTENCE'),
+        spatial_stations=sorted(s for s, d in decisions.items() if d['source'] == 'SPATIAL'),
+        omitted_stations=sorted(s for s, d in decisions.items() if d['source'] is None),
+    )
 
 
-def reference_values(day, reference_date, kind='h07', family='RF'):
+def reference_values(day, reference_date, kind='h07', family='RF', *, observed_g_l=None):
     origin,window=forecast_window(reference_date)
     if day not in window:
         raise WorkspaceError(422,'Ngày dự báo phải nằm từ T+1 đến T+7 so với ngày làm mốc.')
@@ -499,18 +605,22 @@ def reference_values(day, reference_date, kind='h07', family='RF'):
     manifest=data['manifest']; lead=window.index(day)+1
     # Evaluation fit predates these origins. Earlier dates require a clearly disclosed post-hoc reconstruction.
     retrospective=origin<date.fromisoformat(manifest['settings']['train_end'][kind])
-    phase='deployment' if origin==today() or retrospective else 'evaluation'
+    is_live_window=(day>=today().isoformat()) and (origin>=today()-timedelta(days=2))
+    phase='deployment' if origin==today() or is_live_window or retrospective else 'evaluation'
     try:
         inferred=_infer(data['run'],data['manifest_json'],origin.isoformat(),kind,family,phase)
         gate=_gate_table(data['run'],data['manifest_json'],kind,family)
     except (OSError,ValueError,KeyError) as exc:
         raise WorkspaceError(503,'Không đọc được artifact hoặc đầu vào mô hình đã kiểm checksum.') from exc
     rows=[r for r in inferred['rows'] if r['h']==lead]
-    values,gate_info=_apply_gate(rows,lead,gate)
+    v3_ctx=_v3_spatial_context() if manifest.get('version')=='DIRECT_DAILY_V3' else None
+    values,gate_info=_apply_gate(rows,lead,gate,v3_spatial_ctx=v3_ctx,observed_g_l=observed_g_l)
     nature=('Tái dựng quá khứ bằng mô hình học dữ liệu về sau; không phải dự báo độc lập tại thời điểm đó.' if retrospective else
             'Ước lượng hồi cứu; đầu vào số đo dừng ở ngày tham chiếu, mô hình đánh giá đã được học trước ngày đó.' if phase=='evaluation' else
             'Dự báo tương lai trực tiếp bằng mô hình đã học dữ liệu hiện có; đầu vào số đo dừng ở ngày tham chiếu.')
     nature+=' Trạm × tầm mà mô hình chưa vượt persistence trên tập kiểm tra ghép cặp hiển thị số đo cuối (persistence).'
+    if manifest.get('version')=='DIRECT_DAILY_V3':
+        nature+=' Trạm chưa có số đo gần đây được truyền không gian theo mạng kênh 3 cửa biển.'
     return values,dict(
         status='POSTHOC_RECONSTRUCTION' if retrospective else 'HISTORICAL_SIMULATED_FORECAST' if phase=='evaluation' else 'TRAINED_DIRECT_FORECAST',
         version=manifest['version'],reference_date=origin.isoformat(),reference_dates=[origin.isoformat()],
@@ -524,17 +634,17 @@ def reference_values(day, reference_date, kind='h07', family='RF'):
         stations_without_recent_history=[r['station_id'] for r in rows if r['own_history_missing']],operational_use=False)
 
 
-def values(day,kind='h07',family='RF',h=7,reference_date=None):
+def values(day,kind='h07',family='RF',h=7,reference_date=None,*,observed_g_l=None):
     if reference_date is not None:
-        return reference_values(day,reference_date,kind,family)
-    data=bundle(); today=datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date().isoformat()
-    future=day>today
+        return reference_values(day,reference_date,kind,family,observed_g_l=observed_g_l)
+    data=bundle(); today_iso=datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')).date().isoformat()
+    future=day>today_iso
     rows=[]
     if data:
-        if future and data['future']['issue_date']==today:
+        if future and data['future']['issue_date']==today_iso:
             # same persistence gate as a reference-date request; never serve the raw stored records
-            if day in forecast_window(today)[1]:
-                return reference_values(day,today,kind,family)
+            if day in forecast_window(today_iso)[1]:
+                return reference_values(day,today_iso,kind,family,observed_g_l=observed_g_l)
         elif not future:
             rows=data['index'].get((kind,family,h,day),[])
     metadata=dict(status='TRAINED_DIRECT_FORECAST' if rows and future else 'TRAINED_HISTORICAL_ESTIMATE' if rows else 'NOT_AVAILABLE',

@@ -39,9 +39,206 @@ export function headline(series, forecast, anchor) {
 
 export const conclusion = level => ({ safe: 'Chưa mặn', caution: 'Đã nhiễm mặn', risk: 'Mặn cao' })[level] || 'Chưa đủ dữ liệu';
 
+export function salinityTrend(series, forecast, anchor) {
+  const items = salinityItems(series, forecast, anchor).filter(i => Number.isFinite(i.value));
+  const now = headline(series, forecast, anchor);
+  const current = now.measured?.day === anchor ? now.measured : now.forecast || now.measured;
+  if (!current) return { dir: 'none', label: '' };
+  const idx = items.findIndex(i => i.x === current.day);
+  let ref = null;
+  if (idx > 0) ref = items[idx - 1];
+  else if (idx >= 0 && idx + 1 < items.length) ref = items[idx + 1];
+  if (!ref) return { dir: 'none', label: '' };
+  const delta = idx > 0 ? current.value - ref.value : ref.value - current.value;
+  if (delta >= 0.15) return { dir: 'up', label: 'Xu hướng tăng ↑' };
+  if (delta <= -0.15) return { dir: 'down', label: 'Xu hướng giảm ↓' };
+  return { dir: 'flat', label: 'Xu hướng ổn định →' };
+}
+
 export function measuredText(day, statistic, today) {
   if (day !== today) return `Đo ngày ${shortDate(day)}`;
   return statistic === 'at_07h' ? 'Đo lúc 07h hôm nay' : 'Đo hôm nay';
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgNode(doc, tag, attrs = {}, text = null) {
+  const el = doc.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v != null) el.setAttribute(k, String(v));
+  }
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function catmullRomPath(coords, minY, maxY) {
+  if (!coords.length) return '';
+  if (coords.length === 1) return `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  const clampY = y => Math.max(minY, Math.min(maxY, y));
+  let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+  for (let i = 0; i < coords.length - 1; i += 1) {
+    const p0 = coords[Math.max(0, i - 1)];
+    const p1 = coords[i];
+    const p2 = coords[i + 1];
+    const p3 = coords[Math.min(coords.length - 1, i + 2)];
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = clampY(p1[1] + (p2[1] - p0[1]) / 6);
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = clampY(p2[1] - (p3[1] - p1[1]) / 6);
+    d += ` C ${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+export function intradayWaveChart(doc, data, { marks = [] } = {}) {
+  const pts = (data?.points || []).filter(p => Number.isFinite(p?.salinity_g_L));
+  if (!pts.length) return null;
+
+  const W = 280;
+  const H = 124;
+  const padL = 30;
+  const padR = 10;
+  const padT = 10;
+  const padB = 20;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const baseBottom = padT + plotH;
+
+  const maxS = Math.max(1.4, Number(data.stage1_peak_g_L) || 0, ...pts.map(p => p.salinity_g_L)) * 1.12;
+  const xAt = (p, i) => (Number.isFinite(p.hour)
+    ? padL + ((Math.max(1, Math.min(23, p.hour)) - 1) / 22) * plotW
+    : padL + (pts.length > 1 ? i / (pts.length - 1) : 0.5) * plotW);
+  const yS = val => padT + plotH - (Math.max(0, Math.min(val, maxS)) / maxS) * plotH;
+
+  const svg = svgNode(doc, 'svg', {
+    viewBox: `0 0 ${W} ${H}`,
+    class: 'drawer-wave-svg',
+    role: 'img',
+    'aria-label': `Đường sóng mặn 24 giờ ngày ${data.target_day || ''}`,
+  });
+
+  const yOne = yS(Math.min(1.0, maxS));
+  svg.append(svgNode(doc, 'rect', {
+    x: padL,
+    y: yOne.toFixed(1),
+    width: plotW,
+    height: Math.max(0, baseBottom - yOne).toFixed(1),
+    fill: 'rgba(8, 123, 128, 0.08)',
+  }));
+
+  svg.append(svgNode(doc, 'line', {
+    x1: padL,
+    y1: baseBottom,
+    x2: padL + plotW,
+    y2: baseBottom,
+    stroke: '#cbd5e1',
+    'stroke-width': 1,
+  }));
+
+  if (maxS >= 1.0) {
+    svg.append(svgNode(doc, 'line', {
+      x1: padL,
+      y1: yS(1.0).toFixed(1),
+      x2: padL + plotW,
+      y2: yS(1.0).toFixed(1),
+      stroke: '#087b80',
+      'stroke-width': 1,
+      'stroke-dasharray': '3 3',
+    }));
+  }
+
+  for (const m of marks) {
+    const val = typeof m === 'number' ? m : m?.value;
+    if (!Number.isFinite(val) || val <= 0 || val > maxS || Math.abs(val - 1.0) <= 0.05) continue;
+    const ym = yS(val).toFixed(1);
+    svg.append(svgNode(doc, 'line', {
+      x1: padL,
+      y1: ym,
+      x2: padL + plotW,
+      y2: ym,
+      class: 'spark-mark',
+    }));
+  }
+
+  const tidePts = pts.filter(p => Number.isFinite(p.tide_cm));
+  if (tidePts.length >= 2) {
+    const tMin = Math.min(...tidePts.map(p => p.tide_cm));
+    const tMax = Math.max(...tidePts.map(p => p.tide_cm));
+    const tSpan = Math.max(10, tMax - tMin);
+    const tideCoords = tidePts.map((p, i) => [
+      xAt(p, pts.indexOf(p) >= 0 ? pts.indexOf(p) : i),
+      padT + plotH - ((p.tide_cm - tMin) / tSpan) * (plotH * 0.72) - plotH * 0.12,
+    ]);
+    svg.append(svgNode(doc, 'path', {
+      d: catmullRomPath(tideCoords, padT, baseBottom),
+      fill: 'none',
+      stroke: '#94a3b8',
+      'stroke-width': 1.2,
+      'stroke-dasharray': '3 3',
+      opacity: 0.75,
+    }));
+  }
+
+  const salCoords = pts.map((p, i) => [xAt(p, i), yS(p.salinity_g_L)]);
+  const curveD = catmullRomPath(salCoords, padT, baseBottom);
+  const firstX = salCoords[0][0].toFixed(1);
+  const lastX = salCoords[salCoords.length - 1][0].toFixed(1);
+  svg.append(svgNode(doc, 'path', {
+    d: `${curveD} L ${lastX},${baseBottom} L ${firstX},${baseBottom} Z`,
+    fill: 'rgba(3, 105, 161, 0.10)',
+  }));
+  svg.append(svgNode(doc, 'path', {
+    d: curveD,
+    fill: 'none',
+    stroke: '#0369a1',
+    'stroke-width': 2.2,
+    'stroke-linecap': 'round',
+  }));
+
+  pts.forEach((p, i) => {
+    const [cx, cy] = salCoords[i];
+    const color = p.salinity_g_L >= 4 ? '#c34b3d' : p.salinity_g_L >= 1 ? '#9b5c10' : '#087b80';
+    const circle = svgNode(doc, 'circle', {
+      cx: cx.toFixed(1),
+      cy: cy.toFixed(1),
+      r: 3.2,
+      fill: color,
+      stroke: '#ffffff',
+      'stroke-width': 1,
+    });
+    const hh = p.time || `${String(p.hour).padStart(2, '0')}:00`;
+    const tideNote = Number.isFinite(p.tide_cm) ? ` · Triều ${(p.tide_cm / 100).toFixed(2)} m` : '';
+    circle.append(svgNode(doc, 'title', {}, `${hh}: ${fmtSalinity(p.salinity_g_L)} g/L${tideNote}`));
+    svg.append(circle);
+  });
+
+  const yLabels = [
+    { val: 0, text: '0', y: baseBottom },
+    ...(maxS >= 1.25 ? [{ val: 1, text: '1', y: yS(1.0) + 3 }] : []),
+    { val: maxS, text: fmtSalinity(maxS), y: padT + 6 },
+  ];
+  for (const yl of yLabels) {
+    svg.append(svgNode(doc, 'text', {
+      x: padL - 4,
+      y: yl.y.toFixed(1),
+      'text-anchor': 'end',
+      'font-size': 9,
+      fill: '#64748b',
+    }, yl.text));
+  }
+
+  for (const h of [1, 7, 13, 19, 23]) {
+    const x = padL + ((h - 1) / 22) * plotW;
+    svg.append(svgNode(doc, 'text', {
+      x: x.toFixed(1),
+      y: H - 5,
+      'text-anchor': h === 1 ? 'start' : h === 23 ? 'end' : 'middle',
+      'font-size': 9,
+      fill: '#64748b',
+    }, `${String(h).padStart(2, '0')}h`));
+  }
+
+  return svg;
 }
 
 export function createStationDrawer({ api, stationId, anchor, statistic, internal, level = () => 'unknown', marks = [], doc = document }) {
@@ -122,11 +319,79 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
     value.dataset.level = current ? level(current.value) : 'unknown';
     const when = !current ? 'Chưa có số đo'
       : current === now.measured ? measuredText(current.day, statistic, anchor) : `Dự báo ngày ${shortDate(current.day)}`;
+    const trend = salinityTrend(data, ahead, anchor);
     head.append(value, node('span', `${when} · ${conclusion(value.dataset.level)}`));
+    if (trend.label) {
+      const trendEl = node('span', trend.label, 'drawer-trend');
+      trendEl.dataset.dir = trend.dir;
+      head.append(trendEl);
+    }
+    const fetchIntraday = async day => {
+      if (day) {
+        try {
+          return await api(`${base}/intraday-forecast?day=${encodeURIComponent(day)}`, { timeoutMs: 60_000 });
+        } catch {
+          return await api(`${base}/intraday-forecast`, { timeoutMs: 60_000 });
+        }
+      }
+      return api(`${base}/intraday-forecast`, { timeoutMs: 60_000 });
+    };
+
+    const intradayWave = async () => {
+      const box = node('div', undefined, 'drawer-wave-box');
+      const renderWave = res => {
+        if (!res || res.status === 'NOT_SUPPORTED' || res.status === 'NOT_AVAILABLE') {
+          box.replaceChildren(note(res?.reason || 'Chưa có đường sóng mặn 24 giờ cho trạm này.'));
+          return;
+        }
+        const parts = [];
+        const days = Array.isArray(res.available_days) ? res.available_days : [];
+        if (days.length) {
+          const dayBar = node('div', undefined, 'drawer-wave-days');
+          for (const d of days) {
+            const btn = node('button', shortDate(d), d === res.target_day ? 'drawer-wave-day is-active' : 'drawer-wave-day');
+            btn.type = 'button';
+            btn.setAttribute('aria-pressed', d === res.target_day ? 'true' : 'false');
+            btn.addEventListener('click', () => {
+              if (d === res.target_day) return;
+              for (const b of dayBar.querySelectorAll('button')) b.disabled = true;
+              api(`${base}/intraday-forecast?day=${encodeURIComponent(d)}`, { timeoutMs: 60_000 })
+                .then(next => renderWave(next))
+                .catch(err => box.replaceChildren(note(`Chưa tải được sóng mặn ngày ${shortDate(d)}: ${err.message}`)));
+            });
+            dayBar.append(btn);
+          }
+          parts.push(dayBar);
+        }
+
+        const peakStr = Number.isFinite(res.stage1_peak_g_L) ? `${fmtSalinity(res.stage1_peak_g_L)} g/L` : '—';
+        const windowsStr = res.freshwater_windows?.length
+          ? res.freshwater_windows.join(', ')
+          : 'Không có khung dưới 1 g/L';
+        const meta = node('div', undefined, 'drawer-wave-meta');
+        meta.append(
+          node('span', `Đỉnh mặn: ${peakStr}`),
+          node('span', `Giờ nước ngọt (< 1 g/L): ${windowsStr}`),
+        );
+        parts.push(meta);
+
+        const svg = intradayWaveChart(doc, res, { marks });
+        parts.push(svg || note('Chưa có điểm sóng mặn 24 giờ cho ngày này.'));
+        parts.push(note('Đường liền: độ mặn 2 giờ/lần. Đường đứt mờ: nhịp triều. Vùng xanh: dưới 1 g/L.'));
+        if (res.honesty_note) parts.push(note(res.honesty_note));
+        box.replaceChildren(...parts);
+      };
+
+      const initial = await fetchIntraday(anchor);
+      renderWave(initial);
+      return [box];
+    };
+
     const ec = async () => [chart(sparkline, 'EC 7 ngày (mS/m)', toEc(salinityItems(data, ahead, anchor)), { format: fmtEc }, 'Trạm chưa có số đo trong 7 ngày này.'),
       note('EC càng cao, nước càng mặn. EC quy đổi từ độ mặn.')];
     root.replaceChildren(head,
       topic('Độ mặn 7 ngày qua và 7 ngày tới', async () => salinity(data, ahead), true),
+      topic('Sóng mặn 24 giờ theo con nước', intradayWave),
       topic('Thủy triều', tide), topic('Mưa và nhiệt độ', weather), topic('Gió', wind), topic('EC (độ dẫn điện)', ec));
   }
   load().catch(error => root.replaceChildren(note(`Chưa đọc được số liệu: ${error.message}`)));

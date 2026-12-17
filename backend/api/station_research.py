@@ -1,7 +1,7 @@
 """HTTP adapter for the research station catalogue. Rights are decided here and in the service, never in the browser."""
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -230,6 +230,51 @@ def canal_network():
 @router.get('/map/canals')
 def canal_values(date: Day, internal: Internal):
     return canal_salinity.for_day(date, internal)
+
+
+@router.get('/map/raster')
+def canal_raster_png(
+    date: Day,
+    internal: Internal,
+    open_below_g_l: Annotated[float, Query(ge=0.0, allow_inf_nan=False)] = 1.0,
+    close_above_g_l: Annotated[float, Query(gt=0.0, allow_inf_nan=False)] = 4.0,
+    mode: Literal['threshold', 'continuous'] = 'threshold',
+):
+    if close_above_g_l <= open_below_g_l:
+        raise HTTPException(status_code=422, detail='Ngưỡng close_above_g_l phải lớn hơn open_below_g_l.')
+    png_bytes, meta = canal_salinity.render_raster_png(date, internal, open_below_g_l, close_above_g_l, mode)
+    return Response(
+        content=png_bytes,
+        media_type='image/png',
+        headers={
+            'X-Raster-BBox-4326': ','.join(str(v) for v in meta['bbox_4326']),
+            'X-Raster-BBox-3857': ','.join(str(v) for v in meta['bbox_3857']),
+            'Cache-Control': 'private, max-age=300',
+        },
+    )
+
+
+@router.get('/map/raster-meta')
+def canal_raster_meta(
+    date: Day,
+    internal: Internal,
+    open_below_g_l: Annotated[float, Query(ge=0.0, allow_inf_nan=False)] = 1.0,
+    close_above_g_l: Annotated[float, Query(gt=0.0, allow_inf_nan=False)] = 4.0,
+    mode: Literal['threshold', 'continuous'] = 'threshold',
+):
+    if close_above_g_l <= open_below_g_l:
+        raise HTTPException(status_code=422, detail='Ngưỡng close_above_g_l phải lớn hơn open_below_g_l.')
+    _, meta = canal_salinity.render_raster_png(date, internal, open_below_g_l, close_above_g_l, mode)
+    meta['image_url'] = (
+        f'/api/v1/workspace/station-research/map/raster?date={date}'
+        f'&open_below_g_l={open_below_g_l}&close_above_g_l={close_above_g_l}&mode={mode}'
+    )
+    meta['legend'] = [
+        {'level': 'safe', 'label': f'Dưới {open_below_g_l:g} g/L', 'color': '#22c55e'},
+        {'level': 'caution', 'label': f'{open_below_g_l:g} đến {close_above_g_l:g} g/L', 'color': '#f59e0b'},
+        {'level': 'risk', 'label': f'Từ {close_above_g_l:g} g/L', 'color': '#ef4444'},
+    ]
+    return meta
 
 
 @router.get('/map/factors')

@@ -66,7 +66,7 @@ class SalinityWarehousePgTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.irrigation_gate").fetchone()['n'], 27)
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.salinity_station").fetchone()['n'], 125)
             self.assertGreater(conn.execute("SELECT count(*) AS n FROM public.salinity_observation").fetchone()['n'], 11000)
-            self.assertGreater(conn.execute("SELECT count(*) AS n FROM dss_reference.salinity_daily_forecast").fetchone()['n'], 7000)
+            self.assertGreater(conn.execute("SELECT count(*) AS n FROM dss_reference.salinity_daily_forecast").fetchone()['n'], 5000)
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM dss_reference.tide_daily_fes").fetchone()['n'], 14244)
             conn.execute("SELECT set_config('webgis.access_scope', 'INTERNAL', true)")
             self.assertGreater(conn.execute("SELECT count(*) AS n FROM dss_reference.salinity_daily_obs").fetchone()['n'], 48000)

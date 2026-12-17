@@ -589,7 +589,28 @@ body[data-view="observations"] #observations .map-header-actions .map-basemap-sw
 .windy-map-panel[data-base-theme="satellite"] .ol-attribution { background:rgba(15,23,42,.74); color:#cbd5e1; }
 
 /* "?" help button, tooltip and dialog */
-.help-dialog { max-width: 460px; border: 1px solid #c8d6dc; border-radius: 10px; padding: 20px; }
+.help-dialog { max-width: min(660px, 94vw); border: 1px solid #c8d6dc; border-radius: 12px; padding: 20px; background: #fff; color: #0f172a; box-shadow: 0 20px 50px rgba(15, 23, 42, .22); }
+.help-dialog::backdrop { background: rgba(15, 23, 42, .45); }
+.help-dialog h2 { margin: 0 0 6px; font-size: 1.2rem; }
+.help-lead { margin: 0 0 12px; color: #475569; font-size: 13.5px; }
+.help-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 0 0 12px; padding: 0; }
+.help-step-card { display: grid; gap: 6px; align-content: start; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; }
+.help-step-art { background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 4px; }
+.help-step-art svg { width: 100%; height: auto; display: block; }
+.help-step-card strong { font-size: 13.5px; color: #0f172a; }
+.help-step-card p { margin: 0; font-size: 12.5px; line-height: 1.45; color: #334155; }
+.help-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; list-style: none; margin: 0 0 10px; padding: 8px 10px; border-radius: 8px; background: #f8fafc; border: 1px solid #e2e8f0; font-size: 12.5px; }
+.help-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.help-legend li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; }
+.help-legend .level-safe::before { background: var(--ec-safe, #087b80); }
+.help-legend .level-caution::before { background: var(--ec-caution, #9b5c10); }
+.help-legend .level-risk::before { background: var(--ec-risk, #c34b3d); }
+.help-note { margin: 0 0 12px; font-size: 12.5px; color: #475569; }
+.help-close-btn { min-height: 36px; padding: 0 16px; border: 1px solid #0369a1; border-radius: 8px; background: #0369a1; color: #fff; font-weight: 600; cursor: pointer; }
+.help-icon-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: #f0f9ff; color: #0369a1; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.help-icon-btn:hover { background: #e0f2fe; border-color: #0369a1; }
+.help-icon-btn svg { width: 17px; height: 17px; flex: none; }
+@media (max-width: 680px) { .help-steps { grid-template-columns: 1fr; } }
 
 /* observed against model */
 .mvo-chart { width: 100%; height: auto; }
@@ -612,3 +633,13 @@ body[data-view="observations"] #observations .map-header-actions .map-basemap-sw
 .model-steps { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; padding:0; margin:0; list-style:none; }
 .model-steps li { display:grid; gap:6px; padding:14px; text-align:center; background:#eaf3f5; border-radius:8px; }
 .model-station { display:block; margin-bottom:8px; }
+.model-live-badge { display:inline-block; margin:0 0 10px; padding:4px 10px; border-radius:999px; background:#e6f4f1; color:#0f766e; font-size:12.5px; font-weight:600; }
+.model-feature-list { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:10px 16px; }
+.model-feature-item { display:grid; gap:4px; }
+.model-feature-head { display:flex; justify-content:space-between; gap:8px; font-size:13px; }
+.model-feature-bar { height:7px; border-radius:999px; background:#e2e8f0; overflow:hidden; }
+.model-feature-bar span { display:block; height:100%; background:#0e7490; border-radius:999px; }
+.model-feature-more { margin-top:12px; }
+.model-feature-more summary { cursor:pointer; font-size:13px; font-weight:600; color:#0369a1; margin-bottom:8px; }
+.gate-intake-form label:has(input[type="checkbox"]) { display:flex; flex-direction:row-reverse; justify-content:flex-end; align-items:center; gap:8px; cursor:pointer; }
+.gate-intake-form label:has(input[type="checkbox"]) input[type="checkbox"] { width:18px; height:18px; min-height:0; flex:none; margin:0; padding:0; }
