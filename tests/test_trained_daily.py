@@ -284,4 +284,49 @@ class ServingCacheAndWarehouseTests(unittest.TestCase):
                 self.assertLess(by_st[inland]['ec_mS_m'] * 0.0064, 0.5, inland)
 
 
+class Peak2AugmentationTests(unittest.TestCase):
+    def test_build_peak2_augmented_table_shifts_morning_prioritizes_native_and_enforces_cutoff(self):
+        from scripts.research import train_daily_delivery_v3 as v3
+
+        table = pd.DataFrame([
+            dict(station_id='A', target_type='peak2', date='2025-02-12', value=2.0),
+            dict(station_id='A', target_type='morning', date='2025-02-13', value=9.9),   # D-1=2025-02-12 overlaps native peak2 -> ignored
+            dict(station_id='A', target_type='morning', date='2024-03-10', value=4.5),   # D-1=2024-03-09 -> added
+            dict(station_id='A', target_type='morning', date='2025-07-02', value=7.7),   # D-1=2025-07-01 >= cutoff -> excluded
+            dict(station_id='B', target_type='h07', date='2024-03-09', value=1.1),       # non-peak2/morning -> ignored
+        ])
+        two_h = pd.DataFrame([
+            dict(station_id='A', target_type='peak2', date='2024-03-09', value=8.8),     # overlaps shifted morning -> ignored
+            dict(station_id='A', target_type='peak2', date='2023-03-15', value=6.2),     # new from 2h -> added
+            dict(station_id='A', target_type='peak2', date='2025-07-05', value=5.5),     # >= cutoff -> excluded
+        ])
+        merged, stats = v3.build_peak2_augmented_table(table, two_h, cutoff_date=pd.Timestamp('2025-07-01'))
+        self.assertEqual(stats, dict(native_peak2_days=1, added_shifted_morning_days=1, added_2h_max_days=1, total_days=3))
+        got = {(r.station_id, str(r.date.date())): r.value for r in merged.itertuples(index=False)}
+        self.assertAlmostEqual(got[('A', '2025-02-12')], 2.0)
+        self.assertAlmostEqual(got[('A', '2024-03-09')], 4.5)
+        self.assertAlmostEqual(got[('A', '2023-03-15')], 6.2)
+        self.assertNotIn(('A', '2025-07-01'), got)
+        self.assertNotIn(('A', '2025-07-05'), got)
+
+    def test_load_two_hourly_daily_max_filters_qa_and_low_sample_days(self):
+        import tempfile
+        from scripts.research import train_daily_delivery_v3 as v3
+
+        with tempfile.TemporaryDirectory() as folder:
+            csv_path = Path(folder) / 'cleaned_2h.csv'
+            rows = (
+                [dict(station_id='VAM_KENH', day='2023-03-01', man=float(i + 1), qa_flag='OK') for i in range(8)]
+                + [dict(station_id='VAM_KENH', day='2023-03-01', man=99.0, qa_flag='SUSPECT_SPIKE')]
+                + [dict(station_id='HOA_BINH', day='2023-03-02', man=5.0, qa_flag='OK') for _ in range(7)]
+                + [dict(station_id='VAM_KENH', day='2021-03-01', man=12.0, qa_flag='OK') for _ in range(10)]
+            )
+            pd.DataFrame(rows).to_csv(csv_path, index=False)
+            out = v3.load_two_hourly_daily_max(csv_path)
+            self.assertEqual(len(out), 1)
+            self.assertEqual(out.iloc[0]['station_id'], 'VAM_KENH')
+            self.assertEqual(str(out.iloc[0]['date'].date()), '2023-03-01')
+            self.assertAlmostEqual(out.iloc[0]['value'], 8.0)
+
+
 if __name__=='__main__': unittest.main()

@@ -46,6 +46,7 @@ from scripts.etl_meteo.config import DEFAULT_STATIONS
 DEST = ROOT / 'outputs/integration_delivery_20261204'
 METEO_CSV = ROOT / 'data/external/openmeteo_historical_forecast_20261211/daily.csv'
 TIDE_CSV = ROOT / 'data/external/fes2022b_mouths_20261129/hourly_tide.csv'
+CLEANED_2H_CSV = ROOT / 'outputs/daily_research/intraday_twostage_20261212/cleaned_2h.csv'
 SEEDS = (11, 23, 37, 53, 71)
 EXCLUDED_SPATIAL_STATIONS = frozenset({'SONDOC'})
 
@@ -77,6 +78,95 @@ SPLITS_V3 = dict(
 
 def sha(path: Path | str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def load_two_hourly_daily_max(
+    path: Path = CLEANED_2H_CSV,
+    *,
+    min_date: str = '2022-01-01',
+    min_samples_per_day: int = 8,
+) -> pd.DataFrame:
+    """Extract clean daily max salinity (g/L) from QA-filtered 2-hourly observations."""
+    cols = ['station_id', 'target_type', 'date', 'value']
+    if not path.is_file():
+        return pd.DataFrame(columns=cols)
+    df = pd.read_csv(path, usecols=['station_id', 'day', 'man', 'qa_flag'])
+    df['man'] = pd.to_numeric(df['man'], errors='coerce')
+    ok = df[(df['qa_flag'] == 'OK') & df['man'].notna() & (df['day'].astype(str) >= min_date)].copy()
+    if ok.empty:
+        return pd.DataFrame(columns=cols)
+    ok['man'] = np.maximum(0.0, ok['man'].to_numpy(float))
+    grp = ok.groupby(['station_id', 'day'], as_index=False).agg(value=('man', 'max'), n=('man', 'size'))
+    grp = grp[grp['n'] >= int(min_samples_per_day)].copy()
+    if grp.empty:
+        return pd.DataFrame(columns=cols)
+    out = pd.DataFrame({
+        'station_id': grp['station_id'].astype(str),
+        'target_type': 'peak2',
+        'date': pd.to_datetime(grp['day']).dt.as_unit('ns'),
+        'value': grp['value'].astype(float),
+    })
+    return out.reset_index(drop=True)
+
+
+def build_peak2_augmented_table(
+    table: pd.DataFrame,
+    two_hourly_max: pd.DataFrame | None = None,
+    *,
+    cutoff_date: pd.Timestamp | None = None,
+) -> tuple[pd.DataFrame, dict]:
+    """Assemble enriched peak2 target table without changing native test/validation targets.
+
+    Priority per (station_id, date):
+      1. Native `peak2` (2-peak daily bulletin max)
+      2. `morning` (`max_to_morning`, shifted back by 1 day because morning bulletin on D reports peak of D-1)
+      3. QA-cleaned 2-hourly daily max (`VAM_KENH`, `HOA_BINH`, `AN_DINH`, 2022–2023)
+    """
+    cutoff = pd.Timestamp(cutoff_date).as_unit('ns') if cutoff_date is not None else None
+
+    def _prep(df: pd.DataFrame, shift_days: int = 0) -> pd.DataFrame:
+        if df is None or df.empty:
+            return pd.DataFrame(columns=['station_id', 'target_type', 'date', 'value'])
+        sub = df[['station_id', 'date', 'value']].copy()
+        sub['station_id'] = sub['station_id'].astype(str)
+        sub['date'] = pd.to_datetime(sub['date']).dt.as_unit('ns')
+        if shift_days:
+            sub['date'] = sub['date'] + timedelta(days=int(shift_days))
+        sub['value'] = pd.to_numeric(sub['value'], errors='coerce')
+        sub = sub[sub['value'].notna()]
+        sub = sub[~((sub['station_id'] == 'SONDOC') & (sub['date'] > pd.Timestamp('2009-12-31')))]
+        if cutoff is not None:
+            sub = sub[sub['date'] < cutoff]
+        sub['target_type'] = 'peak2'
+        return sub[['station_id', 'target_type', 'date', 'value']].drop_duplicates(['station_id', 'date'], keep='last')
+
+    p1 = _prep(table[table['target_type'] == 'peak2'])
+    seen = set(zip(p1['station_id'], p1['date']))
+
+    p2_all = _prep(table[table['target_type'] == 'morning'], shift_days=-1)
+    if not p2_all.empty:
+        keep2 = [k not in seen for k in zip(p2_all['station_id'], p2_all['date'])]
+        p2 = p2_all[keep2].copy()
+        seen.update(zip(p2['station_id'], p2['date']))
+    else:
+        p2 = p2_all
+
+    p3_all = _prep(two_hourly_max) if two_hourly_max is not None and len(two_hourly_max) else _prep(None)
+    if not p3_all.empty:
+        keep3 = [k not in seen for k in zip(p3_all['station_id'], p3_all['date'])]
+        p3 = p3_all[keep3].copy()
+    else:
+        p3 = p3_all
+
+    merged = pd.concat([p1, p2, p3], ignore_index=True)
+    merged = merged.sort_values(['station_id', 'date']).reset_index(drop=True)
+    stats = dict(
+        native_peak2_days=int(len(p1)),
+        added_shifted_morning_days=int(len(p2)),
+        added_2h_max_days=int(len(p3)),
+        total_days=int(len(merged)),
+    )
+    return merged, stats
 
 
 def _finite_float(val) -> float | None:
@@ -665,6 +755,7 @@ def main():
     parser.add_argument('--with-meteo', action='store_true', help='include causal <= origin Open-Meteo features')
     parser.add_argument('--n-jobs', type=int, default=1, help='worker count for RandomForest fitting')
     parser.add_argument('--min-origin', default=None)
+    parser.add_argument('--no-augment-peak2', action='store_true', help='disable shifted-morning and 2h max augmentation for peak2')
     parser.add_argument('--no-publish', action='store_true', help='leave latest_trained_daily.json unchanged')
     args = parser.parse_args()
 
@@ -681,6 +772,9 @@ def main():
     meteo = load_meteo() if args.with_meteo else None
     meteo_sha = sha(METEO_CSV) if args.with_meteo else None
     canal_sha = sha(canal_salinity.GRAPH / 'graph.npz')
+    use_peak2_aug = not args.no_augment_peak2
+    two_h_max = load_two_hourly_daily_max() if (use_peak2_aug and 'peak2' in args.kinds) else pd.DataFrame()
+    cleaned_2h_sha = sha(CLEANED_2H_CSV) if (use_peak2_aug and 'peak2' in args.kinds and CLEANED_2H_CSV.is_file()) else None
 
     columns = list(CORE_V3) + (list(METEO_FEATURES) if args.with_meteo else [])
     settings = dict(
@@ -743,9 +837,37 @@ def main():
         if min(len(train_nat), len(val_nat), len(test_nat)) < 30:
             raise ValueError(f'Insufficient chronological evaluation for {kind}')
 
+        fit_train_nat = train_nat
+        fit_deploy_nat = nat_df
+        if kind == 'peak2' and use_peak2_aug:
+            eval_cutoff = pd.Timestamp(SPLITS_V3['peak2'][0]).as_unit('ns')
+            aug_eval_tbl, aug_eval_stats = build_peak2_augmented_table(table, two_h_max, cutoff_date=eval_cutoff)
+            aug_eval_nat, _, _ = build_natural_and_masked_targets(aug_eval_tbl, 'peak2', stations, tides, spatial_ctx, meteo=meteo)
+            aug_eval_nat = restrict_cohort(aug_eval_nat, args.with_meteo, args.min_origin)
+            fit_train_nat = aug_eval_nat[(aug_eval_nat.target_date < eval_cutoff) & (aug_eval_nat.own_missing == 0)].reset_index(drop=True)
+
+            deploy_cutoff = (today + pd.Timedelta(days=1)).as_unit('ns')
+            aug_dep_tbl, aug_dep_stats = build_peak2_augmented_table(table, two_h_max, cutoff_date=deploy_cutoff)
+            aug_dep_nat, _, _ = build_natural_and_masked_targets(aug_dep_tbl, 'peak2', stations, tides, spatial_ctx, meteo=meteo)
+            aug_dep_nat = restrict_cohort(aug_dep_nat, args.with_meteo, args.min_origin)
+            fit_deploy_nat = aug_dep_nat[aug_dep_nat.own_missing == 0].reset_index(drop=True)
+
+            settings['peak2_augmentation'] = dict(
+                enabled=True,
+                shift_days=-1,
+                min_samples_per_day=8,
+                cleaned_2h_sha256=cleaned_2h_sha,
+                eval_table_stats=aug_eval_stats,
+                deploy_table_stats=aug_dep_stats,
+                eval_train_rows=int(len(fit_train_nat)),
+                deploy_fit_rows=int(len(fit_deploy_nat)),
+            )
+            (out / 'settings.json').write_text(json.dumps(settings, indent=2), encoding='utf-8')
+            print(json.dumps(dict(stage='PEAK2_AUGMENT', **settings['peak2_augmentation'])), flush=True)
+
         for family in args.families:
             print(json.dumps(dict(stage='FIT_EVALUATION', kind=kind, family=family)), flush=True)
-            evaluation = fit_v3(family, train_nat, columns, n_jobs=args.n_jobs)
+            evaluation = fit_v3(family, fit_train_nat, columns, n_jobs=args.n_jobs)
             evaluation['kind'] = kind
             val_pred = predict_v3(evaluation, val_nat, columns)
             test_pred = predict_v3(evaluation, test_nat, columns)
@@ -818,14 +940,14 @@ def main():
             )
 
             print(json.dumps(dict(stage='FIT_DEPLOYMENT', kind=kind, family=family)), flush=True)
-            deployment = fit_v3(family, nat_df, columns, n_jobs=args.n_jobs)
+            deployment = fit_v3(family, fit_deploy_nat, columns, n_jobs=args.n_jobs)
             deployment['kind'] = kind
             artifact = out / f'deployment_{kind}_{family}.joblib'
             joblib.dump(
                 dict(**deployment, columns=columns, station_ids=ids, meteo_features=list(METEO_FEATURES) if args.with_meteo else []),
                 artifact,
             )
-            artifacts.append(dict(kind=kind, family=family, file=artifact.name, sha256=sha(artifact), fit_rows=int((nat_df.own_missing == 0).sum())))
+            artifacts.append(dict(kind=kind, family=family, file=artifact.name, sha256=sha(artifact), fit_rows=int((fit_deploy_nat.own_missing == 0).sum())))
 
             active_today = active_stations_at(index, today.date().toordinal())
             for h in range(1, 8):
