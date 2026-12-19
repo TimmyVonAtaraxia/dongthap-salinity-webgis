@@ -22,7 +22,7 @@ export function bindNavigation(canViewSection = () => true) {
       if (link.hash === "#" + view) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    document.title = `WebGIS Đồng Tháp · ${document.querySelector("nav a[aria-current]")?.textContent.trim() || "Bản đồ mặn"}`;
+    document.title = `Con Nước Sông Tiền · ${document.querySelector("nav a[aria-current]")?.textContent.trim() || "Bản đồ mặn"}`;
     window.dispatchEvent(new CustomEvent("workspace:viewchange", { detail: { view } }));
     if (document.body) document.body.dataset.view = view;
     const title = document.getElementById('screenTitle');

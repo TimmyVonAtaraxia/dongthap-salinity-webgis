@@ -68,7 +68,7 @@ async def lifespan(app):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="WebGIS Đồng Tháp — API dữ liệu lịch sử",
+    title="Con Nước Sông Tiền — API dữ liệu lịch sử",
     version="0.1.0",
     description=(
         "Đọc trạm và EC từ PostgreSQL/PostGIS. Đơn vị mS/m; giữ cờ chất lượng nguồn. "
