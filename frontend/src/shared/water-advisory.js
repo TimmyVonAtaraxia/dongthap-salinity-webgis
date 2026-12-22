@@ -8,15 +8,15 @@ export const ADVISORY_PRESETS = {
 export const PRESET_INFO = {
   common: {
     label: 'Ranh xâm nhập mặn', hint: '1 và 4 g/L · phổ biến nhất', note: 'Mốc theo dõi xâm nhập mặn.',
-    levels: ['Dưới 1: chưa tới ranh mặn', '1 đến 4: đã nhiễm mặn', 'Từ 4: mặn cao'],
+    levels: ['Dưới 1 g/L: chưa tới ranh mặn', '1 – 4 g/L: đã nhiễm mặn', 'Từ 4 g/L trở lên: mặn cao'],
   },
   fruit: {
     label: 'Cây ăn trái', hint: '0,5 và 1 g/L', note: 'Mốc tham khảo, có thể khác theo giống và giai đoạn.',
-    levels: ['Dưới 0,5: trong ngưỡng cả ba cây', '0,5 đến 1: không tưới sầu riêng', 'Từ 1: không tưới sầu riêng, chôm chôm, măng cụt'],
+    levels: ['Dưới 0,5 g/L: trong ngưỡng cả ba cây', '0,5 – 1 g/L: không tưới sầu riêng', 'Từ 1 g/L trở lên: không tưới sầu riêng, chôm chôm, măng cụt'],
   },
   rice: {
     label: 'Lúa theo giai đoạn', hint: '1 và 2 g/L', note: 'Mốc tham khảo, có thể khác theo giống và giai đoạn.',
-    levels: ['Dưới 1: trong ngưỡng các giai đoạn nêu trên', '1 đến 2: chỉ hợp mạ, đẻ nhánh; tránh lúc làm đòng, trổ', 'Từ 2: không đưa vào ruộng'],
+    levels: ['Dưới 1 g/L: trong ngưỡng các giai đoạn', '1 – 2 g/L: chỉ hợp mạ, đẻ nhánh; tránh lúc làm đòng, trổ', 'Từ 2 g/L trở lên: không đưa vào ruộng'],
   },
 };
 
@@ -31,7 +31,8 @@ export function cropAdvisories(ec) {
   return Object.entries(ADVISORY_PRESETS).map(([id, { open_below_ec: openBelowEc, close_above_ec: closeAboveEc }]) => {
     const status = !valid ? 'missing' : ec < openBelowEc ? 'below' : ec < closeAboveEc ? 'transition' : 'above';
     const level = PRESET_INFO[id].levels[['below', 'transition', 'above'].indexOf(status)];
+    const summary = valid ? level : 'Chưa có số liệu để đối chiếu';
     const text = valid ? `${level} · cần đo kiểm tại nơi lấy nước` : 'Thiếu EC hợp lệ để đối chiếu';
-    return { id, label: PRESET_INFO[id].label, openBelowEc, closeAboveEc, status, text };
+    return { id, label: PRESET_INFO[id].label, openBelowEc, closeAboveEc, status, summary, text };
   });
 }

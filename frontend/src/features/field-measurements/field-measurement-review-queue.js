@@ -1,5 +1,7 @@
 import { TIME_ZONE } from '../../api.js';
 import { node, num } from '../../shared/ui.js';
+import { googleMapsUrl } from '../../shared/location-picker.js';
+import { convertMsPerMToSalinity } from './ec-unit-conversion.js';
 import { listPendingFieldMeasurements, reviewFieldMeasurement } from './field-measurement-api.js';
 
 const POSITION_LABELS = {
@@ -38,12 +40,14 @@ function formatCoordinates(item) {
 export function reviewDetailEntries(item) {
   const flags = Array.isArray(item?.flags) ? item.flags.filter(Boolean).map(mapFlagLabel) : [];
   const basisLabel = EC_BASIS_LABELS[item?.ec_basis] || '';
+  const sal = Number.isFinite(item?.ec_mS_m) ? convertMsPerMToSalinity(item.ec_mS_m) : null;
   return [
     ['Người gửi', item?.submitted_by || '—'],
     ['Thời điểm đo', formatTime(item?.observed_at)],
     ['Thời điểm gửi', formatTime(item?.submitted_at)],
+    ['Độ mặn quy đổi', sal !== null ? `${num(sal)} g/L` : '—'],
     ['EC chuẩn hóa', Number.isFinite(item?.ec_mS_m) ? `${num(item.ec_mS_m)} mS/m${basisLabel && item?.ec_basis !== 'UNKNOWN' ? ` (${basisLabel})` : ''}` : '—'],
-    ['Đơn vị gốc', item?.unit_original || '—'],
+    ['Đơn vị nhập', item?.unit_original || '—'],
     ['Loại vị trí', POSITION_LABELS[item?.position_kind] || item?.position_kind || '—'],
     ['Tọa độ (WGS84)', formatCoordinates(item)],
     ['Mã thiết bị', item?.device || '—'],
@@ -98,9 +102,10 @@ export function createFieldMeasurementReviewQueue(
       }
       for (const item of data.items || []) {
         const row = node('article', undefined, 'source-card review-card');
+        const salHead = Number.isFinite(item.ec_mS_m) ? `${num(convertMsPerMToSalinity(item.ec_mS_m))} g/L · EC ${num(item.ec_mS_m)} mS/m` : '—';
         const heading = node(
           'p',
-          `EC ${num(item.ec_mS_m)} mS/m · ${POSITION_LABELS[item.position_kind] || item.position_kind || '—'} · Người gửi: ${item.submitted_by || '—'}`,
+          `${salHead} · ${POSITION_LABELS[item.position_kind] || item.position_kind || '—'} · Người gửi: ${item.submitted_by || '—'}`,
           'review-card-heading',
         );
         row.append(heading);
@@ -125,7 +130,11 @@ export function createFieldMeasurementReviewQueue(
               detail: { coordinate: [item.longitude, item.latitude], zoom: 13 },
             }));
           });
-          actionsRow.append(mapBtn);
+          const gmap = node('a', 'Mở trên Google Maps ↗', 'loc-gmap-link');
+          gmap.href = googleMapsUrl(item.latitude, item.longitude);
+          gmap.target = '_blank';
+          gmap.rel = 'noopener';
+          actionsRow.append(mapBtn, gmap);
         }
 
         const note = node('input');

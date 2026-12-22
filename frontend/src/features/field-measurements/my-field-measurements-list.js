@@ -1,4 +1,5 @@
 import { node, num } from '../../shared/ui.js';
+import { convertMsPerMToSalinity } from './ec-unit-conversion.js';
 import { listMyFieldMeasurements } from './field-measurement-api.js';
 
 const STATUS_LABELS = {
@@ -45,7 +46,8 @@ export function createMyFieldMeasurementsList(host) {
         const basis = EC_BASIS_LABELS[item.ec_basis] || item.ec_basis || '—';
         const position = POSITION_LABELS[item.position_kind] || item.position_kind || '—';
         const statusLabel = STATUS_LABELS[item.status] || item.status || '—';
-        rows.append(node('p', `${statusLabel} · ${num(item.ec_mS_m)} mS/m (${item.unit_original || '—'}, ${basis}) · ${position} · thiết bị ${item.device || '—'} · đo ${item.observed_at}${flags}${note}`));
+        const sal = Number.isFinite(item.ec_mS_m) ? `${num(convertMsPerMToSalinity(item.ec_mS_m))} g/L · ` : '';
+        rows.append(node('p', `${statusLabel} · ${sal}EC ${num(item.ec_mS_m)} mS/m (${item.unit_original || '—'}, ${basis}) · ${position} · thiết bị ${item.device || '—'} · đo ${item.observed_at}${flags}${note}`));
       }
       loaded += data.items.length;
       cursor = data.next_cursor;

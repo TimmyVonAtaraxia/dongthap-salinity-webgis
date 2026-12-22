@@ -80,3 +80,13 @@ test('brand name uses exact casing "Con nước sông Tiền" across entry pages
     assert.doesNotMatch(content, /Con Nước Sông Tiền/, `${file} should not use old casing`);
   }
 });
+
+test('field intake and inspector-only bulletin sync live in the new tab and gate drafts are removed', () => {
+  const html = read('workspace.html');
+  assert.match(html, /href="#field-intake"[^>]*data-visible-for-roles="FIELD_STAFF INSPECTOR"/);
+  assert.match(html, /id="field-intake"[^>]*data-visible-for-roles="FIELD_STAFF INSPECTOR"/);
+  assert.match(html, /id="liveBulletinPanel"[^>]*data-visible-for-roles="INSPECTOR"/);
+  assert.doesNotMatch(html, /id="openLiveBulletinBtn"/);
+  assert.doesNotMatch(html, /id="gateDraftsHost"/);
+  assert.doesNotMatch(html, /Phiếu đo EC thực địa|Phiếu EC thực địa/);
+});

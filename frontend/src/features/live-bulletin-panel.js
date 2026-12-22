@@ -1,8 +1,7 @@
 import { node } from '../shared/ui.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { ROLE_FIELD_STAFF, ROLE_INSPECTOR } from '../auth/auth-roles.js';
+import { ROLE_INSPECTOR } from '../auth/auth-roles.js';
 
-const STAFF_ROLES = new Set([ROLE_FIELD_STAFF, ROLE_INSPECTOR]);
 const AGG_LABELS = {
   spot_07h: 'Đo 07h00',
   tidal_peak_am: 'Đỉnh triều sáng',
@@ -40,7 +39,7 @@ export function createLiveBulletinPanel(
   role = 'PUBLIC',
   { api = workspaceAPI, onUpdated = null, onStatus = null, doc = globalThis.document, win = globalThis.window } = {},
 ) {
-  if (!host || !STAFF_ROLES.has(role)) {
+  if (!host || role !== ROLE_INSPECTOR) {
     host?.replaceChildren();
     return { reloadStatus: async () => null, destroy() { host?.replaceChildren(); } };
   }
@@ -53,7 +52,6 @@ export function createLiveBulletinPanel(
   const titleWrap = node('div');
   titleWrap.append(
     node('h3', 'Đồng bộ bản tin mặn mới'),
-    node('p', 'Bấm bất kỳ lúc nào (kể cả cách 2–3 ngày/lần): hệ thống tự gom các ngày mới trên Thủy lợi Tiền Giang, chống trùng lặp và nối thẳng vào biến latest cho dự báo AI.', 'subtle'),
   );
   const syncBtn = node('button', 'Cập nhật bản tin từ Thủy lợi Tiền Giang', 'primary');
   syncBtn.type = 'button';
@@ -197,7 +195,7 @@ export function createLiveBulletinPanel(
     if (!info) return;
     const latest = fmtDateVi(info.latest_observation_date);
     const age = Number.isFinite(info.age_days) ? (info.age_days === 0 ? 'hôm nay' : `cách đây ${info.age_days} ngày`) : 'chưa rõ';
-    statusLine.textContent = `Số đo mới nhất: ${latest} (${age}) · ${info.station_count || 0} trạm · ${info.row_count || 0} dòng live · Ghép động latest đang bật.`;
+    statusLine.textContent = `Số đo mới nhất: ${latest} (${age}) · ${info.station_count || 0} trạm · ${info.row_count || 0} dòng.`;
     renderScheduler(info.scheduler);
     onStatus?.(info);
   }
@@ -295,7 +293,7 @@ export function createLiveBulletinPanel(
       if (result.status) renderStatus(result.status);
       if (result.added_rows > 0) {
         const datesText = (result.new_dates || []).map(fmtDateVi).join(', ');
-        showFeedback(`Đã thêm ${result.added_rows} dòng số đo mới (${datesText}). Dự báo 7 ngày và biểu đồ trạm đã tự dùng mốc mới.`);
+        showFeedback(`Đã thêm ${result.added_rows} dòng số đo mới (${datesText}).`);
         emitUpdated(result);
       } else {
         showFeedback(`Chưa có bản tin nào mới hơn ${fmtDateVi(result.status?.latest_observation_date)} (đã kiểm tra ${result.fetched_articles} bài gần đây).`);
@@ -356,7 +354,7 @@ export function createLiveBulletinPanel(
       if (disposed) return null;
       if (result.status) renderStatus(result.status);
       const datesText = (result.new_dates || []).map(fmtDateVi).join(', ');
-      showFeedback(`Đã lưu ${result.added_rows} dòng vào kho live${datesText ? ` (${datesText})` : ''}. Biểu đồ và biến latest dự báo đã cập nhật.`);
+      showFeedback(`Đã lưu ${result.added_rows} dòng bản tin mới${datesText ? ` (${datesText})` : ''}.`);
       previewRows = [];
       previewHost.replaceChildren();
       emitUpdated(result);

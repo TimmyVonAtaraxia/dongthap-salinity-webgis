@@ -11,6 +11,7 @@ import { fromLonLat, toLonLat } from 'ol/proj.js';
 import { requestJSON } from '../api.js';
 import { getAuthorizationHeader } from '../auth/auth-service.js';
 import { node } from '../shared/ui.js';
+import { createLocationMap, googleMapsUrl } from '../shared/location-picker.js';
 
 export const STATUS_TEXT = { PENDING: 'Chờ duyệt', NEEDS_INFO: 'Cần bổ sung', APPROVED: 'Đã chấp nhận làm tư liệu đối soát', REJECTED: 'Không chấp nhận' };
 const ACTION_TEXT = { CONTACT_REMOVED: 'Xóa thông tin liên hệ', RETENTION_PURGE: 'Xóa theo thời hạn lưu', SUBMITTED: 'Gửi hồ sơ', SUPPLEMENTED: 'Bổ sung', FILE_ADDED: 'Đính kèm tệp', APPROVE: 'Chấp nhận', REJECT: 'Từ chối', REQUEST_INFO: 'Yêu cầu bổ sung' };
@@ -50,7 +51,9 @@ export function createGateSubmissions(host, { role = 'PUBLIC' } = {}) {
   card.append(node('h3', 'Gửi thông tin công trình'), open, supplementSelected, follow, body);
   host.replaceChildren(card);
   let miniMap = null;
+  const reviewMaps = [];
   const dropMap = () => { miniMap?.setTarget(undefined); miniMap = null; };
+  const dropReviewMaps = () => { while (reviewMaps.length) reviewMaps.pop()?.destroy(); };
 
   function form(gate) {
     dropMap();
@@ -149,13 +152,46 @@ export function createGateSubmissions(host, { role = 'PUBLIC' } = {}) {
   }
 
   async function review(queueHost) {
+    dropReviewMaps();
     queueHost.replaceChildren(node('p', 'Đang đọc hàng chờ…'));
     try {
       const { items } = await requestJSON('/gate-submissions');
       queueHost.replaceChildren(node('p', `${items.length} hồ sơ.`), ...items.map(record => {
         const box = node('details'); box.append(node('summary', `${record.fields.gate_name} · ${record.fields.locality} · ${STATUS_TEXT[record.status]}`));
         const f = record.fields;
-        box.append(node('p', f.description), node('p', f.latitude != null ? `Tọa độ đề xuất: ${f.latitude}, ${f.longitude}` : 'Không gửi tọa độ.'),
+        const coordLine = node('p');
+        if (f.latitude != null && f.longitude != null) {
+          coordLine.append(document.createTextNode(`Tọa độ đề xuất: ${f.latitude}, ${f.longitude} · `));
+          const gmap = node('a', 'Mở trên Google Maps ↗', 'loc-gmap-link');
+          gmap.href = googleMapsUrl(f.latitude, f.longitude);
+          gmap.target = '_blank';
+          gmap.rel = 'noopener';
+          coordLine.append(gmap);
+        } else {
+          coordLine.textContent = 'Không gửi tọa độ.';
+        }
+        box.append(node('p', f.description), coordLine);
+        if (f.latitude != null && f.longitude != null) {
+          const mapEl = node('div', undefined, 'gate-review-map');
+          mapEl.setAttribute('aria-label', 'Bản đồ vị trí công trình đề xuất');
+          box.append(mapEl);
+          let mapInstance = null;
+          box.addEventListener('toggle', () => {
+            if (!box.open) return;
+            if (!mapInstance) {
+              mapInstance = createLocationMap(mapEl, {
+                lat: Number(f.latitude),
+                lon: Number(f.longitude),
+                zoom: 15,
+                interactive: false,
+              });
+              reviewMaps.push(mapInstance);
+            } else {
+              mapInstance.updateSize();
+            }
+          });
+        }
+        box.append(
           node('p', f.gate_id ? `Bổ sung hồ sơ cho công trình: ${f.gate_name || f.gate_id}` : 'Công trình mới: kiểm tra trùng với danh mục trước khi chấp nhận.'),
           node('p', f.contact ? `Liên hệ: ${f.contact}` : 'Không để lại liên hệ.'), history(record.history));
         for (const file of record.files) {
@@ -206,5 +242,5 @@ export function createGateSubmissions(host, { role = 'PUBLIC' } = {}) {
     queue.addEventListener('toggle', () => { if (queue.open) review(queueHost); });
     card.append(queue);
   }
-  return { destroy() { dropMap(); window.removeEventListener('workspace:gate-submit', onSubmit); } };
+  return { destroy() { dropMap(); dropReviewMaps(); window.removeEventListener('workspace:gate-submit', onSubmit); } };
 }

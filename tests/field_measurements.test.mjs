@@ -1,15 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { convertedEc, approvedMapItems } from '../frontend/src/features/field-measurements.js';
+import { convertedEc, ecToSalinity, approvedMapItems } from '../frontend/src/features/field-measurements.js';
+import { parseMapLocation, googleMapsUrl } from '../frontend/src/shared/location-picker.js';
 import { fieldMeasurementFeatureCollection } from '../frontend/src/features/observations-map.js';
 import { loadApprovedFieldMeasurementsForMap } from '../frontend/src/features/field-measurements/approved-field-measurements-layer.js';
 
-test('field EC units show exact converted value before submission', () => {
+test('field salinity and EC units show exact converted values before submission', () => {
+  assert.equal(convertedEc('1', 'g/L'), 156.25);
+  assert.equal(convertedEc('2.5', 'g/L'), 390.625);
+  assert.equal(ecToSalinity(156.25), 1);
   assert.equal(convertedEc('1500', 'µS/cm'), 150);
   assert.equal(convertedEc('1.5', 'dS/m'), 150);
   assert.equal(convertedEc('1.5', 'mS/cm'), 150);
   assert.equal(convertedEc('150', 'mS/m'), 150);
   assert.equal(convertedEc('', 'mS/m'), null);
+});
+
+test('parseMapLocation and googleMapsUrl handle Google Maps URLs and plain coordinates', () => {
+  assert.deepEqual(parseMapLocation('10.312282, 106.69755'), { lat: 10.312282, lon: 106.69755 });
+  assert.deepEqual(parseMapLocation('https://www.google.com/maps/@10.351234,106.352345,15z'), { lat: 10.351234, lon: 106.352345 });
+  assert.deepEqual(parseMapLocation('https://maps.google.com/?q=10.4001,106.5002'), { lat: 10.4001, lon: 106.5002 });
+  assert.deepEqual(parseMapLocation('https://www.google.com/maps/place/Test/!3d10.25!4d106.75!16s'), { lat: 10.25, lon: 106.75 });
+  assert.equal(parseMapLocation('not a coordinate'), null);
+  assert.equal(parseMapLocation('99.5, 106.5'), null);
+  assert.equal(googleMapsUrl(10.312282, 106.69755), 'https://www.google.com/maps/search/?api=1&query=10.312282,106.697550');
 });
 
 test('pending and rejected measurements never reach the map layer', () => {

@@ -1,4 +1,4 @@
-import { fmtSalinity, fmtEc } from '../shared/format.js';
+import { fmtSalinity, fmtEc, fmtKm } from '../shared/format.js';
 import Map from 'ol/Map.js';
 import View from 'ol/View.js';
 import GeoJSON from 'ol/format/GeoJSON.js';
@@ -695,43 +695,64 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     const connectors = [river.coordinate, gate?.coordinate].filter(Boolean).map(coordinate => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [inspectedCoordinate, coordinate] } }));
     connectors.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: inspectedCoordinate } });
     inspectSource.addFeatures(formatter.readFeatures({ type: 'FeatureCollection', features: connectors }, options));
+    const fmtIsoVi = raw => {
+      const s = String(raw || '').trim();
+      if (/^\d{4}-\d{2}-\d{2}/.test(s)) return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+      if (/^\d{4}-\d{2}$/.test(s)) return `tháng ${s.slice(5, 7)}/${s.slice(0, 4)}`;
+      return s;
+    };
+    const shortWater = (ecVal, unit, salVal) => {
+      if (ecVal == null || !Number.isFinite(Number(ecVal))) return 'Chưa có số liệu';
+      if (unit === 'salinity') {
+        const sal = salVal == null ? Number(ecVal) * 0.0064 : Number(salVal);
+        return Number.isFinite(sal) ? `${fmtSalinity(sal)} g/L` : 'Chưa có số liệu';
+      }
+      return `${fmtEc(Number(ecVal))} mS/m`;
+    };
     const water = add('div', '', 'inspect-water-highlight');
     const strict = frame.mode === 'DAILY_STRICT';
-    const label = document.createElement('small'); label.textContent = `${strict ? frame.delivery_kind === 'FUTURE_FORECAST' ? 'DỰ BÁO TƯƠNG LAI · ĐOẠN TUYẾN LÂN CẬN' : 'THỰC ĐO / BỔ KHUYẾT · ĐOẠN TUYẾN LÂN CẬN' : 'BỐI CẢNH THÁNG · ĐOẠN SÔNG LÂN CẬN'} · ${frame.observation_date || context.yearMonth}`;
-    const value = document.createElement('strong'); value.textContent = properties.ec_mS_m == null ? 'Không có giá trị' : formatWater(properties.ec_mS_m, displayUnit, properties.salinity_g_l);
+    const dateText = fmtIsoVi(frame.observation_date || context.yearMonth);
+    const label = document.createElement('small');
+    label.textContent = strict
+      ? (frame.delivery_kind === 'FUTURE_FORECAST'
+        ? `Dự báo trên sông gần đó · ${dateText}`
+        : `Độ mặn trên sông gần đó · ${dateText}`)
+      : `Xu hướng trên sông gần đó · ${dateText}`;
+    const value = document.createElement('strong');
+    value.textContent = shortWater(properties.ec_mS_m, displayUnit, properties.salinity_g_l);
     water.append(label, value);
     if (strict) {
       const anchors = [properties.left_anchor, properties.right_anchor]
         .filter(Boolean)
         .map(anchor => anchor.name || String(anchor.station || '').replaceAll('_', ' '));
-      add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km${properties.system_label || properties.grit_name ? ` · ${properties.system_label || properties.grit_name}` : ''}${anchors.length ? ` · giữa ${anchors.join(' và ')}` : ''}`);
+      add('p', `Cách sông ${fmtKm(river.distanceKm)} km${properties.system_label || properties.grit_name ? ` · ${properties.system_label || properties.grit_name}` : ''}${anchors.length ? ` · giữa ${anchors.join(' và ')}` : ''}`);
       const techDetails = document.createElement('details');
       techDetails.className = 'inspect-tech-details';
       const techSummary = document.createElement('summary');
-      techSummary.textContent = 'Chi tiết kỹ thuật đoạn sông';
+      techSummary.textContent = 'Chi tiết đoạn sông';
       const techBody = document.createElement('p');
       techBody.textContent = strictSegmentLabel(properties, displayUnit);
       techBody.className = 'inspect-context-note';
       techDetails.append(techSummary, techBody);
       card.append(techDetails);
-    } else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km`);
-    if (gate) add('p', `Cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} · ${gate.distanceKm.toFixed(2)} km`);
+    } else add('p', `Cách trục Sông Tiền ${fmtKm(river.distanceKm)} km`);
+    if (gate) add('p', `Cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} (cách ${fmtKm(gate.distanceKm)} km)`);
     if (station) {
       const site = station.item.properties || {};
       const stationTitle = (site.daily_row && resolveCatalogStation(site.site_code, stationResearch.getStations())?.name) || site.site_name || site.site_code;
-      add('p', `Trạm gần nhất: ${stationTitle} · ${station.distanceKm.toFixed(2)} km${site.assumed_crs ? ' · tọa độ tham khảo, CRS chưa xác nhận' : ''}`);
+      add('p', `Trạm gần nhất: ${stationTitle} (cách ${fmtKm(station.distanceKm)} km${site.assumed_crs ? ' · tọa độ tham khảo' : ''})`);
       if (site.daily_row) {
-        const valueText = site.value_withheld ? 'giá trị hạn chế công bố' : formatWater(site.latest_ec_mS_m, displayUnit);
-        const basisText = ['MODEL', 'INTERPOLATED_FORECAST'].includes(site.value_basis) ? ' · mô hình / dự báo' : '';
-        add('p', `Số liệu trạm (${site.last_observed_date || 'ngày đang xem'}): ${valueText}${basisText}.`, 'inspect-context-note');
+        const valueText = site.value_withheld ? 'chưa công khai' : shortWater(site.latest_ec_mS_m, displayUnit);
+        const basisText = site.value_withheld ? '' : (['MODEL', 'INTERPOLATED_FORECAST'].includes(site.value_basis) ? ' (dự báo)' : ' (thực đo)');
+        add('p', `Trạm ${stationTitle} (${fmtIsoVi(site.last_observed_date) || 'ngày đang xem'}): ${valueText}${basisText}.`, 'inspect-context-note');
       } else {
-        add('p', `Quan trắc trạm ${site.last_observed_date || 'chưa rõ ngày'}: ${formatWater(site.latest_ec_mS_m, displayUnit)}. Đây là kỳ đo riêng của trạm.`, 'inspect-context-note');
+        add('p', `Trạm ${stationTitle} (${fmtIsoVi(site.last_observed_date) || 'chưa rõ ngày'}): ${shortWater(site.latest_ec_mS_m, displayUnit)}.`, 'inspect-context-note');
       }
     } else if (!strict) add('p', 'Chưa có trạm có tọa độ trong lớp đang hiển thị.');
-    add('p', 'Giá trị nội suy trên tuyến sông (khoảng cách đường chim bay), chưa phải số đo tại điểm chọn hay sau cống.', 'inspect-context-note');
+    add('p', 'Đây là giá trị ước tính trên đoạn sông gần nhất (tính theo đường chim bay), chưa phải số đo trực tiếp tại vị trí bạn chọn.', 'inspect-context-note');
     const fitNote = estuaryFitNote(frame);
     if (fitNote) add('p', fitNote, 'inspect-context-note');
-    if (river.distanceKm > 12) add('p', 'Điểm chọn cách trục sông trên 12 km. Nước nội đồng còn phụ thuộc kênh nhánh và vận hành cống; cần đo trực tiếp tại vị trí sử dụng.', 'inspect-distance-warning');
+    if (river.distanceKm > 12) add('p', 'Vị trí này cách sông hơn 12 km. Độ mặn thực tế trong đồng còn phụ thuộc kênh nhánh và việc đóng mở cống — nên đo trực tiếp tại nơi lấy nước.', 'inspect-distance-warning');
     add('h4', displayUnit === 'salinity' ? 'Ngưỡng mặn theo cây trồng' : 'Ngưỡng EC theo cây trồng');
     const formatThreshold = ec => displayUnit === 'salinity'
       ? `${(Number(ec) * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} g/L`
@@ -740,8 +761,8 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     for (const item of cropAdvisories(properties.ec_mS_m)) {
       const row = document.createElement('div'); row.className = `inspect-crop-item crop-${item.status}`;
       const heading = document.createElement('strong'); heading.textContent = item.label;
-      const limit = document.createElement('small'); limit.textContent = `Tham khảo ${formatThreshold(item.openBelowEc)} – ${formatThreshold(item.closeAboveEc)}`;
-      const result = document.createElement('span'); result.textContent = item.text;
+      const limit = document.createElement('small'); limit.textContent = `Ngưỡng tham khảo: ${formatThreshold(item.openBelowEc)} – ${formatThreshold(item.closeAboveEc)}`;
+      const result = document.createElement('span'); result.textContent = item.summary;
       row.append(heading, limit, result); crops.append(row);
     }
     add('p', 'Các ngưỡng chỉ để tham khảo; cần đo kiểm tại chỗ trước khi lấy nước.', 'inspect-context-note');

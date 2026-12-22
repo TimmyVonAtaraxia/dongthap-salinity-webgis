@@ -19,6 +19,7 @@ from backend.services import live_bulletins, station_page, trained_daily
 from backend.repositories import salinity_warehouse
 
 STAFF = AuthenticatedUser('00000000-0000-0000-0000-000000000001', 'staff_test', 'Cán bộ', Role.FIELD_STAFF)
+INSPECTOR = AuthenticatedUser('00000000-0000-0000-0000-000000000003', 'inspector_test', 'Cán bộ kiểm tra', Role.INSPECTOR)
 PUBLIC = AuthenticatedUser('00000000-0000-0000-0000-000000000002', 'guest', 'Khách', Role.PUBLIC)
 
 SAMPLE_PASTE_20261213 = """Báo cáo tình hình mặn, mực nước, mưa và vận hành công trình ngày 13/12/2026
@@ -221,7 +222,7 @@ class DynamicOverlayAndRbacTests(unittest.TestCase):
         self.assertAlmostEqual(chosen['2026-12-13'][0], 10.10, places=2)
         self.assertEqual(held, set())
 
-    def test_live_bulletin_http_endpoints_enforce_staff_rbac(self):
+    def test_live_bulletin_http_endpoints_enforce_inspector_only_writes(self):
         client = TestClient(app)
 
         app.dependency_overrides[read_optional_user] = lambda: PUBLIC
@@ -234,6 +235,15 @@ class DynamicOverlayAndRbacTests(unittest.TestCase):
             app.dependency_overrides.clear()
 
         app.dependency_overrides[read_optional_user] = lambda: STAFF
+        try:
+            self.assertEqual(client.get('/api/v1/workspace/station-research/live-bulletins/status').status_code, 200)
+            self.assertEqual(client.post('/api/v1/workspace/station-research/live-bulletins/sync', json={}).status_code, 403)
+            self.assertEqual(client.post('/api/v1/workspace/station-research/live-bulletins/preview', json={'pasted_text': 'abc'}).status_code, 403)
+            self.assertEqual(client.post('/api/v1/workspace/station-research/live-bulletins/commit', json={'rows': [{'station': 'VAM_KENH', 'observation_date': '2026-12-13', 'aggregation': 'spot_07h', 'value_g_l': 5.0}]}).status_code, 403)
+        finally:
+            app.dependency_overrides.clear()
+
+        app.dependency_overrides[read_optional_user] = lambda: INSPECTOR
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 store = Path(tmp) / 'ec_live_2026_27.csv'

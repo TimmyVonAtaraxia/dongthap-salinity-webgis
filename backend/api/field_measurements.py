@@ -11,13 +11,13 @@ from backend.auth.current_user import AuthenticatedUser, read_optional_user, req
 from backend.auth.roles import Role
 from backend.services import field_measurements as service
 
-router = APIRouter(prefix='/field-measurements', tags=['Phiếu EC thực địa'])
+router = APIRouter(prefix='/field-measurements', tags=['Phiếu đo độ mặn'])
 
 
 class FieldRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     ec: float = Field(allow_inf_nan=False)
-    unit: Literal['µS/cm', 'dS/m', 'mS/cm', 'mS/m']
+    unit: Literal['g/L', 'µS/cm', 'dS/m', 'mS/cm', 'mS/m']
     observed_at: str = Field(min_length=20, max_length=40)
     longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)

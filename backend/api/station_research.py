@@ -25,6 +25,7 @@ def internal_access(response: Response, user: AuthenticatedUser | None = Depends
 
 Internal = Annotated[bool, Depends(internal_access)]
 StaffOnly = Annotated[AuthenticatedUser, Depends(require_role(*INTERNAL_ROLES))]
+InspectorOnly = Annotated[AuthenticatedUser, Depends(require_role(Role.INSPECTOR))]
 
 
 @router.get('/catalog')
@@ -425,7 +426,7 @@ def live_bulletins_status(response: Response, _staff: StaffOnly):
 
 
 @router.post('/live-bulletins/sync')
-async def live_bulletins_sync(body: LiveBulletinSyncRequest, response: Response, staff: StaffOnly):
+async def live_bulletins_sync(body: LiveBulletinSyncRequest, response: Response, staff: InspectorOnly):
     response.headers['Cache-Control'] = 'private, no-store'
     result = await run_in_threadpool(
         live_bulletins.sync_tiengiang,
@@ -443,7 +444,7 @@ async def live_bulletins_sync(body: LiveBulletinSyncRequest, response: Response,
 
 
 @router.post('/live-bulletins/preview')
-def live_bulletins_preview(body: LiveBulletinPreviewRequest, response: Response, _staff: StaffOnly):
+def live_bulletins_preview(body: LiveBulletinPreviewRequest, response: Response, _staff: InspectorOnly):
     response.headers['Cache-Control'] = 'private, no-store'
     return live_bulletins.preview_manual(
         filename=body.filename,
@@ -454,7 +455,7 @@ def live_bulletins_preview(body: LiveBulletinPreviewRequest, response: Response,
 
 
 @router.post('/live-bulletins/commit')
-def live_bulletins_commit(body: LiveBulletinCommitRequest, response: Response, staff: StaffOnly):
+def live_bulletins_commit(body: LiveBulletinCommitRequest, response: Response, staff: InspectorOnly):
     response.headers['Cache-Control'] = 'private, no-store'
     result = live_bulletins.commit_manual(
         [row.model_dump() for row in body.rows],

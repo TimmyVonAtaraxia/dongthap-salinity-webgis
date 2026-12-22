@@ -5,7 +5,6 @@ import { loadMultivariateForecastContext } from '../shared/forecast-map-overlay.
 import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
 import { createGateTemplates } from './gate-templates.js';
-import { createGateDrafts } from './gate-drafts.js';
 import { guideButton } from '../shared/help.js';
 import { createGatePublicCard, orderGates } from './gate-public-card.js';
 
@@ -51,7 +50,6 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   $('gateGuideHost')?.replaceChildren(guideButton('gates'));
   const screening = createGateIntakeScreening($('gateIntakeScreeningHost'), { role, loadDailyContext, contextHost: $('gateForecastHost') });
   const templates = createGateTemplates($('gateTemplatesHost'));
-  const drafts = createGateDrafts($('gateDraftsHost'), { role });
   const candidateRequests = createRequestGate(), databaseRequests = createRequestGate(), forecastRequests = createRequestGate();
   let gates = [], catalog = [], spatialGates = [], databaseGates = [], publicSpatialCatalog = [];
   let researchStations = [], corridorLoaded = false, gateGroups = [], picked = false;
@@ -59,7 +57,6 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   if (initialSimulationFrame) {
     spatialGates = (Array.isArray(initialSimulationFrame.gates) ? initialSimulationFrame.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
     screening.setSpatialFrame(initialSimulationFrame);
-    drafts.setSimulationFrame(initialSimulationFrame);
   }
 
   function rebuildOptions(preferred = $('gateSelect').value) {
@@ -87,7 +84,6 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     $('gateInfo').textContent = '';
     screening.setGate(gate || null);
     templates.setGate(gate || null);
-    drafts.setGate(gate || null);
     if (!gate) return;
     const staffView = role !== 'PUBLIC';
     const description = [];
@@ -117,16 +113,13 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
 
   function onSpatialFrame(event) {
     spatialGates = (Array.isArray(event.detail?.gates) ? event.detail.gates : []).map(gate => ({ ...gate, spatial_catalog: true }));
-    drafts.setSimulationFrame(event.detail || null);
     rebuildOptions();
     const current = gates.find(gate => gate.gate_code === $('gateSelect').value) || null;
     screening.setGate(current);
     templates.setGate(current);
-    drafts.setGate(current);
   }
   function onMapGate(event) {
     if (!createSpatialGateDraft(event.detail)) return;
-    if (event.detail?.frame) drafts.setSimulationFrame(event.detail.frame);
     const gate = { ...event.detail.gate, spatial_catalog: true };
     const index = spatialGates.findIndex(item => item.gate_code === gate.gate_code);
     if (index < 0) spatialGates.push(gate); else spatialGates[index] = gate;
@@ -199,7 +192,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     },
     loadDatabaseGates,
     destroy() {
-      candidateRequests.next(); databaseRequests.next(); forecastRequests.next(); screening.destroy(); templates.destroy(); drafts.destroy();
+      candidateRequests.next(); databaseRequests.next(); forecastRequests.next(); screening.destroy(); templates.destroy();
       listeners.forEach(([name, listener]) => window.removeEventListener(name, listener));
       $('gateSelect').removeEventListener('change', onPick);
     },

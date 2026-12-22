@@ -8,8 +8,17 @@ import { createFieldMeasurementReviewQueue } from './field-measurement-review-qu
 export function mountFieldMeasurementPanelForRole(host, role = 'PUBLIC', { reloadApproved } = {}) {
   if (!host) return { loadApproved: async () => {}, destroy() {} };
   const panel = node('section', undefined, 'panel field-measurements');
-  panel.append(node('h3', 'Phiếu EC thực địa'),
-    node('p', 'Phiếu mới luôn chờ duyệt, tách khỏi chuỗi MRC. Chỉ phiếu đã duyệt mới hiện trên bản đồ và danh sách công khai tại tab Bản đồ mặn.', 'subtle'));
+  const title = role === ROLE_FIELD_STAFF
+    ? 'Gửi phiếu đo độ mặn'
+    : role === ROLE_INSPECTOR
+      ? 'Duyệt phiếu đo độ mặn'
+      : 'Phiếu đo độ mặn';
+  const subtitle = role === ROLE_FIELD_STAFF
+    ? 'Nhập kết quả đo độ mặn (g/L) hoặc độ dẫn điện (EC) và chọn vị trí đo để gửi cán bộ kiểm tra duyệt.'
+    : role === ROLE_INSPECTOR
+      ? 'Xem thông tin chi tiết, vị trí tọa độ và duyệt phiếu đo độ mặn do cán bộ đo gửi lên.'
+      : 'Danh sách các phiếu đo độ mặn đã được duyệt.';
+  panel.append(node('h3', title), node('p', subtitle, 'subtle'));
   let destroyForm = () => {};
   let loadApproved;
   if (typeof reloadApproved === 'function') {

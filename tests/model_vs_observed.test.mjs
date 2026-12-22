@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarySentence, servingSentence, segments, timeChart, scatterChart } from '../frontend/src/features/model-vs-observed.js';
+import { summarySentence, servingSentence, segments, timeChart } from '../frontend/src/features/model-vs-observed.js';
 
 function fakeDoc() {
   class FakeEl {
@@ -41,16 +41,4 @@ test('timeChart draws two continuous polylines and transparent hover targets', (
   assert.equal(polylines[1].attrs.stroke, '#ea580c');
   const circles = svg.children.filter(c => c.tagName === 'circle');
   assert.ok(circles.every(c => c.attrs.fill === 'transparent'));
-});
-
-test('scatterChart draws axis ticks and the Dự báo = Thực đo reference label', () => {
-  const svg = scatterChart(fakeDoc(), [
-    { date: '2026-01-01', observed: 1.0, predicted: 1.2 },
-    { date: '2026-01-02', observed: 3.0, predicted: 2.5 },
-  ]);
-  const texts = svg.children.filter(c => c.tagName === 'text').map(c => c.textContent);
-  assert.ok(texts.includes('Dự báo = Thực đo'));
-  assert.ok(texts.includes('Dự báo cao hơn thực đo'));
-  assert.ok(texts.includes('Dự báo thấp hơn thực đo'));
-  assert.ok(texts.includes('0,00'));
 });

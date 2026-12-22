@@ -153,7 +153,8 @@ test('CN22 public approved measurements paginate by cursor, strip internal field
   assert.doesNotMatch(host.textContent, /secret_staff|secret_inspector|HANNA-999|Nội bộ không công khai/);
   assert.doesNotMatch(host.textContent, /Loại vị trí|Cờ chất lượng|Mã phiếu|\bRIVER\b|REVIEW_HIGH|\bm-1\b/);
   assert.match(host.textContent, /1\/2 phiếu đã duyệt/);
-  assert.match(host.textContent, /không phải quan trắc MRC/);
+  assert.match(host.textContent, /g\/L/);
+  assert.doesNotMatch(host.textContent, /không phải quan trắc MRC|tam giác tím/);
   assert.equal(published.at(-1).length, 1);
 
   const loadMoreBtn = walkNodes(host).find(el => el.tagName === 'button' && el.textContent.includes('Tải thêm'));
@@ -293,98 +294,22 @@ test('CN16 ordinary forecast UI uses "thời điểm chạy" instead of "phát h
   assert.doesNotMatch(historySource, /Phát hành: \$\{prediction\.issued_at\}/);
 });
 
-test('CN26 gate drafts ignore late responses after switching gates, validate payloads, stay hidden for PUBLIC, and never fill Phần B', async t => {
+test('gate dossiers no longer mount the removed gate drafts panel or call /gate-drafts', async t => {
   const { elements } = withMockDom(t, [
     'gateSelect', 'gateInfo', 'gateContextStatus',
     'databaseGateStatus', 'gateIntakeScreeningHost',
-    'gateTemplatesHost', 'gateDraftsHost',
+    'gateTemplatesHost',
   ]);
-
-  const pendingDraftGets = new Map();
-  const postCalls = [];
-  const templateCalls = [];
-  globalThis.fetch = async (path, options = {}) => {
-    const url = new URL(path, 'https://test.invalid');
-    if (url.pathname === '/api/v1/workspace/gate-drafts' && (options.method || 'GET') === 'GET') {
-      const code = url.searchParams.get('gate_code');
-      return new Promise(resolve => {
-        pendingDraftGets.set(code, result => resolve({ ok: true, status: 200, json: async () => result }));
-      });
-    }
-    if (url.pathname === '/api/v1/workspace/gate-drafts' && options.method === 'POST') {
-      const body = JSON.parse(options.body);
-      postCalls.push({ pathname: url.pathname, body });
-      return { ok: true, status: 200, json: async () => ({ draft_id: 'draft-new-1', ...body, created_at: '2026-11-27T12:00:00+07:00', status: 'DRAFT', declarations_verified_by_server: false }) };
-    }
-    if (url.pathname.startsWith('/api/v1/workspace/gate-template/')) {
-      templateCalls.push(url.pathname + url.search);
-      return { ok: true, status: 200, json: async () => ({ schema_version: 1, gate_code: url.searchParams.get('gate_code') }) };
-    }
+  const calls = [];
+  globalThis.fetch = async path => {
+    calls.push(new URL(path, 'https://test.invalid').pathname);
     return { ok: true, status: 200, json: async () => ({ items: [] }) };
   };
-
-  // 1. PUBLIC gets the screening tools but no gate drafts, and makes zero draft API calls
-  const publicApp = createGateDossiers({}, ROLE_PUBLIC);
-  await publicApp.load([{ gate_code: 'G_A', gate_name: 'Cống A' }, { gate_code: 'G_B', gate_name: 'Cống B' }]);
-  assert.equal(elements.get('gateDraftsHost').hidden, true);
-  assert.equal(pendingDraftGets.size, 0);
-  assert.equal(templateCalls.length, 0, 'selecting gate does not auto-fetch templates');
+  const staffApp = createGateDossiers({}, ROLE_FIELD_STAFF);
+  await staffApp.load([{ gate_code: 'G_A', gate_name: 'Cống A' }]);
+  assert.equal(calls.some(p => p.includes('/gate-drafts')), false);
   assert.equal(walkNodes(elements.get('gateIntakeScreeningHost')).some(el => el.className?.includes('gate-rule-profile')), true);
-  publicApp.destroy();
-
-  // 2. FIELD_STAFF sees gate drafts; switching gate A -> B ignores stale response from A
-  const frame = {
-    simulation_layer: true,
-    year_month: '2026-08',
-    thresholds: { open_below_ec_ms_m: 100, close_at_or_above_ec_ms_m: 150 },
-    gates: [{ gate_code: 'G_B', gate_name: 'Cống B', simulated_outside_ec_mS_m: 135 }],
-  };
-  const staffApp = createGateDossiers({}, ROLE_FIELD_STAFF, { initialSimulationFrame: frame });
-  await staffApp.load([{ gate_code: 'G_A', gate_name: 'Cống A' }, { gate_code: 'G_B', gate_name: 'Cống B' }]);
-  assert.equal(elements.get('gateDraftsHost').hidden, false);
-  assert.equal(pendingDraftGets.has('G_A'), true);
-
-  // Switch to G_B before G_A resolves
-  elements.get('gateSelect').value = 'G_B';
-  elements.get('gateSelect').dispatchEvent(new Event('change'));
-  assert.equal(pendingDraftGets.has('G_B'), true);
-
-  // Resolve G_B first, then resolve stale G_A later
-  pendingDraftGets.get('G_B')({
-    items: [{ draft_id: 'draft-b-1', gate_code: 'G_B', input: { gate_code: 'G_B' }, policy: { gate_code: 'G_B' }, created_at: '2026-11-27T10:00:00+07:00', status: 'DRAFT', declarations_verified_by_server: false }],
-    total: 1, limit: 20, offset: 0,
-  });
-  await flush();
-  pendingDraftGets.get('G_A')({
-    items: [{ draft_id: 'draft-a-stale', gate_code: 'G_A', input: { gate_code: 'G_A' }, policy: { gate_code: 'G_A' }, created_at: '2026-11-27T09:00:00+07:00', status: 'DRAFT', declarations_verified_by_server: false }],
-    total: 1, limit: 20, offset: 0,
-  });
-  await flush();
-
-  const draftsText = elements.get('gateDraftsHost').textContent;
-  assert.match(draftsText, /Cống B/);
-  assert.doesNotMatch(draftsText, /draft-a-|Cống A/);
-
-  // Save spatial draft for G_B: verify POST URL, schema_version=1, simulation provenance, and Phần B exteriorEcMsM stays blank
-  const saveBtn = walkNodes(elements.get('gateDraftsHost')).find(el => el.tagName === 'button' && el.textContent.includes('Lưu bản nháp'));
-  saveBtn.dispatchEvent(new Event('click'));
-  await flush();
-  assert.equal(postCalls.length, 1);
-  assert.equal(postCalls[0].pathname, '/api/v1/workspace/gate-drafts');
-  assert.equal(postCalls[0].body.gate_code, 'G_B');
-  assert.equal(postCalls[0].body.input.schema_version, 1);
-  assert.equal(postCalls[0].body.policy.schema_version, 1);
-  assert.equal(postCalls[0].body.input.evaluation_mode, 'SIMULATION');
-  assert.equal(postCalls[0].body.input.observations.outside_quality.value, 135);
-  assert.equal(postCalls[0].body.input.observations.outside_quality.observed_at, null);
-
-  const exteriorInput = walkNodes(elements.get('gateIntakeScreeningHost')).find(el => el.name === 'exteriorEcMsM');
-  assert.equal(exteriorInput.value, '', 'simulated EC must never populate Phần B field measurement');
-
-  // Destroying (role -> PUBLIC) clears and hides drafts
   staffApp.destroy();
-  assert.equal(elements.get('gateDraftsHost').hidden, true);
-  assert.equal(elements.get('gateDraftsHost').children.length, 0);
 });
 
 test('CN26 payload validation rejects NaN, Infinity, wrong schema_version, and gate_code mismatches', () => {

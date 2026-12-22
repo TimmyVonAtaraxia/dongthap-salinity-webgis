@@ -9,7 +9,7 @@ CREATE TABLE dss_reference.field_measurement (
     measurement_id uuid PRIMARY KEY,
     geom geometry(Point,4326) NOT NULL,
     ec_mS_m float8 NOT NULL CHECK (ec_mS_m>=0 AND ec_mS_m<=6000 AND ec_mS_m<'Infinity'::float8),
-    unit_original text NOT NULL CHECK (unit_original IN ('µS/cm','dS/m','mS/cm','mS/m')),
+    unit_original text NOT NULL CHECK (unit_original IN ('g/L','µS/cm','dS/m','mS/cm','mS/m')),
     ec_basis text NOT NULL CHECK (ec_basis IN ('EC25','RAW','UNKNOWN')),
     calibrated_at date,
     water_temp_degC float8 CHECK (water_temp_degC BETWEEN -5 AND 50),

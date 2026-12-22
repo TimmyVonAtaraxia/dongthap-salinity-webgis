@@ -4,7 +4,7 @@ import { readAccessToken } from '../auth/auth-session-storage.js';
 
 export function bindNavigation(canViewSection = () => true) {
   const aliases = { forecast: "forecasts", "future-forecast": "forecasts", intake: "data-quality", main: "overview", "tien-analysis": "observations" };
-  const views = new Set(["overview", "observations", "data-explorer", "model", "forecasts", "hydro", "data-quality", "gates"]);
+  const views = new Set(["overview", "observations", "field-intake", "data-explorer", "model", "forecasts", "hydro", "data-quality", "gates"]);
   function navigate() {
     const hash = location.hash.slice(1), fallback = canViewSection("overview") ? "overview" : "observations";
     const requested = aliases[hash] || (views.has(hash) ? hash : fallback);

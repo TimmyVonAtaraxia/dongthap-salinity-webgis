@@ -34,6 +34,7 @@
         <a href="#overview" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Tổng quan</span></a>
         <a href="#observations"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Bản đồ mặn</span></a>
         <a href="#data-explorer" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16M15 4v16"/></svg><span>Kho dữ liệu</span></a>
+        <a href="#field-intake" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg><span>Phiếu đo &amp; Bản tin</span></a>
         <a href="#gates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V8l4-3v16"/><path d="M20 21V8l-4-3v16"/><path d="M8 12h8M8 17h8"/></svg><span>Quản lý cống</span></a>
         <a href="#model" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Mô hình</span></a>
     </nav>
@@ -46,6 +47,7 @@
           <li><b>2</b><h3>Quản lý cống</h3><p>Theo dõi xu thế độ mặn gần cống, nhập số đo thực tế hai phía để rà soát điều kiện lấy nước.</p><a href="#gates">Mở quản lý cống →</a></li>
           <li><b>3</b><h3>Kho dữ liệu</h3><p>Lọc số liệu độ mặn, triều và thời tiết nhiều trạm theo ngày, tuần, tháng và tải Excel, CSV, PDF.</p><a href="#data-explorer">Mở kho dữ liệu →</a></li>
           <li><b>4</b><h3>Mô hình</h3><p>So sánh độ mặn thực đo với kết quả dự báo từng trạm, theo dõi sai số và chạy thử cấu hình.</p><a href="#model">Xem mô hình →</a></li>
+          <li><b>5</b><h3>Phiếu đo &amp; Bản tin</h3><p>Gửi và duyệt phiếu đo độ mặn ngoài thực địa; cán bộ kiểm tra cập nhật bản tin mặn mới.</p><a href="#field-intake">Mở phiếu đo &amp; bản tin →</a></li>
         </ol>
         <div class="guide-tables">
           <article>
@@ -77,13 +79,8 @@
           </div>
           <div class="section-title-actions">
             <span class="subtle">Sông Tiền · Số đo &amp; dự báo ngày</span>
-            <button id="openLiveBulletinBtn" type="button" class="btn-live-sync" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>Cập nhật bản tin mặn</button>
           </div>
         </div>
-        <details id="liveBulletinPanel" class="panel compact-details live-bulletin-top" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <summary>Cập nhật bản tin mặn mới (cán bộ)</summary>
-          <div id="liveBulletinHost"></div>
-        </details>
         <div id="mapLayout" class="map-layout stations-collapsed">
           <aside id="stationPanel" class="panel station-panel" hidden>
             <label for="stationSearch">Tìm điểm quan trắc</label>
@@ -155,7 +152,7 @@
               <ul class="legend-list legend-symbol-list">
                 <li><span class="legend-symbol-slot"><span class="point-symbol station">Mỹ Tho</span></span><span><strong>Trạm đo chính:</strong> Bấm để xem chi tiết độ mặn và thời tiết.</span></li>
                 <li><span class="legend-symbol-slot"><span class="point-symbol station-secondary" aria-hidden="true"></span></span><span><strong>Điểm đo bổ sung:</strong> Vị trí tham khảo thêm trên sông, rạch.</span></li>
-                <li><span class="legend-symbol-slot"><span class="point-symbol field-approved" aria-hidden="true"></span></span><span><strong>Đo tại hiện trường:</strong> Phiếu đo thực địa đã duyệt.</span></li>
+                <li><span class="legend-symbol-slot"><span class="point-symbol field-approved" aria-hidden="true"></span></span><span><strong>Đo tại hiện trường:</strong> Phiếu đo độ mặn đã duyệt.</span></li>
                 <li><span class="legend-symbol-slot"><span class="gate-warning-dots" aria-hidden="true"><i class="safe"></i><i class="caution"></i><i class="risk"></i></span></span><span><strong>Vị trí cống:</strong> Mức mặn ước tính ngoài sông (chấm xám là chưa có số liệu).</span></li>
               </ul>
             </section>
@@ -252,15 +249,22 @@
           </details>
         </article>
         </details>
-        <details id="approvedFieldMeasurementsPanel" class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <summary>Phiếu đo EC thực địa đã duyệt</summary>
+        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc đã lưu</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
+      </section>
+      <section data-view="field-intake" id="field-intake" class="section" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
+        <div class="section-title">
+          <div>
+            <h2>Phiếu đo độ mặn &amp; Bản tin</h2>
+          </div>
+        </div>
+        <div id="fieldMeasurementsHost"></div>
+        <details id="approvedFieldMeasurementsPanel" class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden open>
+          <summary>Phiếu đo độ mặn đã duyệt</summary>
           <div id="publicApprovedFieldMeasurementsHost"></div>
         </details>
-        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden>
-          <summary>Nhập &amp; duyệt phiếu đo EC thực địa (cán bộ)</summary>
-          <div id="fieldMeasurementsHost"></div>
-        </details>
-        <details class="panel compact-details" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><summary>Tra cứu lịch sử quan trắc đã lưu</summary><div id="databaseHistoryHost" class="panel database-history"></div></details>
+        <article id="liveBulletinPanel" class="panel live-bulletin-card" data-visible-for-roles="INSPECTOR" hidden>
+          <div id="liveBulletinHost"></div>
+        </article>
       </section>
       <section data-view="data-explorer" id="data-explorer" class="section" hidden>
         <div id="dataExplorerHost"></div>
@@ -302,7 +306,6 @@
         <div id="gateForecastHost"></div>
         </div>
         <div id="gateIntakeScreeningHost"></div>
-        <div id="gateDraftsHost" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden></div>
         <div id="gateSubmitHost"></div>
       </section>
     </main>

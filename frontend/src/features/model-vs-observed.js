@@ -118,40 +118,6 @@ export function timeChart(doc, pairs, showSarima) {
   return svg;
 }
 
-export function scatterChart(doc, pairs) {
-  const W = 340, H = 334, M = { l: 48, r: 18, t: 20, b: 40 };
-  const plotW = W - M.l - M.r;
-  const plotH = H - M.t - M.b;
-  const { svg, add } = svgChart(doc, W, H, 'Biểu đồ đối chiếu thực đo và dự báo từng ngày (g/L)', 'mvo-chart mvo-scatter');
-  const top = Math.max(1, ...pairs.flatMap(p => [p.observed, p.predicted]).filter(Number.isFinite));
-  const x = v => M.l + v / top * plotW;
-  const y = v => M.t + plotH - v / top * plotH;
-
-  for (const frac of [0, 0.5, 1]) {
-    const v = top * frac;
-    add('line', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), stroke: '#e2e8f0' });
-    add('line', { x1: x(v), x2: x(v), y1: M.t, y2: M.t + plotH, stroke: '#e2e8f0' });
-    add('text', { x: M.l - 7, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 10.5, fill: '#475569' }, fmtSalinity(v));
-    add('text', { x: x(v), y: M.t + plotH + 15, 'text-anchor': frac === 0 ? 'start' : frac === 1 ? 'end' : 'middle', 'font-size': 10.5, fill: '#475569' }, fmtSalinity(v));
-  }
-  add('line', { x1: x(0), y1: y(0), x2: x(top), y2: y(top), stroke: '#64748b', 'stroke-width': 1.4, 'stroke-dasharray': '5 4' });
-  add('text', { x: x(top) - 4, y: y(top) + 12, 'text-anchor': 'end', 'font-size': 10, 'font-weight': 600, fill: '#334155' }, 'Dự báo = Thực đo');
-  add('text', { x: M.l + 6, y: M.t + 16, 'text-anchor': 'start', 'font-size': 10, fill: '#64748b' }, 'Dự báo cao hơn thực đo');
-  add('text', { x: W - M.r - 6, y: M.t + plotH - 8, 'text-anchor': 'end', 'font-size': 10, fill: '#64748b' }, 'Dự báo thấp hơn thực đo');
-
-  for (const p of pairs) {
-    if (!Number.isFinite(p.observed) || !Number.isFinite(p.predicted)) continue;
-    const dot = add('circle', { cx: x(p.observed).toFixed(1), cy: y(p.predicted).toFixed(1), r: 2.6, fill: '#ea580c', opacity: 0.65 });
-    const title = doc.createElementNS(NS, 'title');
-    title.textContent = `${dmy(p.date)}: Thực đo ${fmtSalinity(p.observed)} g/L · Dự báo ${fmtSalinity(p.predicted)} g/L`;
-    dot.append(title);
-  }
-
-  add('text', { x: M.l + plotW / 2, y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: '#334155' }, `Thực đo (0 – ${fmtSalinity(top)} g/L)`);
-  add('text', { x: 12, y: M.t + plotH / 2, 'text-anchor': 'middle', 'font-size': 11, fill: '#334155', transform: `rotate(-90 12 ${M.t + plotH / 2})` }, 'Dự báo (g/L)');
-  return svg;
-}
-
 export function modelVsObservedSection(api, node) {
   const doc = document;
   const box = node('section', undefined, 'panel mvo');
@@ -181,22 +147,6 @@ export function modelVsObservedSection(api, node) {
     const details = node('details'); details.append(node('summary', 'Xem chi tiết thống kê'));
     const s = data.stats;
 
-    const scatterWrap = node('div', undefined, 'mvo-scatter-wrap');
-    const scatterLegend = chartLegend(doc, [
-      { label: 'Đường chuẩn (Dự báo = Thực đo)', color: '#64748b', kind: 'dashed' },
-      { label: 'Mỗi chấm = 1 ngày kiểm chứng', color: '#ea580c', kind: 'dot' },
-    ], node);
-    scatterWrap.append(
-      node('h4', 'Biểu đồ đối chiếu từng ngày (Thực đo so với Dự báo)', 'mvo-scatter-head'),
-      scatterLegend,
-      scatterChart(doc, data.pairs),
-      node(
-        'p',
-        'Mỗi chấm cam là 1 ngày kiểm chứng (trục ngang: độ mặn thực đo, trục dọc: độ mặn mô hình dự báo). Chấm càng bám sát đường nét đứt thì dự báo càng sát thực tế; chấm nằm phía trên là mô hình dự báo cao hơn, nằm phía dưới là dự báo thấp hơn.',
-        'mvo-scatter-explain',
-      ),
-    );
-
     const statGrid = node('div', undefined, 'mvo-stat-grid');
     for (const [label, value] of [
       ['Độ tương quan (r)', s.r == null ? '—' : s.r.toFixed(2)],
@@ -211,7 +161,6 @@ export function modelVsObservedSection(api, node) {
     }
 
     details.append(
-      scatterWrap,
       statGrid,
       node('p', 'r cao chủ yếu vì độ mặn hôm sau gần với hôm trước, nên r không đủ để nói mô hình tốt.', 'station-small'),
     );

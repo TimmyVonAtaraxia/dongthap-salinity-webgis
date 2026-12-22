@@ -2,7 +2,7 @@
 import math
 from datetime import datetime, timedelta
 
-CONVERSIONS = {'µS/cm': 0.1, 'dS/m': 100.0, 'mS/cm': 100.0, 'mS/m': 1.0}
+CONVERSIONS = {'g/L': 1.0 / 0.0064, 'µS/cm': 0.1, 'dS/m': 100.0, 'mS/cm': 100.0, 'mS/m': 1.0}
 
 
 def normalize(raw: dict, now: datetime, reference_median_mS_m: float | None = None) -> dict:

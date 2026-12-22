@@ -51,15 +51,17 @@ function makeHarness(t, role, api) {
   return { host, panel, win, events, byId };
 }
 
-test('live bulletin panel renders empty and makes zero API calls for PUBLIC role', async t => {
+test('live bulletin panel renders empty and makes zero API calls for PUBLIC and FIELD_STAFF roles', async t => {
   let called = 0;
-  const h = makeHarness(t, 'PUBLIC', async () => { called += 1; return {}; });
-  await h.panel.ready;
-  assert.equal(called, 0);
-  assert.equal(h.host.children.length, 0);
+  for (const role of ['PUBLIC', 'FIELD_STAFF']) {
+    const h = makeHarness(t, role, async () => { called += 1; return {}; });
+    await h.panel.ready;
+    assert.equal(called, 0, `${role} should not call live-bulletins API`);
+    assert.equal(h.host.children.length, 0, `${role} should not see bulletin sync panel`);
+  }
 });
 
-test('staff loads live status, triggers 1-click sync, and commits manual preview', async t => {
+test('inspector loads live status, triggers 1-click sync, and commits manual preview without old hints', async t => {
   const calls = [];
   const api = async (path, options = {}) => {
     calls.push([options.method || 'GET', path, options.body]);
@@ -93,14 +95,17 @@ test('staff loads live status, triggers 1-click sync, and commits manual preview
     throw new Error(`Unexpected path: ${path}`);
   };
 
-  const h = makeHarness(t, 'FIELD_STAFF', api);
+  const h = makeHarness(t, 'INSPECTOR', api);
   await h.panel.ready;
   assert.match(h.byId('liveBulletinStatus').textContent, /11\/12\/2026/);
+  assert.doesNotMatch(h.host.textContent, /Bấm bất kỳ lúc nào/);
+  assert.doesNotMatch(h.host.textContent, /biến latest cho dự báo AI/);
 
   h.byId('liveBulletinSyncBtn').dispatchEvent(new Event('click'));
   await new Promise(resolve => setImmediate(resolve));
   assert.match(h.byId('liveBulletinStatus').textContent, /13\/12\/2026/);
   assert.match(h.byId('liveBulletinFeedback').textContent, /Đã thêm 16 dòng/);
+  assert.doesNotMatch(h.byId('liveBulletinFeedback').textContent, /Dự báo 7 ngày và biểu đồ trạm đã tự dùng mốc mới/);
   assert.equal(h.events.length, 1);
 
   h.byId('liveBulletinPaste').value = 'Báo cáo ngày 15/12/2026...';

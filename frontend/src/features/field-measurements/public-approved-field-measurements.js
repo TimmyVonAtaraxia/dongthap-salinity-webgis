@@ -1,5 +1,6 @@
 import { createRequestGate, TIME_ZONE } from '../../api.js';
 import { node, num } from '../../shared/ui.js';
+import { convertMsPerMToSalinity } from './ec-unit-conversion.js';
 import { filterMappableApprovedItems } from './approved-field-measurements-layer.js';
 import { listApprovedFieldMeasurements } from './field-measurement-api.js';
 
@@ -45,7 +46,7 @@ export function createPublicApprovedFieldMeasurements(
   const container = node('div', undefined, 'public-approved-field-measurements');
   const disclaimer = node(
     'p',
-    'Danh sách công khai các phiếu đo EC thực địa đã duyệt. Ký hiệu tam giác tím trên bản đồ — không phải quan trắc MRC và không trộn vào chuỗi huấn luyện mô hình.',
+    'Danh sách các phiếu đo độ mặn ngoài thực địa đã được duyệt.',
     'subtle',
   );
   const actions = node('div', undefined, 'download-links');
@@ -56,14 +57,14 @@ export function createPublicApprovedFieldMeasurements(
   loadMoreButton.hidden = true;
   actions.append(refreshButton, loadMoreButton);
 
-  const status = node('p', 'Chưa tải phiếu đo thực địa đã duyệt.', 'subtle');
+  const status = node('p', 'Chưa tải phiếu đo độ mặn đã duyệt.', 'subtle');
   status.setAttribute('role', 'status');
 
   const tableWrap = node('div', undefined, 'table-wrap');
   const table = node('table');
   const thead = node('thead');
   const headerRow = node('tr');
-  for (const title of ['Thời điểm đo', 'EC chuẩn hóa (mS/m)', 'Đơn vị gốc']) {
+  for (const title of ['Thời điểm đo', 'Độ mặn (g/L)', 'EC (mS/m)', 'Đơn vị nhập']) {
     const th = node('th', title);
     th.scope = 'col';
     headerRow.append(th);
@@ -88,9 +89,12 @@ export function createPublicApprovedFieldMeasurements(
     tableWrap.hidden = !items.length;
     for (const item of items) {
       const row = node('tr');
+      const sal = item.ec_mS_m === null ? null : convertMsPerMToSalinity(item.ec_mS_m);
+      const salText = sal === null ? '—' : `${num(sal)} g/L`;
       const ecText = item.ec_mS_m === null ? '—' : `${num(item.ec_mS_m)} mS/m`;
       for (const value of [
         formatObservedAt(item.observed_at),
+        salText,
         ecText,
         item.unit_original || '—',
       ]) {
@@ -118,7 +122,7 @@ export function createPublicApprovedFieldMeasurements(
       hasMore = false;
       total = 0;
       renderRows();
-      status.textContent = 'Đang tải phiếu đo thực địa đã duyệt…';
+      status.textContent = 'Đang tải phiếu đo độ mặn đã duyệt…';
     } else {
       status.textContent = `Đang tải thêm phiếu (${items.length}/${total})…`;
     }
@@ -155,11 +159,11 @@ export function createPublicApprovedFieldMeasurements(
       renderRows();
       const mappable = publishToMap();
       if (!items.length) {
-        status.textContent = 'Chưa có phiếu đo thực địa đã duyệt nào.';
+        status.textContent = 'Chưa có phiếu đo độ mặn đã duyệt nào.';
       } else if (hasMore) {
-        status.textContent = `Đang hiển thị ${items.length}/${total} phiếu đã duyệt (${mappable.length} phiếu có tọa độ trên bản đồ; ký hiệu tam giác tím, không phải quan trắc MRC). Còn trang tiếp theo — nhấn "Tải thêm phiếu" để xem tiếp.`;
+        status.textContent = `Đang hiển thị ${items.length}/${total} phiếu đã duyệt (${mappable.length} phiếu có tọa độ trên bản đồ). Còn trang tiếp theo — nhấn "Tải thêm phiếu" để xem tiếp.`;
       } else {
-        status.textContent = `Đã hiển thị toàn bộ ${items.length}/${total} phiếu đã duyệt (${mappable.length} phiếu có tọa độ trên bản đồ; ký hiệu tam giác tím, không phải quan trắc MRC).`;
+        status.textContent = `Đã hiển thị toàn bộ ${items.length}/${total} phiếu đã duyệt (${mappable.length} phiếu có tọa độ trên bản đồ).`;
       }
     } catch (error) {
       if (disposed || !req.isCurrent() || error?.name === 'AbortError') return;

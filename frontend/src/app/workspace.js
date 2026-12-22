@@ -39,12 +39,6 @@ let fieldMeasurements = createFieldMeasurements($("fieldMeasurementsHost"), ROLE
   reloadApproved: () => approvedFieldMeasurements.reload(),
 });
 let liveBulletins = createLiveBulletinPanel($("liveBulletinHost"), ROLE_PUBLIC);
-$("openLiveBulletinBtn")?.addEventListener("click", () => {
-  const panel = $("liveBulletinPanel");
-  if (!panel) return;
-  panel.open = !panel.open;
-  if (panel.open) panel.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
-});
 const dataExplorer = createDataExplorer($("dataExplorerHost"));
 const modelPage = createModelPage($("modelHost"));
 
@@ -131,16 +125,7 @@ window.addEventListener('workspace:auth-changed', () => {
     reloadApproved: () => approvedFieldMeasurements.reload(),
   });
   liveBulletins.destroy?.();
-  if ($("openLiveBulletinBtn")) $("openLiveBulletinBtn").textContent = "Cập nhật bản tin mặn";
   liveBulletins = createLiveBulletinPanel($("liveBulletinHost"), role, {
-    onStatus(info) {
-      const btn = $("openLiveBulletinBtn");
-      const iso = info?.latest_observation_date;
-      if (btn && iso && /^\d{4}-\d{2}-\d{2}$/.test(iso)) {
-        const [, mm, dd] = iso.split("-");
-        btn.textContent = `Cập nhật bản tin · ${dd}/${mm}`;
-      }
-    },
     onUpdated() {
       if (role !== ROLE_PUBLIC) {
         dataExplorer.reload();

@@ -26,6 +26,11 @@ class FieldMeasurementTests(unittest.TestCase):
     def test_all_units(self):
         for unit, value in [('mS/m', 100), ('dS/m', 1), ('mS/cm', 1), ('µS/cm', 1000)]:
             self.assertAlmostEqual(normalize(RAW | dict(unit=unit, ec=value), NOW)['ec_mS_m'], 100)
+        sal = normalize(RAW | dict(unit='g/L', ec=1.6), NOW)
+        self.assertAlmostEqual(sal['ec_mS_m'], 250.0)
+        self.assertEqual(sal['unit_original'], 'g/L')
+        with self.assertRaisesRegex(ValueError, 'EC_OUT_OF_RANGE'):
+            normalize(RAW | dict(unit='g/L', ec=50), NOW)
 
     def test_high_value_flagged_not_rejected(self):
         self.assertIn('REVIEW_HIGH', normalize(RAW | dict(ec=1500, unit='mS/m'), NOW, 20)['flags'])
