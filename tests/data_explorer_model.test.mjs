@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { explorerFilename, explorerQueryParams, previewColumns, cellText, sourceColumns, parseCsv, groupColumnKeys, DEFAULT_GROUPS } from '../frontend/src/features/data-explorer-model.js';
+import { explorerFilename, explorerQueryParams, previewColumns, cellText, sourceColumns, parseCsv, groupColumnKeys, DEFAULT_GROUPS, QUICK_STATION_EXPORT_COLUMNS, quickStationExportParams, quickStationFilename } from '../frontend/src/features/data-explorer-model.js';
 
 test('explorerQueryParams and explorerFilename serialize multi-station filter state', () => {
   const state = {
@@ -43,4 +43,22 @@ test('each added group brings only its own columns and the file request matches'
 
 test('parseCsv reads BOM, quoted commas and doubled quotes', () => {
   assert.deepEqual(parseCsv('\uFEFFa,b\n"x, y","say ""hi"""\n1,\n'), [['a', 'b'], ['x, y', 'say "hi"'], ['1', '']]);
+});
+
+test('quickStationExportParams requests a single station with full salinity, tide and meteorology columns', () => {
+  const q = quickStationExportParams({ stationId: 'MYTHO', dateFrom: '2026-11-23', dateTo: '2026-12-22', statistic: 'at_07h' });
+  const params = new URLSearchParams(q);
+  assert.equal(params.get('stations'), 'MYTHO');
+  assert.equal(params.get('date_from'), '2026-11-23');
+  assert.equal(params.get('date_to'), '2026-12-22');
+  assert.equal(params.get('resolution'), 'day');
+  assert.equal(params.get('statistic'), 'at_07h');
+  assert.equal(params.has('offset'), false);
+  const colsList = params.get('columns').split(',');
+  for (const key of ['bucket_date', 'station_name', 'salinity_obs_avg_g_l', 'ec_obs_avg_mS_m', 'tide_max_peak_cm', 'precip_total_mm', 'temp_avg_c', 'rh_avg_pct', 'wind_speed_avg_ms', 'wind_dir_deg', 'onshore_wind_avg_ms', 'et0_total_mm', 'msl_avg_hpa']) {
+    assert.ok(colsList.includes(key), `missing column ${key}`);
+  }
+  assert.ok(!colsList.includes('salinity_rf_avg_g_l'));
+  assert.deepEqual(colsList, QUICK_STATION_EXPORT_COLUMNS);
+  assert.equal(quickStationFilename('MYTHO', '2026-11-23', '2026-12-22'), 'tram_MYTHO_2026-11-23_2026-12-22.xlsx');
 });

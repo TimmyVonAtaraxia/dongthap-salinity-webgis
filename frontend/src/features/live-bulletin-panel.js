@@ -267,7 +267,7 @@ export function createLiveBulletinPanel(
 
       tr.append(
         tdChk,
-        node('td', `${row.station_label || row.station} (${row.station})`),
+        node('td', row.station_label || row.station),
         node('td', fmtDateVi(row.observation_date)),
         node('td', AGG_LABELS[row.aggregation] || row.aggregation),
         tdVal,

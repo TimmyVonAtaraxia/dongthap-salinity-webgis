@@ -10,6 +10,13 @@ const SLIDERS = [
   { key: 'max_depth', label: 'Độ sâu', start: 6, step: 1 },
   { key: 'min_leaf', label: 'Mẫu ít nhất mỗi lá', start: 10, step: 1 },
 ];
+const PARAM_LABELS = {
+  trees: 'Số cây quyết định',
+  max_depth: 'Độ sâu tối đa',
+  min_leaf: 'Mẫu tối thiểu mỗi lá',
+  max_features: 'Tỷ lệ biến mỗi nhánh',
+  seed: 'Hạt giống ngẫu nhiên',
+};
 const MEANING = {
   trees: 'Số cây cùng đưa ra dự báo', max_depth: 'Số tầng câu hỏi tối đa của mỗi cây', min_leaf: 'Số mẫu ít nhất ở mỗi lá',
   max_features: 'Phần đầu vào mỗi lần chia được xem', seed: 'Số cố định để chạy lại ra cùng kết quả',
@@ -19,10 +26,10 @@ const dmy = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 export function parameterRows(info) {
   const rows = Object.entries(MEANING).map(([key, meaning]) => {
     const value = info.parameters[key];
-    return [key, key === 'max_features' && Math.abs(value - 1 / 3) < 1e-6 ? '1/3' : String(value), meaning];
+    return [PARAM_LABELS[key] || key, key === 'max_features' && Math.abs(value - 1 / 3) < 1e-6 ? '1/3' : String(value), meaning];
   });
   rows.push(['Số dòng học (07h)', info.fit_rows.toLocaleString('vi-VN'), 'Gồm 7 tầm ngày và ca giấu lịch sử'],
-    ['Ngày huấn luyện', dmy(info.trained_at), `Bản ${info.version ? `${info.version} · ` : ''}${info.run_id}`]);
+    ['Ngày huấn luyện', dmy(info.trained_at), info.version ? `Phiên bản ${info.version}` : 'Bản đang phục vụ']);
   return rows;
 }
 
@@ -238,7 +245,7 @@ function trialCard(info) {
       const o = node('option', s.name); o.value = s.id; stSelect.append(o);
     }
     const hSelect = node('select'); hSelect.setAttribute('aria-label', 'Tầm dự báo bản chạy thử');
-    for (const [val, txt] of [['1', 'Ngày mai (1 ngày)'], ['3', 'Trước 3 ngày'], ['7', 'Trước 7 ngày']]) {
+    for (const [val, txt] of [['1', 'Trước 1 ngày'], ['3', 'Trước 3 ngày'], ['7', 'Trước 7 ngày']]) {
       const o = node('option', txt); o.value = val; hSelect.append(o);
     }
     const bar = node('div', undefined, 'station-controls');
@@ -247,7 +254,26 @@ function trialCard(info) {
     const draw = () => {
       const pts = series?.[stSelect.value]?.[hSelect.value] || [];
       const svg = trialOverlayChart(document, pts);
-      svgWrap.replaceChildren(...(svg ? [svg, node('p', 'Xanh đậm: thực đo · Cam: đang dùng · Tím nét đứt: bản chạy thử mới.', 'station-small')] : [node('p', 'Chưa có dữ liệu trạm/tầm này.', 'station-small')]));
+      if (!svg) {
+        svgWrap.replaceChildren(node('p', 'Chưa có dữ liệu trạm/tầm này.', 'station-small'));
+        return;
+      }
+      const legend = node('div', undefined, 'mvo-legend');
+      legend.setAttribute('role', 'list');
+      for (const [label, color, kind] of [
+        ['Thực đo', '#0f766e', 'line'],
+        ['Mô hình đang dùng', '#c2410c', 'line'],
+        ['Bản chạy thử mới', '#6d28d9', 'dashed'],
+      ]) {
+        const entry = node('span', undefined, 'mvo-legend-item');
+        entry.setAttribute('role', 'listitem');
+        const swatch = node('span', undefined, `mvo-swatch mvo-swatch-${kind}`);
+        swatch.setAttribute('aria-hidden', 'true');
+        swatch.style.setProperty('--swatch-color', color);
+        entry.append(swatch, document.createTextNode(label));
+        legend.append(entry);
+      }
+      svgWrap.replaceChildren(legend, svg);
     };
     stSelect.addEventListener('change', draw);
     hSelect.addEventListener('change', draw);
@@ -263,7 +289,7 @@ function trialCard(info) {
       : last?.failed || (last?.result
         ? `Lượt gần nhất: ${last.parameters.trees} cây, sâu ${last.parameters.max_depth}, lá ${last.parameters.min_leaf}. Học ${last.result.train_rows.toLocaleString('vi-VN')} dòng trước ${dmy(last.result.train_end)}, chấm ${last.result.scored_rows} dòng ở ${last.result.stations} trạm đến trước ${dmy(last.result.validation_end)}.`
         : `Chưa có lượt chạy thử cho bản ${info.version || 'hiện tại'} (tập kiểm chứng ${winText}). Điều chỉnh thanh trượt rồi bấm "Chạy thử".`);
-    results.replaceChildren(table(['Sai số trung bình (g/L)', 'Cả 7 tầm', 'Ngày mai', '3 ngày', '7 ngày'], trialRows(status.running ? null : last?.result)));
+    results.replaceChildren(table(['Sai số trung bình (g/L)', 'Cả 7 tầm', '1 ngày', '3 ngày', '7 ngày'], trialRows(status.running ? null : last?.result)));
     const nextSeries = status.running ? null : last?.result?.series || null;
     if (nextSeries !== lastSeries) {
       lastSeries = nextSeries;
@@ -340,8 +366,7 @@ export function createModelPage(host) {
         card(servingTitle,
           node('p', statusMeta, 'model-live-badge'),
           table(['Tham số', 'Giá trị', 'Nghĩa'], parameterRows(info)),
-          ...(missBlock ? [missBlock] : []),
-          node('p', `Mã kiểm tra của mô hình: ${info.model_sha256.slice(0, 16)}…`, 'station-small')),
+          ...(missBlock ? [missBlock] : [])),
         trialCard(info),
       );
       const featCard = featuresCard(info);

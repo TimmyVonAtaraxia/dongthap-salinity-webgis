@@ -12,6 +12,7 @@ import { isPresentationStation, sortStationsByCoverage } from './map-reading.js'
 import { createRiverProfile } from './river-profile.js';
 import { createMapSimple } from './map-simple.js';
 import { createObservationLoader } from '../shared/observation-contract.js';
+import { sourceLocatorText } from '../shared/source-locator.js';
 import { validPrediction } from '../shared/forecast-contract.js';
 import { getCurrentRole } from '../auth/auth-service.js';
 import { ROLE_PUBLIC } from '../auth/auth-roles.js';
@@ -361,7 +362,7 @@ export function createObservations({ onForecast } = {}) {
         const button = node("button", undefined, "station-button" + (active ? " selected" : ""));
         button.type = "button";
         button.setAttribute("aria-pressed", String(active));
-        const meta = `${s.branch || 'Sông Tiền'} · ${s.days || 0} ngày${s.chainage_km != null ? ` · km ${num(s.chainage_km)}` : ''}${s.location ? '' : ' · chưa có tọa độ'}`;
+        const meta = `${s.branch || 'Sông Tiền'}${s.location ? '' : ' · chưa có tọa độ'}`;
         button.append(node("strong", s.name), node("small", meta));
         button.addEventListener("click", () => map.readStationById?.(s.station_id, true));
         $("stationList").append(button);
@@ -409,7 +410,7 @@ export function createObservations({ onForecast } = {}) {
     renderStations();
     map.select(code);
     $("siteTitle").textContent = site.site_name;
-    $("siteProvider").textContent = `${site.provider} / ${site.site_code}`;
+    $("siteProvider").textContent = site.provider || 'Quan trắc';
     $("siteRole").textContent = site.study_role || "Quan trắc EC có nguồn tại điểm đo";
     renderSiteValue();
     const hasExperiment = Boolean(site.model_station) || state.summary.experiments?.some(ex => ex.site_code === code);
@@ -455,7 +456,7 @@ export function createObservations({ onForecast } = {}) {
     $("observationRows").replaceChildren();
     for (const r of state.shown) {
       const row = node("tr"), source = state.summary.sources.find((s) => s.source_id === r.source_id), cell = node("td");
-      cell.append(sourceAnchor(source, r.source_id), node("small", r.source_locator));
+      cell.append(sourceAnchor(source, r.source_id), node("small", sourceLocatorText(r.source_locator)));
       row.append(node("td", r.time_precision === 'SOURCE_TIMESTAMP' && r.observed_at ? new Date(r.observed_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (UTC+7)' : dateOnly(r.observed_date)), node("td", num(r.ec_mS_m)), cell);
       $("observationRows").append(row);
     }

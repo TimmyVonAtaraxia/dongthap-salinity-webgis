@@ -12,9 +12,9 @@
 .de-station-header input[type="search"] { padding:5px 10px; border:1px solid var(--color-rule); border-radius:6px; min-width:210px; }
 .de-preset-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
 .de-station-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:6px; max-height:175px; overflow:auto; padding:6px; border:1px solid var(--color-rule-2); border-radius:8px; background:#fff; min-width:0; }
-.de-station-item { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:8px; align-items:center; padding:5px 8px; border:1px solid var(--color-rule-2); border-radius:6px; cursor:pointer; font-size:13px; }
+.de-station-item { display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid var(--color-rule-2); border-radius:6px; cursor:pointer; font-size:13px; }
 .de-station-item.is-checked { border-color:#0f766e; background:#f0fdfa; }
-.de-station-item input { grid-row:1 / span 2; }
+.de-station-item input { margin:0; flex:none; }
 .de-st-name { font-weight:600; color:var(--color-ink); }
 .de-station-item small { color:var(--color-muted); font-size:11.5px; }
 .de-export-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }

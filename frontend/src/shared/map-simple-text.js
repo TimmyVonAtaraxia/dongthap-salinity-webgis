@@ -7,7 +7,7 @@ export function dayChoices(now = new Date(), count = 7) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
   return Array.from({ length: count }, (_, offset) => {
     const day = new Date(Date.parse(`${today}T00:00:00Z`) + offset * 86_400_000).toISOString().slice(0, 10);
-    return { day, label: `${['Hôm nay ', 'Ngày mai '][offset] || ''}${dayMonth(day)}` };
+    return { day, label: offset === 0 ? `Hôm nay (${dayMonth(day)})` : dayMonth(day) };
   });
 }
 

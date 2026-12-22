@@ -133,8 +133,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     }
     for (const st of available) {
       if (nearbyIds.has(st.stationId)) continue;
-      const suffix = Number.isFinite(st.distanceKm) ? ` · ${num(st.distanceKm)} km`
-        : st.chainageKm != null ? ` · km ${num(st.chainageKm)}` : '';
+      const suffix = Number.isFinite(st.distanceKm) ? ` · ${num(st.distanceKm)} km` : '';
       const opt = node('option', `${st.name}${suffix}`);
       opt.value = st.stationId;
       select.append(opt);
@@ -406,7 +405,7 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
     const coordsUpdated = !changed && Boolean(nextCoordKey) && nextCoordKey !== lastCoordKey;
     gate = value?.gate_code ? value : null;
     submit.disabled = !gate;
-    gateTitle.textContent = gate ? `${gate.gate_name || gate.gate_code} · ${gate.gate_code}` : 'Chọn cống để kiểm tra điều kiện lấy nước.';
+    gateTitle.textContent = gate ? (gate.gate_name || gate.gate_code) : 'Chọn cống để kiểm tra điều kiện lấy nước.';
     if (changed || !gate) {
       dailyRequests.next();
       dailyLoading = false;

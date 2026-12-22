@@ -1,5 +1,6 @@
 // Observed, stored out-of-sample predictions and hindcast of one station, rendered as a readable interactive chart.
 import { plotPointerRatio } from './station-page-model.js';
+import { chartLegend } from '../shared/chart-legend.js';
 
 const day = stamp => Date.parse(`${stamp}T00:00:00Z`);
 const fmt = (value, digits = 2) => (Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: digits }) : '—');
@@ -94,13 +95,17 @@ export function compareChart(doc, data) {
   const ns = 'http://www.w3.org/2000/svg';
   const wrap = makeEl(doc, 'div', 'st-chart-wrap');
 
-  const legend = makeEl(doc, 'div', 'st-chart-legend');
-  legend.append(makeEl(doc, 'span', 'st-badge st-badge-input', `Thực đo (${stats.obsCount} ngày)`));
-  if (stats.modelCount) legend.append(makeEl(doc, 'span', 'st-badge st-badge-model', `Mô hình ngày có đo (${stats.modelCount})`));
-  if (stats.hindcastCount) legend.append(makeEl(doc, 'span', 'st-badge st-badge-ref', `Tái dựng ngày thiếu đo (${stats.hindcastCount})`));
-  if (stats.modelWithheld) {
-    legend.append(makeEl(doc, 'span', 'st-badge st-badge-muted', 'Đường mô hình: cần đăng nhập nhân viên để xem'));
-  }
+  const legendItems = [
+    { kind: 'line-dot', color: '#0f766e', label: `Thực đo (${stats.obsCount} ngày)` },
+    ...(stats.modelCount ? [{ kind: 'line-dot', color: '#c0841a', label: `Mô hình ngày có đo (${stats.modelCount})` }] : []),
+    ...(stats.hindcastCount ? [{ kind: 'dot-hollow', color: '#7c3aed', label: `Tái dựng ngày thiếu đo (${stats.hindcastCount})` }] : []),
+    { kind: 'dashed', color: '#d97706', label: 'Ngưỡng 1 g/L' },
+    { kind: 'dashed', color: '#dc2626', label: 'Ngưỡng 4 g/L' },
+  ];
+  const legend = chartLegend(doc, legendItems, {
+    className: 'st-chart-legend',
+    meta: stats.modelWithheld ? 'Đường mô hình: cần đăng nhập nhân viên để xem' : '',
+  });
 
   const kpiBar = makeEl(doc, 'div', 'st-summary-bar');
   if (stats.obsCount) {

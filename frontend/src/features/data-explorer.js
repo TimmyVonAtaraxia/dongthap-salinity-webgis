@@ -1,6 +1,7 @@
 import { systemLabel } from '../shared/system-label.js';
 import { getAuthorizationHeader } from '../auth/auth-service.js';
 import { node, save } from '../shared/ui.js';
+import { chartLegend } from '../shared/chart-legend.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { COLUMN_GROUPS, DEFAULT_GROUPS, cellText, groupColumnKeys, explorerFilename, explorerQueryParams, parseCsv, previewColumns,
   sourceColumns } from './data-explorer-model.js';
@@ -32,7 +33,7 @@ function salinityChart(rows, gapDays = 3) {
   for (const v of [0, top / 2, top]) svg.append(svgNode('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: '#d8e2e6' }), svgNode('text', { x: L - 6, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 12, fill: '#475569' }, fmt(v, 1)));
   const sorted = [...points].sort((a, b) => a.bucket_date.localeCompare(b.bucket_date));
   svg.append(svgNode('text', { x: L, y: H - 6, 'font-size': 12, fill: '#475569' }, sorted[0].bucket_date), svgNode('text', { x: W - R, y: H - 6, 'text-anchor': 'end', 'font-size': 12, fill: '#475569' }, sorted.at(-1).bucket_date));
-  const legend = node('p', undefined, 'station-small');
+  const legendItems = [];
   [...new Set(sorted.map(r => r.station_name))].forEach((name, index) => {
     const color = SERIES_COLORS[index % SERIES_COLORS.length], mine = sorted.filter(r => r.station_name === name);
     // the line breaks where measurements are missing: a gap is not a value
@@ -46,10 +47,11 @@ function salinityChart(rows, gapDays = 3) {
       if (part.length === 1) svg.append(svgNode('circle', { cx: x(part[0].bucket_date), cy: y(part[0].salinity_obs_avg_g_l), r: 2.5, fill: color }));
       else svg.append(svgNode('polyline', { fill: 'none', stroke: color, 'stroke-width': 2, points: part.map(r => `${x(r.bucket_date)},${y(r.salinity_obs_avg_g_l)}`).join(' ') }));
     }
-    const key = node('span', `■ ${name}  `); key.style.color = color; legend.append(key);
+    legendItems.push({ kind: 'line', color, label: name });
   });
+  const legend = chartLegend(document, legendItems, { className: 'st-chart-legend' });
   const box = node('figure', undefined, 'de-chart-box');
-  box.append(node('figcaption', 'Độ mặn đo (g/L)'), svg, legend);
+  box.append(node('figcaption', 'Độ mặn đo (g/L)'), legend, svg);
   return box;
 }
 
@@ -114,7 +116,7 @@ export function createDataExplorer(host) {
   // ---- Station multi-select panel
   const stationCard = node('article', undefined, 'panel de-card');
   const presetRow = node('div', undefined, 'de-preset-row');
-  const stationSearch = node('input'); stationSearch.type = 'search'; stationSearch.placeholder = 'Tìm tên hoặc mã trạm…';
+  const stationSearch = node('input'); stationSearch.type = 'search'; stationSearch.placeholder = 'Tìm theo tên trạm…';
   stationSearch.setAttribute('aria-label', 'Tìm trạm trong Kho dữ liệu');
   const onlyReadyCb = node('input'); onlyReadyCb.type = 'checkbox'; onlyReadyCb.checked = state.onlyReadyPicker;
   onlyReadyCb.addEventListener('change', () => { state.onlyReadyPicker = onlyReadyCb.checked; renderStationGrid(); });
@@ -139,8 +141,12 @@ export function createDataExplorer(host) {
   ], 'all', 'Bộ lọc dòng');
 
   const resBar = node('div', undefined, 'st-res-bar');
-  const resButtons = [['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng']].map(([k, text]) => {
-    const b = node('button', text); b.type = 'button'; b.dataset.res = k;
+  const resButtons = [
+    ['day', 'Từng ngày', 'Hiển thị chi tiết từng ngày'],
+    ['week', 'Theo tuần', 'Tổng hợp trung bình theo tuần'],
+    ['month', 'Theo tháng', 'Tổng hợp trung bình theo tháng'],
+  ].map(([k, text, tip]) => {
+    const b = node('button', text); b.type = 'button'; b.dataset.res = k; b.title = tip;
     b.addEventListener('click', () => { state.resolution = k; state.offset = 0; state.activeScenario = null; syncControls(); runQuery(); });
     return b;
   });
@@ -158,7 +164,7 @@ export function createDataExplorer(host) {
   filterControls.append(
     field('Từ ngày', fromEl),
     field('Đến ngày', toEl),
-    field('Gom theo', resBar),
+    field('Xem theo', resBar),
     field('Kiểu đo mặn', statEl),
     field('Lọc dòng', rowFilterEl),
   );
@@ -208,13 +214,11 @@ export function createDataExplorer(host) {
         syncControls();
         runQuery();
       });
-      const daysVal = Number.isFinite(s.days) ? s.days : s.rows;
-      const meta = `${s.chainage_km != null ? `${fmt(s.chainage_km, 1)} km · ` : ''}${daysVal} ngày`;
       const ready = isPresentationStation(s);
       const dot = node('span', undefined, `de-dot ${ready ? 'is-ready' : 'is-thin'}`);
       dot.title = ready ? 'Đủ dữ liệu' : 'Thiếu dữ liệu';
       dot.setAttribute('aria-label', dot.title);
-      item.append(cb, dot, node('span', s.name, 'de-st-name'), node('small', meta));
+      item.append(cb, dot, node('span', s.name, 'de-st-name'));
       stationGrid.append(item);
     }
   }
@@ -430,10 +434,11 @@ export function createDataExplorer(host) {
     },
     focusStation(stationId) {
       if (!stationId) return;
-      if (!state.stations.includes(stationId)) state.stations = [stationId, ...state.stations].slice(0, 15);
+      state.stations = [stationId];
       state.offset = 0;
+      state.activeScenario = null;
       if (!loaded) { loaded = true; loadCatalogAndQuery(); }
-      else { renderStationGrid(); runQuery(); }
+      else { syncControls(); runQuery(); }
     },
     destroy() { destroyed = true; },
   };

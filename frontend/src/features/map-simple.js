@@ -136,8 +136,7 @@ export function createMapSimple(doc, { map }) {
     days.append(button);
   }
   const fresh = node('p', '', 'simple-fresh'); fresh.setAttribute('role', 'status');
-  const limit = node('p', 'Màu trong kênh là số ước tính, tính như mọi cống đang mở. Bản tin SIWRR ngày 02/12/2026 khuyến nghị đóng các cống phía biển Gò Công từ tháng 11/2026.', 'simple-limit');
-  bottom.append(days, loadStatus, fresh, limit);
+  bottom.append(days, loadStatus, fresh);
   scene.append(panel, legend, bottom);
   if (typeof ResizeObserver !== 'undefined') {
     const syncHeights = () => {

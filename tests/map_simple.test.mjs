@@ -10,7 +10,7 @@ test('day buttons start today in Vietnam time and cover seven days', () => {
   const days = dayChoices(new Date('2026-12-15T18:00:00Z'));   // already 16/12 in Vietnam
   assert.equal(days.length, 7);
   assert.deepEqual(days.slice(0, 3).map(d => [d.day, d.label]), [
-    ['2026-12-16', 'Hôm nay 16/12'], ['2026-12-17', 'Ngày mai 17/12'], ['2026-12-18', '18/12']]);
+    ['2026-12-16', 'Hôm nay (16/12)'], ['2026-12-17', '17/12'], ['2026-12-18', '18/12']]);
 });
 
 test('freshness line names the time and station count, and appends collected time when present', () => {

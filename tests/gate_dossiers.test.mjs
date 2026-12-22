@@ -24,7 +24,7 @@ class Element extends EventTarget {
 }
 const nodes = root => [root, ...root.children.flatMap(nodes)];
 function harness(t, handler) {
-  const elements = new Map(['gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
+  const elements = new Map(['gateGuideHost', 'gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
     .map(id => [id, new Element(id === 'gateSelect' ? 'select' : 'div')]));
   const previous = Object.fromEntries(['window', 'document', 'location'].map(key => [key, globalThis[key]]));
   const doc = new EventTarget(); doc.getElementById = id => elements.get(id) || null; doc.createElement = tag => new Element(tag);
@@ -60,7 +60,10 @@ test('legacy JSON contracts remain usable independently of the removed form', ()
 test('catalogue selection uses only the stage 2 form and does not request templates or evaluate empty scenarios', async t => {
   const h = harness(t); await h.load();
   assert.equal(h.get('gateSelect').value, 'A');
-  assert.match(h.get('gateInfo').textContent, /Mã A/);
+  assert.equal(h.get('gateGuideHost').textContent, 'Hướng dẫn');
+  assert.match(h.get('gateInfo').textContent, /Tên cống: Cống A/);
+  assert.doesNotMatch(h.get('gateInfo').textContent, /Mã A/);
+  assert.doesNotMatch(h.get('gateInfo').textContent, /\.csv|:row/);
   assert.doesNotMatch(h.get('gateInfo').textContent, /undefined/);
   assert.equal(h.control('exteriorEcMsM').value, '');
   assert.equal(h.control('sameElevationDatum').checked, false);
@@ -149,7 +152,7 @@ test('wrong forecast counterpart is reported without replacing existing advisory
 });
 
 test('gate dossiers forwards loadDailyContext to screening when provided', async t => {
-  const elements = new Map(['gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
+  const elements = new Map(['gateGuideHost', 'gateSelect', 'gateInfo', 'gateContextStatus', 'databaseGateStatus', 'gateIntakeScreeningHost']
     .map(id => [id, new Element(id === 'gateSelect' ? 'select' : 'div')]));
   const previous = Object.fromEntries(['window', 'document', 'location'].map(key => [key, globalThis[key]]));
   const doc = new EventTarget(); doc.getElementById = id => elements.get(id) || null; doc.createElement = tag => new Element(tag);

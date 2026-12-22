@@ -2,6 +2,7 @@ import { fmtSalinity, fmtTideMetres } from '../shared/format.js';
 import { dayLabel } from '../shared/day-label.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
 import { node, save } from '../shared/ui.js';
+import { chartLegend } from '../shared/chart-legend.js';
 import { getAuthorizationHeader, getCurrentUser, restoreSessionFromStorage } from '../auth/auth-service.js';
 import { compareChart } from './compare-chart.js';
 import {
@@ -159,7 +160,6 @@ function kpiHeader(info, latest) {
   const metaRow = node('div', undefined, 'station-title-row');
   metaRow.append(
     titleEl,
-    ...(s.chainage_km != null ? [badge(`Cách cửa biển ${fmt(s.chainage_km, 2)} km`, 'info')] : []),
     ...(s.lat != null && s.lon != null ? [badge(`${Number(s.lat).toFixed(4)}°N, ${Number(s.lon).toFixed(4)}°E`, 'muted')] : []),
     ...(s.branch ? [badge(s.branch, 'muted')] : []),
   );
@@ -380,13 +380,19 @@ function continuousSalinityChart(rows, resolution, showThresholds = true) {
   });
   svg.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
 
-  const legend = node('div', undefined, 'st-chart-legend');
-  legend.append(
-    badge(`Thực đo (${resolution === 'day' ? 'Ngày' : 'TB'})`, 'input'),
-    ...(resolution !== 'day' ? [badge('Thực đo (Đỉnh Max)', 'bad')] : []),
-    Object.assign(badge('Dự báo mô hình (nét đứt)', 'model'), { title: 'Mô hình Random Forest DIRECT_DAILY_V2' }),
-    badge(`Tổng hợp: ${bucketValueLabel(resolution)}`, 'muted'),
-  );
+  const legendItems = [
+    { kind: 'line', color: '#0f766e', label: `Thực đo (${resolution === 'day' ? 'Ngày' : 'TB'})` },
+    ...(resolution !== 'day' ? [{ kind: 'line', color: '#be123c', label: 'Thực đo (Đỉnh Max)' }] : []),
+    { kind: 'dashed', color: '#7c3aed', label: 'Dự báo mô hình', title: 'Mô hình Random Forest DIRECT_DAILY_V2' },
+    ...(showThresholds ? [
+      { kind: 'dashed', color: '#d97706', label: 'Ngưỡng 1 g/L' },
+      { kind: 'dashed', color: '#dc2626', label: 'Ngưỡng 4 g/L' },
+    ] : []),
+  ];
+  const legend = chartLegend(document, legendItems, {
+    className: 'st-chart-legend',
+    meta: `Tổng hợp: ${bucketValueLabel(resolution)}`,
+  });
   wrap.append(legend, svg, tip);
   return wrap;
 }
@@ -478,12 +484,10 @@ function continuousDriverChart(rows, tabKey) {
   });
   svg.addEventListener('pointerleave', () => { cursor.setAttribute('visibility', 'hidden'); tip.hidden = true; });
 
-  const tabMeta = PARAM_TABS.find(t => t[0] === tabKey);
-  const legend = node('div', undefined, 'st-chart-legend');
-  legend.append(
-    badge(cfg.labelA, tabMeta ? tabMeta[3] : 'info'),
-    badge(`${cfg.labelB} (nét đứt)`, 'muted'),
-  );
+  const legend = chartLegend(document, [
+    { kind: 'line', color: cfg.colorA, label: cfg.labelA },
+    { kind: 'dashed', color: cfg.colorB, label: cfg.labelB },
+  ], { className: 'st-chart-legend' });
   wrap.append(legend, svg, tip);
   return wrap;
 }
@@ -599,7 +603,7 @@ function mappingAndModelDetails(info) {
   details.append(node('summary', 'Nguồn số liệu & cách hệ thống dự báo cho trạm này'));
 
   const lines = [
-    `${s.branch || 'Chưa rõ tuyến sông'} · ${s.chainage_km != null ? `cách cửa sông khoảng ${fmt(s.chainage_km, 2)} km` : 'chưa xác định khoảng cách tới cửa sông'}`,
+    s.branch || 'Chưa rõ tuyến sông',
     `Khoảng thời gian có số đo: ${s.first || '—'} đến ${s.last || '—'}`,
   ];
   const mapList = node('ul', undefined, 'station-mapping');
@@ -694,12 +698,13 @@ function chartBlock(result) {
     const block = node('figure', undefined, 'station-frame');
     const { svg, low, high, runs } = frameSvg(frame, result, domain);
     const legend = node('figcaption');
-    legend.append(node('strong', `${frame.unit}`), document.createTextNode(` · ${low.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} đến ${high.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} · `));
-    runs.forEach((run, i) => {
-      const chip = node('span', `${run.v.label} (${STATISTIC[run.v.statistic] || run.v.statistic}${run.segments.length ? '' : ' · không có số liệu'})`, 'station-chip');
-      chip.style.borderColor = COLORS[i % COLORS.length];
-      legend.append(chip);
-    });
+    legend.append(chartLegend(document, runs.map((run, i) => ({
+      kind: 'line',
+      color: COLORS[i % COLORS.length],
+      label: `${run.v.label} (${STATISTIC[run.v.statistic] || run.v.statistic}${run.segments.length ? '' : ' · không có số liệu'})`,
+    })), {
+      meta: `${frame.unit} · ${low.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} đến ${high.toLocaleString('vi-VN', { maximumFractionDigits: 2 })}`,
+    }));
     const meanings = [...new Set(frame.variables.map(v => v.statistic_meaning).filter(Boolean))];
     block.append(svg, legend, node('small', frame.variables.map(v => `${v.label}: ${v.source} · ${v.licence}`).join(' | ')), ...meanings.map(t => node('p', t, 'station-small')));
     out.append(block);
@@ -871,9 +876,13 @@ function intradayWaveSection() {
         }
       });
 
-      const legend = node('p', 'Đường đỏ liền: độ mặn dự báo (g/L) · Đường xám đứt: mực thủy triều · Vùng xanh: dưới 1,0 g/L (ngưỡng xem xét lấy nước)', 'station-small');
+      const legend = chartLegend(document, [
+        { kind: 'line', color: '#b91c1c', label: 'Độ mặn dự báo (g/L)' },
+        { kind: 'dashed', color: '#94a3b8', label: 'Mực thủy triều' },
+        { kind: 'area', color: '#0f766e', fill: '#ecfdf5', label: 'Vùng dưới 1,0 g/L (xem xét lấy nước)' },
+      ], { className: 'st-chart-legend' });
       const note = node('p', 'Đường cong ước tính theo chu kỳ triều để tham khảo; cần đo kiểm tra độ mặn thực tế tại cống trước khi mở lấy nước.', 'station-small');
-      wrap.replaceChildren(head, meta, svg, legend, note);
+      wrap.replaceChildren(head, meta, legend, svg, note);
     } catch {
       wrap.hidden = true;
     }
@@ -1109,7 +1118,7 @@ function buildStationPanel(info, latest, catalogStations, appEvaluation = null) 
     const headNote = node('div', undefined, 'st-param-head');
     headNote.append(
       node('strong', meta ? meta[1] : ''),
-      meta ? Object.assign(badge(meta[2], meta[3]), meta[4] ? { title: meta[4] } : {}) : document.createTextNode(''),
+      meta ? Object.assign(node('span', `· ${meta[2]}`, 'station-small'), meta[4] ? { title: meta[4] } : {}) : document.createTextNode(''),
     );
     const chartEl = state.paramTab === 'salinity'
       ? continuousSalinityChart(rows, state.last.resolution, state.showThresholds)

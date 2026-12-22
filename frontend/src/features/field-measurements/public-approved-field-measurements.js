@@ -3,11 +3,6 @@ import { node, num } from '../../shared/ui.js';
 import { filterMappableApprovedItems } from './approved-field-measurements-layer.js';
 import { listApprovedFieldMeasurements } from './field-measurement-api.js';
 
-const POSITION_LABELS = {
-  RIVER: 'Trên sông (RIVER)',
-  FIELD: 'Nội đồng (FIELD)',
-};
-
 export function toPublicApprovedFieldMeasurement(item) {
   if (!item || typeof item !== 'object' || item.status !== 'APPROVED') return null;
   const flags = Array.isArray(item.flags)
@@ -32,15 +27,6 @@ function formatObservedAt(iso) {
   const parsed = Date.parse(iso);
   if (!Number.isFinite(parsed)) return iso;
   return `${new Date(parsed).toLocaleString('vi-VN', { timeZone: TIME_ZONE })} (UTC+7)`;
-}
-
-function formatPositionKind(kind) {
-  if (!kind) return '—';
-  return POSITION_LABELS[kind] || kind;
-}
-
-function formatFlags(flags) {
-  return flags?.length ? flags.join(', ') : 'Không có cờ';
 }
 
 export function createPublicApprovedFieldMeasurements(
@@ -77,7 +63,7 @@ export function createPublicApprovedFieldMeasurements(
   const table = node('table');
   const thead = node('thead');
   const headerRow = node('tr');
-  for (const title of ['Thời điểm đo', 'EC chuẩn hóa (mS/m)', 'Đơn vị gốc', 'Loại vị trí', 'Cờ chất lượng', 'Mã phiếu']) {
+  for (const title of ['Thời điểm đo', 'EC chuẩn hóa (mS/m)', 'Đơn vị gốc']) {
     const th = node('th', title);
     th.scope = 'col';
     headerRow.append(th);
@@ -102,14 +88,11 @@ export function createPublicApprovedFieldMeasurements(
     tableWrap.hidden = !items.length;
     for (const item of items) {
       const row = node('tr');
-      const ecText = item.ec_mS_m === null ? '—' : `${num(item.ec_mS_m)} mS/m${item.ec_basis ? ` (${item.ec_basis})` : ''}`;
+      const ecText = item.ec_mS_m === null ? '—' : `${num(item.ec_mS_m)} mS/m`;
       for (const value of [
         formatObservedAt(item.observed_at),
         ecText,
         item.unit_original || '—',
-        formatPositionKind(item.position_kind),
-        formatFlags(item.flags),
-        item.measurement_id || '—',
       ]) {
         row.append(node('td', String(value)));
       }

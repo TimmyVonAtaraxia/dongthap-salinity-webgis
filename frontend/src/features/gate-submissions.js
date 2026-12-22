@@ -156,7 +156,7 @@ export function createGateSubmissions(host, { role = 'PUBLIC' } = {}) {
         const box = node('details'); box.append(node('summary', `${record.fields.gate_name} · ${record.fields.locality} · ${STATUS_TEXT[record.status]}`));
         const f = record.fields;
         box.append(node('p', f.description), node('p', f.latitude != null ? `Tọa độ đề xuất: ${f.latitude}, ${f.longitude}` : 'Không gửi tọa độ.'),
-          node('p', f.gate_id ? `Bổ sung cho mã ${f.gate_id}` : 'Công trình mới: kiểm tra trùng với danh mục trước khi chấp nhận.'),
+          node('p', f.gate_id ? `Bổ sung hồ sơ cho công trình: ${f.gate_name || f.gate_id}` : 'Công trình mới: kiểm tra trùng với danh mục trước khi chấp nhận.'),
           node('p', f.contact ? `Liên hệ: ${f.contact}` : 'Không để lại liên hệ.'), history(record.history));
         for (const file of record.files) {
           const get = node('button', `Tải ${file.name}`, 'text-button'); get.type = 'button';

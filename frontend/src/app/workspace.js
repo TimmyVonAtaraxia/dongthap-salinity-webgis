@@ -8,7 +8,7 @@ import { workspaceAPI as api } from "../shared/workspace-api.js";
 import { createRequestGate, requestJSON } from "../api.js";
 import { createGateDossiers } from "../features/gate-dossiers.js";
 import { createGateSubmissions } from "../features/gate-submissions.js";
-import { renderOverview, bindDatabaseCheck } from "../features/overview.js";
+import { renderOverview } from "../features/overview.js";
 import { bindNavigation } from "./navigation.js";
 import { createDatabaseHistory } from "../features/database-history.js";
 import { createFieldMeasurements, createPublicApprovedFieldMeasurements } from "../features/field-measurements.js";
@@ -24,7 +24,6 @@ import { createModelPage } from "../features/model-page.js";
 
 createLoginPanel($("authHost"));
 applyRoleVisibility(ROLE_PUBLIC);
-bindDatabaseCheck($("authHost"));
 
 let pendingApprovedFieldMeasurements = null;
 let latestSimulationFrame = null;

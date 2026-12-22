@@ -558,7 +558,6 @@
 .simple-load-status.is-error { color:#b91c1c; font-weight:600; }
 .simple-panel .simple-retry-btn, .simple-bottom .simple-retry-btn { min-height:28px; padding:3px 10px; border:1px solid #0369a1; border-radius:6px; background:#f0f9ff; color:#0369a1; font-size:12px; font-weight:600; cursor:pointer; }
 .simple-fresh { margin:6px 0 0; font-size:12px; }
-.simple-limit { margin:4px 0 0; font-size:11px; color:#475569; }
 .simple-fresh.is-stale { display:inline-block; padding:2px 8px; background:#fef08a; color:#713f12; border-radius:4px; }
 .simple-map.layers-open :is(.simple-panel-head, .simple-panel-body > :not(.simple-layers), .simple-legend, .simple-bottom) { display:none; }
 .simple-map.layers-open .simple-panel { top:auto; bottom:150px; width:auto; left:auto; right:12px; }

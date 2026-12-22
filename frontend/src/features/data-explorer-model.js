@@ -34,6 +34,42 @@ export function explorerFilename(state, ext = 'csv') {
   return `webgis_kho_du_lieu_${state.dateFrom || 'all'}_${state.dateTo || 'all'}_${state.resolution || 'day'}.${ext}`;
 }
 
+export const QUICK_STATION_EXPORT_COLUMNS = [
+  'bucket_date',
+  'station_name',
+  'salinity_obs_avg_g_l',
+  'salinity_obs_time',
+  'salinity_obs_source',
+  'ec_obs_avg_mS_m',
+  'tide_max_peak_cm',
+  'tide_range_peak_cm',
+  'precip_total_mm',
+  'temp_avg_c',
+  'temp_max_c',
+  'rh_avg_pct',
+  'wind_speed_avg_ms',
+  'wind_dir_deg',
+  'onshore_wind_avg_ms',
+  'et0_total_mm',
+  'msl_avg_hpa',
+];
+
+export function quickStationExportParams({ stationId, dateFrom, dateTo, statistic = 'at_07h' }) {
+  return explorerQueryParams({
+    stations: [stationId],
+    dateFrom,
+    dateTo,
+    resolution: 'day',
+    statistic,
+    rowFilter: 'all',
+    columns: QUICK_STATION_EXPORT_COLUMNS,
+  }, { forExport: true });
+}
+
+export function quickStationFilename(stationId, dateFrom, dateTo, ext = 'xlsx') {
+  return `tram_${stationId}_${dateFrom}_${dateTo}.${ext}`;
+}
+
 // Short headings.
 const SHORT_LABELS = {
   bucket_date: 'Ngày',

@@ -26,7 +26,7 @@ import { createCanalLayer } from './canal-layer.js';
 import { createDailyStationsLayer, dailyObservationLines } from './daily-stations-layer.js';
 import { createDailyStrictLayer, strictSegmentLabel, gateEstimateText, strictLegendItems, monthlyContextNotes } from './daily-strict-layer.js';
 import Overlay from 'ol/Overlay.js';
-import { node } from '../shared/ui.js';
+import { node, save } from '../shared/ui.js';
 import { createStationResearch } from './station-research.js';
 import { createFeatureBar } from './feature-bar.js';
 import { createGateReviewLayer } from './gate-review-layer.js';
@@ -34,10 +34,11 @@ import { createMeteoMapLayer, dailyWindForParticles } from './meteo-map-layer.js
 import { createStationDock } from './station-data-dock.js';
 import { createStationDrawer } from './station-drawer.js';
 import { createTideLayer } from './tide-layer.js';
-import { todayIso } from '../shared/day-label.js';
+import { todayIso, addDays } from '../shared/day-label.js';
 import { workspaceAPI } from '../shared/workspace-api.js';
-import { getCurrentRole } from '../auth/auth-service.js';
+import { getCurrentRole, getAuthorizationHeader } from '../auth/auth-service.js';
 import { ROLE_PUBLIC } from '../auth/auth-roles.js';
+import { quickStationExportParams, quickStationFilename } from './data-explorer-model.js';
 import { stationReading, quantityLabel, frameMoment, STATION_ALIASES, resolveCatalogStation, seriesStatisticForObservationType, splitStationPickerGroups, isPresentationStation, stationOptionLabel, stationPageUrl, buildFocusMaskRings, SOVEREIGNTY_LABELS, SOVEREIGNTY_MIN_RESOLUTION } from './map-reading.js';
 
 // Zero tangents keep every sampled point on its supplied vertex-to-vertex span.
@@ -430,13 +431,39 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     openExplorer.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('workspace:open-data-explorer', { detail: { station_id: station.station_id } }));
     });
+    const downloadNote = node('p', '', 'drawer-note');
+    downloadNote.hidden = true;
+    const quickDownload = node('button', 'Tải nhanh Excel', 'map-station-link');
+    quickDownload.type = 'button';
+    quickDownload.title = 'Tải tệp Excel 30 ngày gần nhất của trạm này (độ mặn, thủy triều và khí tượng)';
+    quickDownload.addEventListener('click', async () => {
+      const anchor = frame?.observation_date || todayIso();
+      const dateFrom = addDays(anchor, -29);
+      const statistic = seriesStatisticForObservationType(frame?.observation_type) || 'at_07h';
+      const q = quickStationExportParams({ stationId: station.station_id, dateFrom, dateTo: anchor, statistic });
+      quickDownload.disabled = true;
+      quickDownload.textContent = 'Đang tải…';
+      downloadNote.hidden = true;
+      downloadNote.textContent = '';
+      try {
+        const response = await fetch(`/api/v1/workspace/station-research/data-explorer/export.xlsx?${q}`, { headers: getAuthorizationHeader() });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        save(quickStationFilename(station.station_id, dateFrom, anchor, 'xlsx'), await response.blob());
+      } catch (error) {
+        downloadNote.textContent = `Không tải được tệp: ${error.message}`;
+        downloadNote.hidden = false;
+      } finally {
+        quickDownload.disabled = false;
+        quickDownload.textContent = 'Tải nhanh Excel';
+      }
+    });
     const openDetail = node('a', 'Mở trang chi tiết trạm ↗', 'map-station-link');
     openDetail.href = stationPageUrl(station.station_id, frame?.observation_date);
     openDetail.target = '_blank';
     openDetail.rel = 'noopener';
     const actionsRow = node('div', undefined, 'map-reading-actions');
     actionsRow.append(openDetail);
-    if (getCurrentRole() !== ROLE_PUBLIC) actionsRow.append(openExplorer);
+    if (getCurrentRole() !== ROLE_PUBLIC) actionsRow.append(quickDownload, openExplorer);
     const valueLine = node('div', undefined, 'map-reading-line');
     const badge = r.label && frame?.observation_date ? node('span', r.label, 'map-reading-badge') : null;
     const valueStrong = node('strong', frame?.observation_date ? r.value : 'Đang tải số liệu Near Real-time…', 'map-reading-value');
@@ -453,10 +480,10 @@ export function createResearchMap(target, { onSelect, onTileError }) {
         .filter(Number.isFinite).map(ec => ec * 0.0064),
       level: salinity => ecWarningLevel(salinity / 0.0064, frame?.thresholds),
     });
-    const place_line = [station.branch, station.chainage_km != null ? `cách biển ${Number(station.chainage_km).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} km` : null].filter(Boolean).join(', ');
+    const place_line = station.branch || '';
     // With a chosen day the card shows one big number; the monthly context keeps its single line.
     readingCard.replaceChildren(headRow, ...(place_line ? [node('p', place_line, 'subtle')] : []), ...(frame?.observation_date ? [] : [valueLine, timeLine]),
-      charts, ...(actionsRow.childElementCount ? [actionsRow] : []));
+      charts, ...(actionsRow.childElementCount ? [actionsRow] : []), downloadNote);
     readingCard.scrollTop = 0;
     stationDock.show(station.station_id, frame?.observation_date, { scroll: false });
     const picker = document.getElementById('mapStationPicker'); if (picker) picker.value = station.station_id;
@@ -677,7 +704,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       const anchors = [properties.left_anchor, properties.right_anchor]
         .filter(Boolean)
         .map(anchor => anchor.name || String(anchor.station || '').replaceAll('_', ' '));
-      add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km${properties.system_label || properties.grit_name ? ` · ${properties.system_label || properties.grit_name}` : ''}${Number.isFinite(properties.chainage_km) ? ` · km ${Number(properties.chainage_km).toFixed(2)}` : ''}${anchors.length ? ` · giữa ${anchors.join(' và ')}` : ''}`);
+      add('p', `Cách tuyến ${river.distanceKm.toFixed(2)} km${properties.system_label || properties.grit_name ? ` · ${properties.system_label || properties.grit_name}` : ''}${anchors.length ? ` · giữa ${anchors.join(' và ')}` : ''}`);
       const techDetails = document.createElement('details');
       techDetails.className = 'inspect-tech-details';
       const techSummary = document.createElement('summary');
@@ -687,7 +714,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
       techBody.className = 'inspect-context-note';
       techDetails.append(techSummary, techBody);
       card.append(techDetails);
-    } else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km · Đoạn km ${properties.chainage_start_km ?? '—'}–${properties.chainage_end_km ?? '—'}`);
+    } else add('p', `Cách trục Sông Tiền ${river.distanceKm.toFixed(2)} km`);
     if (gate) add('p', `Cống gần nhất: ${gate.item.gate_name || gate.item.name || gate.item.gate_code} · ${gate.distanceKm.toFixed(2)} km`);
     if (station) {
       const site = station.item.properties || {};
@@ -744,11 +771,26 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     });
     add('h3', gate.gate_name || gate.name || gate.gate_code, 'simulation-gate-heading');
     const linkedWaterways = (corridor?.corridor?.features || []).filter(feature => gate.canal_ids?.includes(feature.properties?.id)).map(feature => feature.properties.name).filter(Boolean);
-    add('p', `${gate.gate_code} · ${gate.waterway_name || gate.waterway || gate.river_name || linkedWaterways.join(', ') || 'Chưa xác minh tên thủy vực'}`);
-    if (Number.isFinite(gate.chainage_km)) add('p', `Vị trí chiếu lên trục sơ đồ tháng: km ${Number(gate.chainage_km).toFixed(1)} · cách trục ${Number(gate.distance_to_axis_km).toFixed(2)} km (chỉ là hình chiếu, không phải bằng chứng liên kết thủy lực)`);
-    if (Number.isFinite(gate.route_chainage_km)) add('p', `Tuyến ${gate.route_id} · km ${Number(gate.route_chainage_km).toFixed(2)} từ cửa biển`);
+    add('p', `Kênh / sông: ${gate.waterway_name || gate.waterway || gate.river_name || linkedWaterways.join(', ') || 'Chưa xác minh tên thủy vực'}`);
     add('p', `Từ sông tới cống · ${frame.observation_date || `tháng ${frame.year_month}`}: ${gateEstimateText(gate, displayUnit)}`);
-    add('p', `Liên kết cống – sông: ${gate.gate_link_status || 'chưa có hồ sơ'} · phía đo: ${gate.gate_measured_side || 'chưa rõ'}${gate.reconciliation?.status === 'PENDING' ? ` · đối soát mã cống: chờ duyệt${gate.reconciliation.proposed_counterpart ? ` (đề xuất ${gate.reconciliation.proposed_counterpart})` : ''}` : ''}`);
+    const linkStatusText = {
+      VERIFIED: 'Đã xác minh',
+      PROVISIONAL: 'Tạm thời',
+      PENDING: 'Chờ duyệt',
+      UNLINKED: 'Chưa liên kết',
+      MISSING: 'Chưa có hồ sơ',
+      NONE: 'Chưa có hồ sơ',
+      REJECTED: 'Không xác nhận',
+    }[gate.gate_link_status] || gate.gate_link_status || 'chưa có hồ sơ';
+    const sideText = {
+      RIVER: 'Phía sông',
+      OUTSIDE: 'Phía sông',
+      FIELD: 'Trong đồng',
+      INSIDE: 'Trong đồng',
+      CANAL: 'Trong kênh',
+      UNKNOWN: 'Chưa rõ',
+    }[gate.gate_measured_side] || gate.gate_measured_side || 'chưa rõ';
+    add('p', `Liên kết cống – sông: ${linkStatusText} · phía đo: ${sideText}${gate.reconciliation?.status === 'PENDING' ? ' · đối soát hồ sơ: chờ duyệt' : ''}`);
     if (gate.canal_ids?.length) add('p', gate.simulated_outside_ec_mS_m == null ? 'Nhánh kênh không tô màu vì cống chưa có ước tính EC phía sông.' : 'Tuyến màu chỉ kéo từ sông tới cống và dùng EC ước tính ngoài cống. Đoạn sau cống không tô màu vì chưa có EC nội kênh.');
     const advisory = add('p', gate.advisory_label_vi || gate.advisory_label || gate.advisory_code || gate.simulated_gate_state, 'simulation-advisory'); advisory.style.color = advisoryColor(gate);
     add('p', 'Giá trị EC ngoài cống chỉ có khi liên kết cống – sông đã được duyệt; chưa có số đo trong kênh sau cống. Mức cảnh báo dựa trên EC, không suy ra trạng thái đóng hoặc mở thực tế và không phát lệnh vận hành.');
@@ -835,7 +877,7 @@ export function createResearchMap(target, { onSelect, onTileError }) {
     if (picker) {
       picker.disabled = !frame;
       picker.replaceChildren(); const prompt = document.createElement('option'); prompt.value = ''; prompt.textContent = 'Chọn cống để xem mô phỏng'; picker.append(prompt);
-      for (const gate of frame?.gates || []) { const option = document.createElement('option'); option.value = gate.gate_code; option.textContent = `${gate.gate_name || gate.name || gate.gate_code} · ${gate.gate_code}`; picker.append(option); }
+      for (const gate of frame?.gates || []) { const option = document.createElement('option'); option.value = gate.gate_code; option.textContent = gate.gate_name || gate.name || gate.gate_code; picker.append(option); }
       picker.value = selectedGate || '';
       picker.onchange = () => selectSimulationGate(picker.value,true);
     }

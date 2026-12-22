@@ -1,5 +1,6 @@
 // Gate page, left side: one conclusion, one chart and the facts from the dossier (plan 16/12, việc 9).
 import { node, num } from '../shared/ui.js';
+import { chartLegend } from '../shared/chart-legend.js';
 import { workspaceAPI as api } from '../shared/workspace-api.js';
 import { barChart } from '../shared/sparkline.js';
 import { addDays } from '../shared/day-label.js';
@@ -66,10 +67,19 @@ export function createGatePublicCard(host) {
         const now = headline(data, ahead, today);
         const recent = now.measured && now.measured.day >= addDays(today, -1) ? now.measured : null;
         paint(gateVerdict(recent || now.forecast, Boolean(recent), near.name, near.km, today));
-        const chart = barChart(host.ownerDocument, salinityItems(data, ahead, today),
+        const items = salinityItems(data, ahead, today);
+        const chart = barChart(host.ownerDocument, items,
           { label: 'Độ mặn tại trạm tham chiếu (g/L)', format: fmtSalinity, tickLabel: shortDate, lines: [EXTERIOR_MAX, HIGH] });
+        const hasDashed = items.some(i => i.style === 'dashed');
+        const hasHeld = items.some(i => i.style === 'held');
+        const legend = chartLegend(host.ownerDocument, [
+          { kind: 'bar', color: '#0f766e', label: 'Đã đo' },
+          ...(hasDashed || !hasHeld ? [{ kind: 'bar', color: '#99d5cf', label: 'Dự báo' }] : []),
+          ...(hasHeld ? [{ kind: 'bar-held', color: '#0f766e', fill: '#e6f4f2', label: 'Dự báo giữ số đo cuối' }] : []),
+          { kind: 'dashed', color: '#b91c1c', label: 'Mốc 1 và 4 g/L' },
+        ]);
         body.replaceChildren(...(chart
-          ? [node('h4', 'Độ mặn tại trạm tham chiếu: 7 ngày qua và 7 ngày tới'), chart, node('p', 'Cột đậm: đã đo. Cột nhạt: dự báo. Vạch đứt: 1 và 4 g/L.', 'subtle')]
+          ? [node('h4', 'Độ mặn tại trạm tham chiếu: 7 ngày qua và 7 ngày tới'), chart, legend]
           : [node('p', 'Trạm chưa có số đo trong 7 ngày này.', 'subtle')]));
       } catch (error) {
         if (mine !== ticket) return;

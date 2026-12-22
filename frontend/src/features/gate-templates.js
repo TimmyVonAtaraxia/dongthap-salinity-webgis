@@ -63,9 +63,10 @@ export function createGateTemplates(
     if (disposed || busy) return;
     const req = requests.next();
     const code = currentGate?.gate_code || null;
+    const gateLabel = currentGate?.gate_name || code;
     busy = true;
     setButtonsDisabled(true);
-    status.textContent = `Đang tải ${item.label.replace(' ↓', '')}${code ? ` cho cống ${code}` : ''}…`;
+    status.textContent = `Đang tải ${item.label.replace(' ↓', '')}${gateLabel ? ` cho ${gateLabel}` : ''}…`;
     try {
       const data = await api(gateTemplatePath(item.kind, code), req);
       if (disposed || !req.isCurrent()) return;
@@ -77,7 +78,7 @@ export function createGateTemplates(
       previewCode.textContent = JSON.stringify(data, null, 2);
       previewSummary.textContent = `Xem nội dung JSON vừa tải · ${filename}`;
       previewDetails.hidden = false;
-      status.textContent = `Đã tải tệp mẫu JSON ${filename}${code ? ` (đã gắn mã cống ${code})` : ''}.`;
+      status.textContent = `Đã tải tệp mẫu JSON ${filename}${gateLabel ? ` (${gateLabel})` : ''}.`;
     } catch (error) {
       if (disposed || !req.isCurrent() || error?.name === 'AbortError') return;
       status.textContent = `Chưa tải được tệp mẫu JSON (${item.kind}): ${error.message}`;
@@ -107,8 +108,8 @@ export function createGateTemplates(
         previewDetails.hidden = true;
         previewCode.textContent = '';
         status.textContent = currentGate
-          ? `Tệp mẫu JSON sẽ tự gắn mã cống ${currentGate.gate_code} khi bạn nhấn tải.`
-          : 'Chọn cống nếu muốn tự gắn mã cống vào tệp mẫu JSON, hoặc tải tệp mẫu trống.';
+          ? `Tệp mẫu JSON sẽ tự gắn thông tin của ${currentGate.gate_name || currentGate.gate_code} khi bạn nhấn tải.`
+          : 'Chọn cống nếu muốn tự gắn thông tin cống vào tệp mẫu JSON, hoặc tải tệp mẫu trống.';
       }
     },
     destroy() {

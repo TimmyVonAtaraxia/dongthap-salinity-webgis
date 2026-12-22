@@ -6,7 +6,6 @@ import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
 import { createGateTemplates } from './gate-templates.js';
 import { createGateDrafts } from './gate-drafts.js';
-import { sourceLocatorText } from '../shared/source-locator.js';
 import { guideButton } from '../shared/help.js';
 import { createGatePublicCard, orderGates } from './gate-public-card.js';
 
@@ -91,16 +90,15 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
     drafts.setGate(gate || null);
     if (!gate) return;
     const staffView = role !== 'PUBLIC';
-    const description = [`Mã ${code}`];
+    const description = [];
+    const gateName = gate.gate_name || gate.name;
+    if (gateName) description.push(`Tên cống: ${gateName}`);
     if (gate.admin_label_source) description.push(gate.admin_label_source);
+    if (gate.waterway_name) description.push(gate.waterway_name);
     if (Number.isFinite(gate.service_area_ha)) description.push(`Diện tích phục vụ ${num(gate.service_area_ha)} ha`);
     if (Number.isFinite(gate.opening_width_m)) description.push(`Khẩu độ ${num(gate.opening_width_m)} m`);
-    if (gate.waterway_name) description.push(gate.waterway_name);
-    if (Number.isFinite(gate.chainage_km)) description.push(`Lý trình ${num(gate.chainage_km)} km`);
-    const locator = sourceLocatorText(gate.source_locator);
-    if (locator && staffView) description.push(locator);
     $('gateInfo').textContent = description.join(' · ');
-    $('gateInfo').title = staffView ? gate.source_locator || '' : '';
+    $('gateInfo').title = '';
     card.show(gate, nearbyCurrentStations(gate, researchStations));
     if (!gate.database_catalog) return;
     try {

@@ -3,9 +3,9 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <meta name="description" content="Con Nước Sông Tiền: giám sát độ mặn Sông Tiền, dự báo ngày và sóng 2 giờ theo pha triều trên nền tảng PostgreSQL/PostGIS bảo mật RLS.">
+    <meta name="description" content="Con nước sông Tiền: giám sát độ mặn Sông Tiền, dự báo ngày và sóng 2 giờ theo pha triều trên nền tảng PostgreSQL/PostGIS bảo mật RLS.">
     <meta name="theme-color" content="#fcfefe">
-    <title>Con Nước Sông Tiền · Không gian làm việc</title>
+    <title>Con nước sông Tiền · Không gian làm việc</title>
     <link rel="icon" href="data:,">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,8 +23,8 @@
     <header class="topbar">
       <button id="sideToggle" class="icon-btn" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Thu gọn menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <a class="brand" href="#observations">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 13c8-7 14 7 22 0 3-2 5-3 8-3M5 23c8-7 14 7 22 0 3-2 5-3 8-3M5 33c8-7 14 7 22 0 3-2 5-3 8-3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></span>
-        <strong>Con Nước Sông Tiền</strong>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3C9.1 7.1 6 10.9 6 14.5a6 6 0 1 0 12 0c0-3.6-3.1-7.4-6-11.5Z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M6.3 14.8c1.9-1.4 3.8 1.4 5.7 0s3.8 1.4 5.7 0" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg></span>
+        <strong>Con nước sông Tiền</strong>
       </a>
       <h1 id="screenTitle" class="screen-title">Bản đồ mặn</h1>
       <span id="modeBadge" class="badge" hidden>Đang tải…</span>
@@ -38,25 +38,33 @@
         <a href="#model" data-visible-for-roles="FIELD_STAFF INSPECTOR" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg><span>Mô hình</span></a>
     </nav>
     <main id="main" class="shell">
-      <section id="overview" data-view="overview" class="guide">
-        <h2>Hướng dẫn dùng trang cho cán bộ</h2>
-        <p class="guide-lead">Trang theo dõi độ mặn ở hạ lưu sông Tiền. Mỗi mục làm một việc.</p>
+      <section id="overview" data-view="overview" class="guide" hidden>
+        <h2>Tổng quan hệ thống cho cán bộ</h2>
+        <p class="guide-lead">Theo dõi diễn biến độ mặn hạ lưu sông Tiền, kiểm tra điều kiện lấy nước tại cống và trích xuất số liệu phục vụ vận hành.</p>
         <ol class="guide-steps">
-          <li><b>1</b><h3>Bản đồ mặn</h3><p>Xem nơi nào mặn, mặn bao nhiêu, hôm nay và 7 ngày tới.</p><a href="#observations">Mở bản đồ</a></li>
-          <li><b>2</b><h3>Quản lý cống</h3><p>Xem cảnh báo tại cống và nhập số đo.</p><a href="#gates">Mở quản lý cống</a></li>
-          <li><b>3</b><h3>Kho dữ liệu</h3><p>Tra bảng số liệu và tải Excel.</p><a href="#data-explorer">Mở kho</a></li>
+          <li><b>1</b><h3>Bản đồ mặn</h3><p>Xem độ mặn thực đo hôm nay, dự báo 7 ngày tới, sóng mặn 24 giờ, triều và thời tiết theo từng trạm.</p><a href="#observations">Mở bản đồ mặn →</a></li>
+          <li><b>2</b><h3>Quản lý cống</h3><p>Theo dõi xu thế độ mặn gần cống, nhập số đo thực tế hai phía để rà soát điều kiện lấy nước.</p><a href="#gates">Mở quản lý cống →</a></li>
+          <li><b>3</b><h3>Kho dữ liệu</h3><p>Lọc số liệu độ mặn, triều và thời tiết nhiều trạm theo ngày, tuần, tháng và tải Excel, CSV, PDF.</p><a href="#data-explorer">Mở kho dữ liệu →</a></li>
+          <li><b>4</b><h3>Mô hình</h3><p>So sánh độ mặn thực đo với kết quả dự báo từng trạm, theo dõi sai số và chạy thử cấu hình.</p><a href="#model">Xem mô hình →</a></li>
         </ol>
         <div class="guide-tables">
-          <article><h3>Việc làm mỗi ngày</h3><dl>
-            <div><dt>Sau 9:00</dt><dd>Kiểm tra số đo mới trên Bản đồ mặn</dd></div>
-            <div><dt>Trước khi lấy nước</dt><dd>Đo tại cống, nhập ở Quản lý cống</dd></div>
-            <div><dt>Cuối tuần</dt><dd>Tải số liệu ở Kho dữ liệu</dd></div>
-          </dl></article>
-          <article><h3>Cách đọc</h3><dl>
-            <div><dt>Số đo</dt><dd>Lấy từ bản tin hoặc đo tại chỗ</dd></div>
-            <div><dt>Dự báo</dt><dd>Máy tính ra cho ngày tới</dd></div>
-            <div><dt>Ước tính</dt><dd>Suy từ trạm gần đó, dùng để tham khảo</dd></div>
-          </dl></article>
+          <article>
+            <h3>Quy trình theo dõi hằng ngày</h3>
+            <dl>
+              <div><dt>Sau 09:00</dt><dd>Xem số đo mới nhất và dự báo 7 ngày trên Bản đồ mặn; cập nhật bản tin khi cần.</dd></div>
+              <div><dt>Trước khi lấy nước</dt><dd>Đo trực tiếp hai phía cống và nhập vào mục Quản lý cống để đối chiếu ngưỡng.</dd></div>
+              <div><dt>Định kỳ / Báo cáo</dt><dd>Vào Kho dữ liệu để tổng hợp số liệu nhiều trạm và xuất tệp Excel hoặc PDF.</dd></div>
+            </dl>
+          </article>
+          <article>
+            <h3>Cách đọc số liệu và mức mặn</h3>
+            <dl>
+              <div><dt>Thực đo</dt><dd>Số liệu từ bản tin quan trắc chính thức hoặc phiếu đo thực địa đã được duyệt.</dd></div>
+              <div><dt>Dự báo</dt><dd>Giá trị mô hình tính trước cho 1–7 ngày tới từ số đo gần nhất, triều và thời tiết.</dd></div>
+              <div><dt>Ước tính</dt><dd>Giá trị suy diễn dọc sông, kênh từ trạm gần đó để tham khảo; cần đo lại tại chỗ.</dd></div>
+              <div><dt>Mức mặn</dt><dd>Xanh (&lt; 1 g/L): chưa mặn · Vàng (1 – &lt; 4 g/L): mặn nhẹ · Đỏ (≥ 4 g/L): mặn cao.</dd></div>
+            </dl>
+          </article>
         </div>
       </section>
       <div id="loadError" class="notice error" role="alert" hidden>
@@ -79,7 +87,7 @@
         <div id="mapLayout" class="map-layout stations-collapsed">
           <aside id="stationPanel" class="panel station-panel" hidden>
             <label for="stationSearch">Tìm điểm quan trắc</label>
-            <input id="stationSearch" type="search" placeholder="Tên trạm hoặc mã điểm…">
+            <input id="stationSearch" type="search" placeholder="Tìm theo tên trạm…">
             <div id="stationList" class="station-list" aria-label="Danh sách điểm đo">
               <p>Đang tải dữ liệu…</p>
             </div>

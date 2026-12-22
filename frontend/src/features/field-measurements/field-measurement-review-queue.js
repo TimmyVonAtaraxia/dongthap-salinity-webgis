@@ -3,9 +3,25 @@ import { node, num } from '../../shared/ui.js';
 import { listPendingFieldMeasurements, reviewFieldMeasurement } from './field-measurement-api.js';
 
 const POSITION_LABELS = {
-  RIVER: 'Trên sông (RIVER)',
-  FIELD: 'Nội đồng (FIELD)',
+  RIVER: 'Trên sông',
+  FIELD: 'Nội đồng',
 };
+
+const EC_BASIS_LABELS = {
+  EC25: 'Chuẩn hóa 25°C',
+  RAW: 'Đo trực tiếp',
+  UNKNOWN: 'Chưa rõ',
+};
+
+const FLAG_LABELS = {
+  REVIEW_HIGH: 'Giá trị cao, cần xem kỹ',
+  CALIBRATION_UNVERIFIED: 'Chưa xác minh hiệu chuẩn',
+  NO_EC25: 'Chưa quy đổi 25°C',
+};
+
+function mapFlagLabel(flag) {
+  return FLAG_LABELS[flag] || flag;
+}
 
 function formatTime(iso) {
   if (!iso) return '—';
@@ -20,20 +36,20 @@ function formatCoordinates(item) {
 }
 
 export function reviewDetailEntries(item) {
-  const flags = Array.isArray(item?.flags) ? item.flags.filter(Boolean) : [];
+  const flags = Array.isArray(item?.flags) ? item.flags.filter(Boolean).map(mapFlagLabel) : [];
+  const basisLabel = EC_BASIS_LABELS[item?.ec_basis] || '';
   return [
     ['Người gửi', item?.submitted_by || '—'],
     ['Thời điểm đo', formatTime(item?.observed_at)],
     ['Thời điểm gửi', formatTime(item?.submitted_at)],
-    ['EC chuẩn hóa', Number.isFinite(item?.ec_mS_m) ? `${num(item.ec_mS_m)} mS/m (${item.ec_basis || '—'})` : '—'],
+    ['EC chuẩn hóa', Number.isFinite(item?.ec_mS_m) ? `${num(item.ec_mS_m)} mS/m${basisLabel && item?.ec_basis !== 'UNKNOWN' ? ` (${basisLabel})` : ''}` : '—'],
     ['Đơn vị gốc', item?.unit_original || '—'],
     ['Loại vị trí', POSITION_LABELS[item?.position_kind] || item?.position_kind || '—'],
     ['Tọa độ (WGS84)', formatCoordinates(item)],
     ['Mã thiết bị', item?.device || '—'],
     ['Ngày hiệu chuẩn', item?.calibrated_at || 'Chưa khai báo'],
     ['Nhiệt độ nước', Number.isFinite(item?.water_temp_degC) ? `${num(item.water_temp_degC)} °C` : 'Chưa khai báo'],
-    ['Cờ chất lượng', flags.length ? flags.join(', ') : 'Không có cờ'],
-    ['Mã phiếu', item?.measurement_id || '—'],
+    ['Lưu ý chất lượng', flags.length ? flags.join(', ') : 'Không có lưu ý'],
   ];
 }
 
@@ -89,7 +105,7 @@ export function createFieldMeasurementReviewQueue(
         );
         row.append(heading);
         if (Array.isArray(item.flags) && item.flags.length) {
-          row.append(node('p', `Cảnh báo cần xem kỹ: ${item.flags.join(', ')}`, 'review-flag-warning'));
+          row.append(node('p', `Cảnh báo cần xem kỹ: ${item.flags.map(mapFlagLabel).join(', ')}`, 'review-flag-warning'));
         }
         const dl = node('dl', undefined, 'review-detail-grid');
         for (const [label, value] of reviewDetailEntries(item)) {

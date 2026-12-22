@@ -51,3 +51,32 @@ test('simple-panel collapse toggle and horizontal raster checkbox styles are pre
   assert.match(css, /\.simple-panel\.is-collapsed\b/);
   assert.match(css, /\.simple-panel\s+\.simple-raster-toggle\s*\{[^}]*flex-direction:\s*row\b/);
 });
+
+test('requested clean-up: no SIWRR disclaimer, no header DB check button, separate greeting, complete overview', () => {
+  const mapSimple = read('src/features/map-simple.js');
+  assert.doesNotMatch(mapSimple, /SIWRR/);
+  assert.doesNotMatch(mapSimple, /Màu trong kênh là số ước tính/);
+
+  const workspaceJs = read('src/app/workspace.js');
+  assert.doesNotMatch(workspaceJs, /bindDatabaseCheck/);
+
+  const loginPanel = read('src/auth/login-panel.js');
+  assert.match(loginPanel, /Chào mừng,/);
+  assert.match(loginPanel, /trigger\.textContent = user \? 'Đăng xuất' : 'Đăng nhập'/);
+
+  const html = read('workspace.html');
+  const overviewMatch = html.match(/<section id="overview"[\s\S]*?<\/section>/);
+  assert.ok(overviewMatch);
+  const overview = overviewMatch[0];
+  for (const link of ['#observations', '#gates', '#data-explorer', '#model']) {
+    assert.ok(overview.includes(`href="${link}"`), `overview should link to ${link}`);
+  }
+});
+
+test('brand name uses exact casing "Con nước sông Tiền" across entry pages and navigation', () => {
+  for (const file of ['workspace.html', 'station.html', 'index.html', 'research.html', 'src/app/navigation.js']) {
+    const content = read(file);
+    assert.match(content, /Con nước sông Tiền/, `${file} should use "Con nước sông Tiền"`);
+    assert.doesNotMatch(content, /Con Nước Sông Tiền/, `${file} should not use old casing`);
+  }
+});

@@ -121,7 +121,7 @@ export function createGateReviewLayer(map, host) {
     const link = gate.source ? node('a', 'Nguồn đã dùng ↗') : null;
     if (link) { link.href = gate.source; link.target = '_blank'; link.rel = 'noopener'; }
     controls.detail.replaceChildren(node('h4', gate.name),
-      node('p', `${GROUPS[gate.group][0]} · mã ${gate.members.join(', ')}`),
+      node('p', GROUPS[gate.group][0]),
       node('p', `Địa bàn: ${gate.locality || 'chưa rõ'}`),
       node('p', gate.lat == null ? 'Chưa có tọa độ; không tạo vị trí giả.' : gate.placeholder ? 'Tọa độ đang lưu là giữ chỗ, không phải vị trí công trình.'
         : `Tọa độ ${gate.lat.toFixed(5)}, ${gate.lon.toFixed(5)}${gate.has_conflict ? ' · đang mâu thuẫn giữa các nguồn' : ''}`),
@@ -187,7 +187,7 @@ export function createGateReviewLayer(map, host) {
         const near = nearbyStations(gate, catalog.stations);
         const covered = new Set(forecast.stations.filter(s => s.group === 'A' || s.group === 'B').map(s => s.station_id));
         body.replaceChildren(node('p', 'Khoảng cách đường chim bay. Chưa xác minh liên thông thủy lực giữa công trình và các trạm này.', 'research-small'),
-          ...(near.length ? near.map(({ station, km: distance }) => node('p', `${station.name}: ${distance.toFixed(1)} km · ${station.days} ngày quan trắc · ${covered.has(station.station_id) ? 'có dự báo hồi cứu' : 'chưa có dự báo'}${station.branch ? ` · nhánh ${station.branch}` : ''}`))
+          ...(near.length ? near.map(({ station, km: distance }) => node('p', `${station.name}: ${distance.toFixed(1)} km · ${covered.has(station.station_id) ? 'có dự báo hồi cứu' : 'chưa có dự báo'}${station.branch ? ` · nhánh ${station.branch}` : ''}`))
             : [node('p', 'Không có trạm nghiên cứu có tọa độ trong 15 km.')]),
           node('p', 'Bối cảnh thủy văn: xem triều, gió, mưa ở thanh đại lượng (giá trị tại ô đại diện ngoài cửa sông, không phải tại công trình).', 'research-small'));
       } catch (error) { body.replaceChildren(node('p', `Chưa đọc được: ${error.message}`)); }

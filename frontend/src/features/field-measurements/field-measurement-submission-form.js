@@ -9,7 +9,10 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
     const input = options ? node('select') : node('input');
     input.name = name;
     if (!options) input.type = type;
-    if (options) for (const value of options) { const option = node('option', value); option.value = value; input.append(option); }
+    if (options) for (const entry of options) {
+      const [value, text] = Array.isArray(entry) ? entry : [entry, entry];
+      const option = node('option', text); option.value = value; input.append(option);
+    }
     if (type === 'number') input.step = 'any';
     if (['longitude', 'latitude', 'ec', 'observed_at', 'device'].includes(name)) input.required = true;
     const wrapper = node('label', label); wrapper.append(input); form.append(wrapper);
@@ -20,9 +23,9 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
   field('ec', 'Giá trị EC gốc', 'number');
   field('unit', 'Đơn vị gốc', 'text', ['mS/m', 'µS/cm', 'dS/m', 'mS/cm']);
   field('observed_at', 'Thời điểm đo (GMT+7)', 'datetime-local');
-  field('position_kind', 'Loại vị trí', 'text', ['RIVER', 'FIELD']);
+  field('position_kind', 'Loại vị trí', 'text', [['RIVER', 'Trên sông'], ['FIELD', 'Nội đồng']]);
   field('device', 'Mã thiết bị');
-  field('ec_basis', 'Cơ sở EC', 'text', ['UNKNOWN', 'EC25', 'RAW']);
+  field('ec_basis', 'Cơ sở EC', 'text', [['UNKNOWN', 'Chưa rõ'], ['EC25', 'Chuẩn hóa 25°C'], ['RAW', 'Đo trực tiếp']]);
   field('calibrated_at', 'Ngày hiệu chuẩn', 'date');
   field('calibration_reference', 'Mã biên bản hiệu chuẩn (nếu có)');
   field('water_temp_degC', 'Nhiệt độ nước (°C, nếu có)', 'number');
@@ -60,7 +63,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
     button.disabled = true;
     try {
       const saved = await submitFieldMeasurement(payload);
-      status.textContent = `Đã gửi phiếu ${saved.measurement_id} · ${num(saved.ec_mS_m)} mS/m · đang chờ duyệt.`;
+      status.textContent = `Đã gửi phiếu đo (${num(saved.ec_mS_m)} mS/m) · đang chờ duyệt.`;
       onSubmitted();
     } catch (error) { status.textContent = error.message; }
     finally { button.disabled = false; }

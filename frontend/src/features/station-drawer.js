@@ -1,5 +1,6 @@
 // Card for the station picked on the map: one big number, one sentence, one chart; other topics stay closed.
 import { node } from '../shared/ui.js';
+import { chartLegend } from '../shared/chart-legend.js';
 import { sparkline, barChart } from '../shared/sparkline.js';
 import { addDays } from '../shared/day-label.js';
 import { fmtSalinity, fmtEc, fmtTideMetres, fmtWind, windText } from '../shared/format.js';
@@ -274,10 +275,16 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
 
   function salinity(data, ahead) {
     const items = salinityItems(data, ahead, anchor);
-    const parts = [chart(barChart, 'Độ mặn (g/L)', items, { format: fmtSalinity, lines: marks }, 'Trạm chưa có số đo trong 7 ngày này.'),
-      note('Cột đậm: đã đo. Cột nhạt: dự báo. Vạch đứt: mốc đang chọn.')];
-    if (items.some(i => i.style === 'held')) parts.push(note('Cột viền đứt: dự báo đang giữ số đo cuối.'));
-    return parts;
+    const hasDashed = items.some(i => i.style === 'dashed');
+    const hasHeld = items.some(i => i.style === 'held');
+    const legendItems = [
+      { kind: 'bar', color: '#0f766e', label: 'Đã đo' },
+      ...(hasDashed || !hasHeld ? [{ kind: 'bar', color: '#99d5cf', label: 'Dự báo' }] : []),
+      ...(hasHeld ? [{ kind: 'bar-held', color: '#0f766e', fill: '#e6f4f2', label: 'Dự báo giữ số đo cuối' }] : []),
+      ...(marks.length ? [{ kind: 'dashed', color: '#b91c1c', label: `Mốc đang chọn (${marks.map(v => fmtSalinity(v)).join(' & ')} g/L)` }] : []),
+    ];
+    return [chart(barChart, 'Độ mặn (g/L)', items, { format: fmtSalinity, lines: marks }, 'Trạm chưa có số đo trong 7 ngày này.'),
+      chartLegend(doc, legendItems)];
   }
 
   async function tide() {
@@ -285,18 +292,22 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
       const hourly = await series({ vars: 'tide_hourly', date_from: anchor, date_to: addDays(anchor, 1), resolution: 'hour' }).catch(() => null);
       const hours = (variableOf(hourly, 'tide_hourly')?.points || []).slice(0, 25).map(p => ({ x: p.time, value: p.value }));
       if (hours.length) {
-        return [chart(sparkline, 'Triều 24 giờ (m)', hours, { format: fmtTideMetres, tickLabel: t => `${t.slice(11, 13)}h ${shortDate(t)}` }, 'Chưa có số liệu triều.')];
+        return [chart(sparkline, 'Triều 24 giờ (m)', hours, { format: fmtTideMetres, tickLabel: t => `${t.slice(11, 13)}h ${shortDate(t)}` }, 'Chưa có số liệu triều.'),
+          chartLegend(doc, [{ kind: 'line', color: '#0f766e', label: 'Mực triều 24 giờ (m)' }])];
       }
     }
     const data = await series({ vars: 'tide_max', date_from: anchor, date_to: addDays(anchor, 6), resolution: 'day' });
-    return [chart(barChart, 'Đỉnh triều 7 ngày (m)', week(data, 'tide_max'), { format: fmtTideMetres }, 'Chưa có số liệu triều.')];
+    return [chart(barChart, 'Đỉnh triều 7 ngày (m)', week(data, 'tide_max'), { format: fmtTideMetres }, 'Chưa có số liệu triều.'),
+      chartLegend(doc, [{ kind: 'bar', color: '#0f766e', label: 'Đỉnh triều ngày (m)' }])];
   }
 
   async function weather() {
     const data = await series({ vars: 'meteo_precip,meteo_temp', date_from: anchor, date_to: addDays(anchor, 6), resolution: 'day' });
     const one = value => value.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
     return [node('h4', 'Mưa (mm)'), chart(barChart, 'Mưa (mm)', week(data, 'meteo_precip'), { format: one }, 'Chưa có số liệu mưa.'),
-      node('h4', 'Nhiệt độ (°C)'), chart(sparkline, 'Nhiệt độ (°C)', week(data, 'meteo_temp'), { format: one }, 'Chưa có số liệu nhiệt độ.')];
+      chartLegend(doc, [{ kind: 'bar', color: '#0f766e', label: 'Lượng mưa (mm)' }]),
+      node('h4', 'Nhiệt độ (°C)'), chart(sparkline, 'Nhiệt độ (°C)', week(data, 'meteo_temp'), { format: one }, 'Chưa có số liệu nhiệt độ.'),
+      chartLegend(doc, [{ kind: 'line', color: '#0f766e', label: 'Nhiệt độ (°C)' }])];
   }
 
   async function wind() {
@@ -304,7 +315,10 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
     const direction = byDate(variableOf(data, 'meteo_wind_dir'));
     const items = week(data, 'meteo_wind_speed').map(i => ({ ...i, mark: windText(direction.get(i.x)).split(' ')[0] || '' }));
     return [chart(barChart, 'Tốc độ gió (m/s)', items, { format: fmtWind }, 'Chưa có số liệu gió.'),
-      note('Mũi tên chỉ hướng gió thổi tới.')];
+      chartLegend(doc, [
+        { kind: 'bar', color: '#0f766e', label: 'Tốc độ gió (m/s)' },
+        { kind: 'mark', symbol: '→', color: '#475569', label: 'Hướng gió thổi tới' },
+      ])];
   }
 
   async function load() {
@@ -377,7 +391,16 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
 
         const svg = intradayWaveChart(doc, res, { marks });
         parts.push(svg || note('Chưa có điểm sóng mặn 24 giờ cho ngày này.'));
-        parts.push(note('Đường liền: độ mặn 2 giờ/lần. Đường đứt mờ: nhịp triều. Vùng xanh: dưới 1 g/L.'));
+        const hasExtraMark = marks.some(m => {
+          const val = typeof m === 'number' ? m : m?.value;
+          return Number.isFinite(val) && val > 0 && Math.abs(val - 1.0) > 0.05;
+        });
+        parts.push(chartLegend(doc, [
+          { kind: 'line', color: '#0369a1', label: 'Độ mặn (2 giờ/lần)' },
+          { kind: 'dashed', color: '#94a3b8', label: 'Nhịp triều' },
+          { kind: 'area', color: '#087b80', fill: 'rgba(8, 123, 128, 0.14)', label: 'Vùng < 1 g/L' },
+          ...(hasExtraMark ? [{ kind: 'dashed', color: '#b91c1c', label: 'Mốc ngưỡng' }] : []),
+        ]));
         if (res.honesty_note) parts.push(note(res.honesty_note));
         box.replaceChildren(...parts);
       };
@@ -387,8 +410,16 @@ export function createStationDrawer({ api, stationId, anchor, statistic, interna
       return [box];
     };
 
-    const ec = async () => [chart(sparkline, 'EC 7 ngày (mS/m)', toEc(salinityItems(data, ahead, anchor)), { format: fmtEc }, 'Trạm chưa có số đo trong 7 ngày này.'),
-      note('EC càng cao, nước càng mặn. EC quy đổi từ độ mặn.')];
+    const ec = async () => {
+      const items = toEc(salinityItems(data, ahead, anchor));
+      const hasForecast = items.some(i => i.style === 'dashed' || i.style === 'held');
+      return [chart(sparkline, 'EC 7 ngày (mS/m)', items, { format: fmtEc }, 'Trạm chưa có số đo trong 7 ngày này.'),
+        chartLegend(doc, [
+          { kind: 'line', color: '#0f766e', label: 'EC đã đo (mS/m)' },
+          ...(hasForecast ? [{ kind: 'dashed', color: '#c2410c', label: 'EC dự báo (mS/m)' }] : []),
+        ]),
+        note('EC càng cao, nước càng mặn (quy đổi từ độ mặn).')];
+    };
     root.replaceChildren(head,
       topic('Độ mặn 7 ngày qua và 7 ngày tới', async () => salinity(data, ahead), true),
       topic('Sóng mặn 24 giờ theo con nước', intradayWave),

@@ -42,6 +42,53 @@ test('data explorer loads its catalogue and first page', async t => {
   assert.ok(headings().includes('Nhiệt độ (°C)'), 'ticking a group adds its columns to the preview table');
   app.destroy();
   assert.doesNotMatch(text, /Không tải được|is not defined/);
+  assert.doesNotMatch(text, /1 km|1,0 km|900 ngày|Gom theo/);
+  assert.match(text, /Xem theo/);
+  assert.match(text, /Từng ngày/);
+  assert.match(text, /Theo tuần/);
+  assert.match(text, /Theo tháng/);
   assert.match(text, /Vàm Kênh/);
   assert.match(text, /2026-01-01/);
+});
+
+test('focusStation selects only the clicked station while direct load keeps the 3 default stations', async t => {
+  const before = { document: globalThis.document, fetch: globalThis.fetch };
+  t.after(() => Object.assign(globalThis, before));
+  const multiCatalog = {
+    ...catalog,
+    default_station_ids: ['VAM_KENH', 'VAM_GIONG', 'HOADINH'],
+    stations: [
+      { station_id: 'VAM_KENH', name: 'Vàm Kênh', branch: 'b', days: 900, rows: 900, chainage_km: 1 },
+      { station_id: 'VAM_GIONG', name: 'Vàm Giồng', branch: 'b', days: 900, rows: 900, chainage_km: 5 },
+      { station_id: 'HOADINH', name: 'Hòa Định', branch: 'b', days: 900, rows: 900, chainage_km: 10 },
+      { station_id: 'MYTHO', name: 'Mỹ Tho', branch: 'b', days: 900, rows: 900, chainage_km: 40 },
+    ],
+  };
+  const requestedStations = [];
+  globalThis.document = { createElement: tag => new Element(tag), createTextNode: text => ({ textContent: text }) };
+  globalThis.fetch = async path => {
+    const url = String(path);
+    if (url.includes('/query?')) {
+      requestedStations.push(new URL(`http://localhost${url}`).searchParams.get('stations'));
+    }
+    return new Response(JSON.stringify(url.includes('/catalog') ? multiCatalog : query),
+      { headers: { 'content-type': 'application/json' } });
+  };
+
+  const directHost = new Element('section');
+  const directApp = createDataExplorer(directHost);
+  directApp.load();
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(requestedStations.length >= 1);
+  assert.ok(requestedStations.every(s => s === 'VAM_KENH,VAM_GIONG,HOADINH'), `expected 3 defaults, got ${requestedStations}`);
+  directApp.destroy();
+
+  requestedStations.length = 0;
+  const linkedHost = new Element('section');
+  const linkedApp = createDataExplorer(linkedHost);
+  linkedApp.focusStation('MYTHO');
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(requestedStations.length >= 1);
+  assert.ok(requestedStations.every(s => s === 'MYTHO'), `expected only MYTHO, got ${requestedStations}`);
+  linkedApp.destroy();
 });

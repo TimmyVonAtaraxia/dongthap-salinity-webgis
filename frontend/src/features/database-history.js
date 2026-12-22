@@ -123,7 +123,7 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
   function chooseSource() {
     gate.next(); state.busy = false; state.dataset = null; state.datasets = [];
     const choices = state.stations.filter(f => !source.value || f.properties.source_code === source.value);
-    station.replaceChildren(new Option('Chọn trạm', ''), ...choices.map(f => new Option(`${f.properties.site_name} · ${f.properties.site_code}`, f.properties.site_code)));
+    station.replaceChildren(new Option('Chọn trạm', ''), ...choices.map(f => new Option(f.properties.site_name || f.properties.site_code, f.properties.site_code)));
     from.value = to.value = ''; kind.value = '';
     clear('Chọn trạm để tra cứu lịch sử EC.');
     status.textContent = `${choices.length} trạm trong nguồn đã chọn.`;
@@ -158,7 +158,8 @@ export function createDatabaseHistory({ onSelectStation } = {}) {
       renderChart(chart, state.rows, { showQuality: false }); renderTable();
       const summary = describeSeries(state.rows);
       metrics.textContent = `${number(summary.count)} số đo · Trung bình: ${summary.mean === null ? '—' : number(summary.mean)} mS/m · Cao nhất: ${summary.max === null ? '—' : number(summary.max)} mS/m${summary.excluded ? ` · ${number(summary.excluded)} số đo không hợp lệ được bỏ qua khi tính thống kê.` : '.'}`;
-      status.textContent = `Đã áp dụng: ${selection.site} · ${selection.date_from || 'đầu chuỗi'} đến ${selection.date_to || 'cuối chuỗi'} · ${selection.observed_or_estimated === 'O' ? 'Quan trắc (O)' : selection.observed_or_estimated === 'E' ? 'Ước tính (E)' : 'Quan trắc và ước tính'}.`;
+      const stationName = state.stations.find(f => f.properties.site_code === selection.site)?.properties.site_name || selection.site;
+      status.textContent = `Đã áp dụng: ${stationName} · ${selection.date_from || 'đầu chuỗi'} đến ${selection.date_to || 'cuối chuỗi'} · ${selection.observed_or_estimated === 'O' ? 'Quan trắc (O)' : selection.observed_or_estimated === 'E' ? 'Ước tính (E)' : 'Quan trắc và ước tính'}.`;
       status.dataset.state = 'ready';
     } catch (error) { if (req.isCurrent() && error.name !== 'AbortError') fail(error); }
     finally { if (req.isCurrent()) { state.busy = false; sync(); } }

@@ -2,6 +2,7 @@ import { node } from '../shared/ui.js';
 import { approveAccount, getCurrentUser, listPendingAccounts, loginWithPassword, logout, registerAccount } from './auth-service.js';
 
 export function createLoginPanel(host) {
+  const greeting = node('span', '', 'auth-greeting'); greeting.hidden = true;
   const trigger = node('button', 'Đăng nhập', 'secondary');
   trigger.type = 'button';
   const panel = node('dialog');
@@ -54,7 +55,7 @@ export function createLoginPanel(host) {
   pendingClose.addEventListener('click', () => pendingPanel.close());
   pendingContent.append(pendingTitle, pendingStatus, pendingList, pendingClose);
   pendingPanel.append(pendingContent);
-  host.append(trigger, registrationTrigger, pendingTrigger, panel, registrationPanel, pendingPanel);
+  host.append(greeting, pendingTrigger, trigger, registrationTrigger, panel, registrationPanel, pendingPanel);
   function showRegistration() {
     panel.close(); registrationStatus.textContent = ''; registrationPanel.showModal(); registrationName.focus();
   }
@@ -110,7 +111,10 @@ export function createLoginPanel(host) {
   });
   function refresh() {
     const user = getCurrentUser();
-    trigger.textContent = user ? `${user.display_name} · Đăng xuất` : 'Đăng nhập';
+    greeting.hidden = !user;
+    greeting.textContent = user ? `Chào mừng, ${user.display_name}` : '';
+    trigger.textContent = user ? 'Đăng xuất' : 'Đăng nhập';
+    trigger.classList.toggle('auth-logout-btn', Boolean(user));
     registrationTrigger.hidden = Boolean(user);
     pendingTrigger.hidden = user?.role !== 'INSPECTOR';
     if (user?.role !== 'INSPECTOR' && pendingPanel.open) pendingPanel.close();

@@ -229,13 +229,14 @@ export function createGateDrafts(
       previewNote.textContent = 'Chọn một cống để xem hoặc lưu bản nháp.';
       return;
     }
+    const gateLabel = currentGate.gate_name || currentGate.gate_code;
     const frameGate = Array.isArray(simulationFrame?.gates)
       ? simulationFrame.gates.find(item => item?.gate_code === currentGate.gate_code)
       : null;
     if (frameGate && Number.isFinite(frameGate.simulated_outside_ec_mS_m) && simulationFrame?.year_month) {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · ngữ cảnh tháng ${simulationFrame.year_month}, EC ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (tham khảo, không đưa vào phần Nhập số đo).`;
+      previewNote.textContent = `${gateLabel} · ngữ cảnh tháng ${simulationFrame.year_month}, EC ngoài cống ${num(frameGate.simulated_outside_ec_mS_m)} mS/m (tham khảo, không đưa vào phần Nhập số đo).`;
     } else {
-      previewNote.textContent = `Cống ${currentGate.gate_code} · chưa có EC tham khảo; nút Lưu sẽ tạo bản nháp trống.`;
+      previewNote.textContent = `${gateLabel} · chưa có EC tham khảo; nút Lưu sẽ tạo bản nháp trống.`;
     }
   }
 
@@ -248,7 +249,7 @@ export function createGateDrafts(
       const contextText = simCtx
         ? `Tháng ${simCtx.year_month || '—'} · EC ngoài ${num(simCtx.simulated_outside_ec_mS_m)} mS/m (tham khảo)`
         : 'Khung nháp trống (không phải thực đo)';
-      const statusText = `${draft.status || 'DRAFT'} · Bản nháp`;
+      const statusText = 'Bản nháp';
       const verifiedText = draft.declarations_verified_by_server === true
         ? 'Đã xác minh'
         : 'Chưa xác minh (nháp)';
@@ -258,7 +259,7 @@ export function createGateDrafts(
       }
       const detailCell = node('td');
       const details = node('details');
-      details.append(node('summary', `Mã ${String(draft.draft_id || '—').slice(0, 8)}…`));
+      details.append(node('summary', 'Xem chi tiết'));
       const pre = node('pre', JSON.stringify({ gate_code: draft.gate_code, input: draft.input, policy: draft.policy }, null, 2), 'json-result');
       details.append(pre);
       const exportBtn = node('button', 'JSON ↓', 'text-button');
@@ -275,6 +276,7 @@ export function createGateDrafts(
   async function loadDrafts(append = false) {
     if (disposed || !currentGate?.gate_code) return;
     const gateCode = currentGate.gate_code;
+    const gateLabel = currentGate.gate_name || gateCode;
     const req = listRequests.next();
     const requestOffset = append ? offset : 0;
     loading = true;
@@ -283,9 +285,9 @@ export function createGateDrafts(
       total = 0;
       offset = 0;
       renderRows();
-      listStatus.textContent = `Đang tải bản nháp hồ sơ của cống ${gateCode}…`;
+      listStatus.textContent = `Đang tải bản nháp hồ sơ của ${gateLabel}…`;
     } else {
-      listStatus.textContent = `Đang tải thêm bản nháp (${items.length}/${total}) của cống ${gateCode}…`;
+      listStatus.textContent = `Đang tải thêm bản nháp (${items.length}/${total}) của ${gateLabel}…`;
     }
     updateControls();
 
@@ -309,9 +311,9 @@ export function createGateDrafts(
       offset = requestOffset + matching.length;
       renderRows();
       if (!items.length) {
-        listStatus.textContent = `Chưa có bản nháp hồ sơ nào cho cống ${gateCode}.`;
+        listStatus.textContent = `Chưa có bản nháp hồ sơ nào cho ${gateLabel}.`;
       } else {
-        listStatus.textContent = `Đang hiển thị ${items.length}/${total} bản nháp của cống ${gateCode}.`;
+        listStatus.textContent = `Đang hiển thị ${items.length}/${total} bản nháp của ${gateLabel}.`;
       }
     } catch (error) {
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode || error?.name === 'AbortError') return;
@@ -328,6 +330,7 @@ export function createGateDrafts(
     if (disposed || saving || !currentGate?.gate_code) return;
     const gate = currentGate;
     const gateCode = gate.gate_code;
+    const gateLabel = gate.gate_name || gateCode;
     let built;
     try {
       built = buildGateSimulationDraftPayload({ gate, simulationFrame });
@@ -339,12 +342,12 @@ export function createGateDrafts(
     const req = saveRequests.next();
     saving = true;
     updateControls();
-    saveStatus.textContent = `Đang lưu bản nháp cho cống ${gateCode}…`;
+    saveStatus.textContent = `Đang lưu bản nháp cho ${gateLabel}…`;
 
     try {
-      const saved = await api('/gate-drafts', { ...req, method: 'POST', body: built.payload });
+      await api('/gate-drafts', { ...req, method: 'POST', body: built.payload });
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode) return;
-      saveStatus.textContent = `Đã lưu bản nháp ${saved?.draft_id || ''} cho cống ${gateCode} (${built.sourceKind === 'SPATIAL_SIMULATION' ? `ngữ cảnh tháng ${built.yearMonth}` : 'khung nháp trống'}).`;
+      saveStatus.textContent = `Đã lưu bản nháp cho ${gateLabel} (${built.sourceKind === 'SPATIAL_SIMULATION' ? `ngữ cảnh tháng ${built.yearMonth}` : 'khung nháp trống'}).`;
       await loadDrafts(false);
     } catch (error) {
       if (disposed || !req.isCurrent() || currentGate?.gate_code !== gateCode || error?.name === 'AbortError') return;

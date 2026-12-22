@@ -151,6 +151,7 @@ test('CN22 public approved measurements paginate by cursor, strip internal field
   assert.equal('device' in view.getItems()[0], false);
   assert.equal('review_note' in view.getItems()[0], false);
   assert.doesNotMatch(host.textContent, /secret_staff|secret_inspector|HANNA-999|Nội bộ không công khai/);
+  assert.doesNotMatch(host.textContent, /Loại vị trí|Cờ chất lượng|Mã phiếu|\bRIVER\b|REVIEW_HIGH|\bm-1\b/);
   assert.match(host.textContent, /1\/2 phiếu đã duyệt/);
   assert.match(host.textContent, /không phải quan trắc MRC/);
   assert.equal(published.at(-1).length, 1);
@@ -361,8 +362,8 @@ test('CN26 gate drafts ignore late responses after switching gates, validate pay
   await flush();
 
   const draftsText = elements.get('gateDraftsHost').textContent;
-  assert.match(draftsText, /draft-b-/);
-  assert.doesNotMatch(draftsText, /draft-a-/);
+  assert.match(draftsText, /Cống B/);
+  assert.doesNotMatch(draftsText, /draft-a-|Cống A/);
 
   // Save spatial draft for G_B: verify POST URL, schema_version=1, simulation provenance, and Phần B exteriorEcMsM stays blank
   const saveBtn = walkNodes(elements.get('gateDraftsHost')).find(el => el.tagName === 'button' && el.textContent.includes('Lưu bản nháp'));
@@ -529,10 +530,12 @@ test('Inspector review queue shows full measurement details before approving or 
   assert.match(text, /2026-11-01/);
   assert.match(text, /27,4 °C|27\.4 °C/);
   assert.match(text, /µS\/cm/);
-  assert.match(text, /EC25/);
-  assert.match(text, /Trên sông \(RIVER\)/);
+  assert.match(text, /Chuẩn hóa 25°C/);
+  assert.doesNotMatch(text, /EC25/);
+  assert.match(text, /Trên sông/);
+  assert.doesNotMatch(text, /\(RIVER\)|REVIEW_HIGH|m-pending-1/);
+  assert.match(text, /Giá trị cao, cần xem kỹ/);
   assert.match(text, /10\.352345°B, 106\.351234°Đ/);
-  assert.match(text, /REVIEW_HIGH/);
 
   const mapBtn = walkNodes(host).find(el => el.tagName === 'button' && el.textContent.includes('Xem tọa độ trên bản đồ'));
   mapBtn.dispatchEvent(new Event('click'));
