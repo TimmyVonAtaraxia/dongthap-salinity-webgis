@@ -15,8 +15,8 @@
       "role": "Pre-compiled single-load SHA-256 verified research snapshot serving station catalog, history, charts, and daily training."
     },
     "daily_model_pointer": {
-      "version": "DIRECT_DAILY_V2",
-      "active_run_id": "20261211T151151878486Z",
+      "version": "DIRECT_DAILY_V3",
+      "active_run_id": "20261218T112958884458Z",
       "meteo_features": true,
       "meteo_source": "openmeteo_historical_forecast_20261211",
       "path": "outputs/integration_delivery_20261204/latest_trained_daily.json",

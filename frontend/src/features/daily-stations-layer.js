@@ -48,6 +48,8 @@ export function dailyObservationLines(row, frame, unit = 'ec') {
 export function formatStationLabel(row, unit = 'salinity', stationNames = null) {
   const name = stationNames?.get(row.station) || row.name || String(row.station || '').replaceAll('_', ' ');
   if (row.value_withheld || !Number.isFinite(row.ec_mS_m)) return name;
+  // Spread from neighbouring stations (no recent reading here): never print it as if it were a measurement.
+  if (row.value_source === 'SPATIAL') return `${name} · ước tính, chưa có số đo mới`;
   const value = unit === 'salinity'
     ? `${(row.ec_mS_m * 0.0064).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} g/L`
     : `${Number(row.ec_mS_m).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} mS/m`;

@@ -23,6 +23,10 @@ export function salinityText(ec, unit) {
   return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: unit === 'gl' ? 3 : 2 }).format(value)} ${unit === 'gl' ? 'g/L' : 'mS/m'}`;
 }
 
+/** Salinity first, with the EC it comes from in brackets. */
+export const bothUnits = ec => (Number.isFinite(ec)
+  ? `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(ec * G_L_PER_MS_M)} g/L (EC ${salinityText(ec, 'ec')})` : '—');
+
 /** Copy of an evaluation worded in the chosen unit. Status and numbers are unchanged. */
 export function presentGateResult(result, unit) {
   const criteriaChecks = result.criteriaChecks.map(check => {

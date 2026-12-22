@@ -671,6 +671,8 @@ body[data-view="observations"] #observations .map-header-actions .map-basemap-sw
 .gate-intake-form label:has(input[type="checkbox"]) input[type="checkbox"] { width:18px; height:18px; min-height:0; flex:none; margin:0; padding:0; }
 
 /* Location picker & gate submission review mini-map */
+.structure-picker { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px 12px; }
+.structure-picker > p { grid-column:1 / -1; margin:0; }
 .loc-picker-wrap { display:grid; gap:8px; margin-top:4px; }
 .loc-picker-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
 .loc-picker-tools input[type="text"] { flex:1 1 260px; min-width:0; }

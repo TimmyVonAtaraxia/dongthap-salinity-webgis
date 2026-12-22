@@ -47,7 +47,7 @@ export function createMyFieldMeasurementsList(host) {
         const position = POSITION_LABELS[item.position_kind] || item.position_kind || '—';
         const statusLabel = STATUS_LABELS[item.status] || item.status || '—';
         const sal = Number.isFinite(item.ec_mS_m) ? `${num(convertMsPerMToSalinity(item.ec_mS_m))} g/L · ` : '';
-        rows.append(node('p', `${statusLabel} · ${sal}EC ${num(item.ec_mS_m)} mS/m (${item.unit_original || '—'}, ${basis}) · ${position} · thiết bị ${item.device || '—'} · đo ${item.observed_at}${flags}${note}`));
+        rows.append(node('p', `${statusLabel} · ${sal}EC ${num(item.ec_mS_m)} mS/m (${item.unit_original || '—'}, ${basis}) · ${position}${item.structure_name ? ` · ${item.structure_name}` : ''} · thiết bị ${item.device || '—'} · đo ${item.observed_at}${flags}${note}`));
       }
       loaded += data.items.length;
       cursor = data.next_cursor;

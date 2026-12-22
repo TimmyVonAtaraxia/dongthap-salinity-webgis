@@ -62,8 +62,13 @@ class SalinityWarehousePgTests(unittest.TestCase):
 
     def test_populated_row_counts(self):
         with _reader_connect(self.env) as conn:
-            self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.admin_boundary").fetchone()['n'], 1)
-            self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.irrigation_gate").fetchone()['n'], 27)
+            # 102 communes + the province from TLQ (26/09) + the GADM province outline (14/12): two sources, never loaded twice
+            levels = {r['admin_level']: r['n'] for r in conn.execute("SELECT admin_level, count(*) AS n FROM public.admin_boundary GROUP BY 1")}
+            self.assertEqual(levels, {'COMMUNE': 102, 'PROVINCE': 2})
+            self.assertEqual(conn.execute("SELECT count(*) - count(DISTINCT boundary_code) AS n FROM public.admin_boundary").fetchone()['n'], 0)
+            # 27 Tiền Giang headworks (14/12) + 15 Đồng Tháp gates (26/09)
+            self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.irrigation_gate").fetchone()['n'], 42)
+            self.assertEqual(conn.execute("SELECT count(*) - count(DISTINCT gate_code) AS n FROM public.irrigation_gate").fetchone()['n'], 0)
             self.assertEqual(conn.execute("SELECT count(*) AS n FROM public.salinity_station").fetchone()['n'], 125)
             self.assertGreater(conn.execute("SELECT count(*) AS n FROM public.salinity_observation").fetchone()['n'], 11000)
             self.assertGreater(conn.execute("SELECT count(*) AS n FROM dss_reference.salinity_daily_forecast").fetchone()['n'], 5000)
@@ -104,7 +109,11 @@ class SalinityWarehousePgTests(unittest.TestCase):
         with patch.dict(os.environ, self.env):
             gates = ws_store.database_gates()
             self.assertEqual(gates['source'], 'POSTGRESQL')
-            self.assertEqual(len(gates['items']), 27)
+            by_source = {}
+            for item in gates['items']:
+                by_source[item['source_code']] = by_source.get(item['source_code'], 0) + 1
+            self.assertEqual(by_source, {'TIENGIANG_HEADWORKS_27': 27, 'SLICEGATE_DONGTHAPMOI_2026': 15})
+            self.assertEqual(len({item['gate_code'] for item in gates['items']}), len(gates['items']))
             candidates = ws_store.candidate_stations('GATE_TG_001', radius_km=50)
             self.assertEqual(candidates['gate_code'], 'GATE_TG_001')
 

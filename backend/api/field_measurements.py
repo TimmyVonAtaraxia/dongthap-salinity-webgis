@@ -27,6 +27,7 @@ class FieldRequest(BaseModel):
     calibrated_at: str | None = None
     calibration_reference: str | None = Field(default=None, max_length=120)
     water_temp_degC: float | None = Field(default=None, allow_inf_nan=False)
+    structure_id: str | None = Field(default=None, max_length=40, pattern=r'^[A-Za-z0-9_-]+$')
 
 
 class ReviewRequest(BaseModel):

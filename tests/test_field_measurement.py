@@ -47,6 +47,17 @@ class FieldMeasurementTests(unittest.TestCase):
         self.assertIn('REVIEW_HIGH', inserted.call_args.args[0]['flags'])
         self.assertIn('REVIEW_HIGH', result['flags'])
 
+    def test_structure_name_comes_from_the_catalogue(self):
+        with patch.object(service, 'normalize', return_value=normalize(RAW, NOW)), \
+             patch.object(service.repo, 'historical_month_median', return_value=None), \
+             patch.object(service.gate_review, 'gate_name', side_effect={'DTG001': 'Cống Vàm Giồng'}.get), \
+             patch.object(service.repo, 'insert_measurement', return_value={
+                 'measurement_id': 'field-1', 'submitted_at': NOW}) as inserted:
+            service.submit(RAW | {'structure_id': 'DTG001'})
+            self.assertEqual(inserted.call_args.args[1]['structure_name'], 'Cống Vàm Giồng')
+            with self.assertRaisesRegex(service.WorkspaceError, 'không có trong danh mục'):
+                service.submit(RAW | {'structure_id': 'KHONG_CO'})
+
     def test_future_timestamp_rejected(self):
         with self.assertRaisesRegex(ValueError, 'FUTURE_TIMESTAMP'):
             normalize(RAW | dict(observed_at=(NOW + timedelta(hours=1)).isoformat()), NOW)

@@ -1,6 +1,6 @@
 import { $, num, node } from '../shared/ui.js';
 import { workspaceAPI as api } from '../shared/workspace-api.js';
-import { createRequestGate, requestJSON } from '../api.js';
+import { createRequestGate, sharedJSON } from '../api.js';
 import { loadMultivariateForecastContext } from '../shared/forecast-map-overlay.js';
 import { createSpatialGateDraft } from './gate-simulation-draft.js';
 import { createGateIntakeScreening } from './gate-intake-screening.js';
@@ -178,7 +178,7 @@ export function createGateDossiers(map, role = 'PUBLIC', { initialSimulationFram
   return {
     async load(items) {
       catalog = Array.isArray(items) ? items.map(gate => ({ ...gate })) : [];
-      if ($('publicGateContext') && !gateGroups.length) gateGroups = await requestJSON('/gate-review').then(data => data.gates || []).catch(() => []);
+      if ($('publicGateContext') && !gateGroups.length) gateGroups = await sharedJSON('/gate-review').then(data => data.gates || []).catch(() => []);
       if (catalog.length && $('publicGateContext') && !corridorLoaded) {
         try {
           const [corridor, stations] = await Promise.all([api('/simulation/corridor'), api('/station-research/catalog')]);

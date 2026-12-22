@@ -67,7 +67,7 @@ export function googleMapsUrl(lat, lon) {
  * Safe no-op in headless/Node test environments without ResizeObserver or DOM geometry.
  */
 export function createLocationMap(container, { lat = null, lon = null, zoom = 11, interactive = false, onPick = null } = {}) {
-  const noop = { setPoint() {}, updateSize() {}, destroy() {} };
+  const noop = { setPoint() {}, clearPoint() {}, updateSize() {}, destroy() {} };
   if (!container || typeof globalThis.window === 'undefined' || typeof container.getBoundingClientRect !== 'function' || typeof globalThis.ResizeObserver === 'undefined') {
     return noop;
   }
@@ -155,6 +155,7 @@ export function createLocationMap(container, { lat = null, lon = null, zoom = 11
     setPoint(nextLat, nextLon, options) {
       place(nextLat, nextLon, options);
     },
+    clearPoint() { markerSource.clear(); },
     updateSize() {
       map.updateSize();
     },

@@ -190,6 +190,7 @@ class VisitorWithholdingTests(unittest.TestCase):
             self.assertIsNone(gate.get('simulated_gate_state'))
         timeline = self.read('/api/v1/workspace/simulation/timeline')
         for item in timeline['items']:
+            self.assertNotIn('weather_by_station', item)
             self.assertIsNone(item.get('tan_chau_ec_mS_m'))
             self.assertIsNone(item.get('my_tho_ec_mS_m'))
 

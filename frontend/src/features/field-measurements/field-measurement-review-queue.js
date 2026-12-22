@@ -48,6 +48,7 @@ export function reviewDetailEntries(item) {
     ['Độ mặn quy đổi', sal !== null ? `${num(sal)} g/L` : '—'],
     ['EC chuẩn hóa', Number.isFinite(item?.ec_mS_m) ? `${num(item.ec_mS_m)} mS/m${basisLabel && item?.ec_basis !== 'UNKNOWN' ? ` (${basisLabel})` : ''}` : '—'],
     ['Đơn vị nhập', item?.unit_original || '—'],
+    ['Công trình', item?.structure_name ? `${item.structure_name} (${item.structure_id})` : 'Không gắn với công trình'],
     ['Loại vị trí', POSITION_LABELS[item?.position_kind] || item?.position_kind || '—'],
     ['Tọa độ (WGS84)', formatCoordinates(item)],
     ['Mã thiết bị', item?.device || '—'],

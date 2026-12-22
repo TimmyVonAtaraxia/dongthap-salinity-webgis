@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 
+from backend.domain.gate_names import clean_locality, clean_name
 from backend.services.workspace import ROOT, WorkspaceError
 
 DEFAULT_DIR = ROOT / 'data/derived/gate_review_v1'
@@ -73,7 +74,10 @@ def catalogue(internal=False):
         if hidden:
             gate = {**gate, 'lat': None, 'lon': None, 'position_withheld': True,
                     'evidence': 'Tọa độ chưa công bố: quyền sử dụng của tài liệu nguồn chưa được xác nhận.'}
-        items.append({**gate, 'group': group, 'owner_decision': decision['owner_decision'] if decision else None,
+        shown = {'name': clean_name(gate.get('name') or ''), 'locality': clean_locality(gate.get('locality'))}
+        if shown['name'] != (gate.get('name') or ''):
+            shown['name_source'] = gate['name']
+        items.append({**gate, **shown, 'group': group, 'owner_decision': decision['owner_decision'] if decision else None,
                       'location_rejected': rejected_location,
                       # A placeholder or a rejected point is only ever offered to the reconciliation view.
                       'show_by_default': gate['lat'] is not None and not location_rejected and not refused})
@@ -87,6 +91,7 @@ def catalogue(internal=False):
 
 
 def gate_name(gate_id):
+    """Name as written in the source, the key used to match the bulletin."""
     data, _ = _load()
     return next((g['name'] for g in data['gates'] if g['gate_id'] == gate_id), None)
 

@@ -2,6 +2,7 @@ import { node, num } from '../../shared/ui.js';
 import { createLocationMap, googleMapsUrl, parseMapLocation } from '../../shared/location-picker.js';
 import { convertEcToMsPerM, convertMsPerMToSalinity } from './ec-unit-conversion.js';
 import { submitFieldMeasurement } from './field-measurement-api.js';
+import { createStructurePicker, hasPosition } from './structure-picker.js';
 
 export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {}) {
   const form = node('form', undefined, 'field-grid');
@@ -30,6 +31,23 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
     ['dS/m', 'EC (dS/m)'],
     ['mS/cm', 'EC (mS/cm)'],
   ]);
+  let filled = null;
+  const structure = createStructurePicker({ onSelect: gate => {
+    // a position filled in from the previous structure must not be sent for another one
+    if (filled && controls.latitude.value === filled[0] && controls.longitude.value === filled[1]) {
+      controls.latitude.value = controls.longitude.value = '';
+      pickerMap.clearPoint();
+      syncGmapLink();
+      locMsg.textContent = 'Bấm trực tiếp trên bản đồ để ghim vị trí đo, hoặc dán link từ Google Maps.';
+    }
+    filled = null;
+    if (!gate) return;
+    if (hasPosition(gate)) {
+      applyCoords(gate.lat, gate.lon, `Vị trí ${gate.name}`);
+      filled = [controls.latitude.value, controls.longitude.value];
+    } else locMsg.textContent = `${gate.name} chưa có tọa độ trong hệ thống. Hãy bấm trên bản đồ hoặc lấy vị trí GPS.`;
+  } });
+  form.append(structure.element);
   field('observed_at', 'Thời điểm đo (GMT+7)', 'datetime-local');
   field('position_kind', 'Loại vị trí', 'text', [['RIVER', 'Trên sông'], ['FIELD', 'Nội đồng']]);
   field('device', 'Mã thiết bị');
@@ -160,6 +178,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
   };
   const onViewChange = event => {
     if (event.detail?.view === 'field-intake') {
+      structure.load();
       if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(() => pickerMap.updateSize());
       else pickerMap.updateSize();
     }
@@ -180,6 +199,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
       ec_basis: controls.ec_basis.value, calibrated_at: controls.calibrated_at.value || null,
       calibration_reference: controls.calibration_reference.value || null,
       water_temp_degC: controls.water_temp_degC.value === '' ? null : Number(controls.water_temp_degC.value),
+      structure_id: structure.value(),
     };
     button.disabled = true;
     try {
@@ -191,6 +211,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
     finally { button.disabled = false; }
   });
   update();
+  if (globalThis.location?.hash === '#field-intake') structure.load();
   return () => {
     window.removeEventListener('workspace:field-point-selected', selected);
     window.removeEventListener('workspace:viewchange', onViewChange);

@@ -62,9 +62,14 @@ def simulation_corridor():
     return spatial_simulation.simulation_corridor()
 
 
+TIMELINE_UNUSED = ('weather_by_station', 'boundary_provenance')
+
+
 @core_router.get('/simulation/timeline')
 def simulation_timeline(internal: bool = Depends(internal_access)):
     result = spatial_simulation.simulation_timeline()
+    # evidence kept by the service, not read by the page: three quarters of the payload
+    result['items'] = [{key: value for key, value in item.items() if key not in TIMELINE_UNUSED} for item in result['items']]
     if internal:
         return result
     result = publication_legacy.metadata_only(result)

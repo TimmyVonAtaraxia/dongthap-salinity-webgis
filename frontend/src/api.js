@@ -55,6 +55,20 @@ export async function requestJSON(path, { signal, fetcher = globalThis.fetch, me
   }
 }
 
+const shared = new Map();
+
+/** One download of a large, rarely changing resource for every part of the page. The account is part of the key,
+ *  because staff and guests receive different content. Callers must not change the returned object. */
+export function sharedJSON(path, { timeoutMs = 60_000 } = {}) {
+  const account = authorizationHeaderProvider().Authorization || '';
+  const held = shared.get(path);
+  if (held?.account === account) return held.request;
+  const request = requestJSON(path, { timeoutMs });
+  shared.set(path, { account, request });
+  request.catch(() => { if (shared.get(path)?.request === request) shared.delete(path); });
+  return request;
+}
+
 export async function getStations(options) {
   const data = await requestJSON('/stations', options);
   if (data.type !== 'FeatureCollection' || !Array.isArray(data.features)) {

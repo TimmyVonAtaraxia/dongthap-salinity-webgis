@@ -3,7 +3,9 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from backend.domain.field_measurement import normalize
+from backend.domain.gate_names import clean_name
 from backend.repositories import field_measurements as repo
+from backend.services import gate_review
 from backend.services.dss_storage import storage_errors
 from backend.services.workspace import WorkspaceError
 
@@ -16,6 +18,11 @@ def submit(raw):
         normalized = normalize(raw, datetime.now(ZoneInfo('Asia/Ho_Chi_Minh')))
     except ValueError as exc:
         raise WorkspaceError(422, str(exc)) from exc
+    if raw.get('structure_id'):
+        name = gate_review.gate_name(raw['structure_id'])
+        if name is None:
+            raise WorkspaceError(422, 'Công trình đã chọn không có trong danh mục.')
+        raw = raw | {'structure_name': clean_name(name)}
     median = repo.historical_month_median(
         normalized['longitude'], normalized['latitude'], normalized['observed_at'])
     if median is not None and normalized['ec_mS_m'] > 3 * median:

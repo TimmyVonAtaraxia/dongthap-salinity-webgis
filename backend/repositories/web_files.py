@@ -147,17 +147,34 @@ def pull(target: Path = MIRROR_DIR, connect=None) -> dict:
     return dict(files=len(wanted), changed=changed, removed=removed)
 
 
+def fingerprint(connect=None) -> tuple:
+    """Identity of the stored files (names and checksums), without reading their contents."""
+    if connect is None:
+        from backend.database import read_connection as connect
+    with connect() as connection:
+        row = connection.execute(
+            f"SELECT count(*) AS files, md5(string_agg(path || ':' || sha256, ',' ORDER BY path)) AS digest FROM {TABLE}").fetchone()
+    return row['files'], row['digest']
+
+
 _lock = threading.Lock()
 _checked = 0.0
+_served = None   # fingerprint of the table the copy was last made from
 
 
 def ensure_current(max_age: float = 10.0) -> None:
-    """Refresh the server's copy at most every `max_age` seconds. Raises when PostgreSQL cannot be read."""
-    global _checked
+    """Check PostgreSQL at most every `max_age` seconds and copy the files again only when the table changed.
+
+    Raises when PostgreSQL cannot be read."""
+    global _checked, _served
     if time.monotonic() - _checked < max_age:
         return
     with _lock:
         if time.monotonic() - _checked < max_age:
             return
-        pull()
+        # taken before the copy: a change during the copy is then seen by the next check
+        stored = fingerprint()
+        if stored != _served:
+            pull()
+            _served = stored
         _checked = time.monotonic()

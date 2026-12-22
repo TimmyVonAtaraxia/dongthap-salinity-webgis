@@ -312,6 +312,8 @@ test('daily 7-day context auto-loads, renders 7-day strip, converts units, switc
   assert.equal(calls.length, 1);
   assert.equal(calls[0].gateCode, 'GATE_TG_000');
   assert.match(h.id('gateIntakeForecastSummary').textContent, /Cảnh giác cao · Hạn mẫu 2 giờ/);
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /cần đo thường xuyên tại cống/);
+  assert.match(h.id('gateIntakeForecastSummary').textContent, /đạt từ 0,39 g\/L \(EC 60,42 mS\/m\)/);
   assert.match(h.id('gateIntakeForecastSummary').textContent, /Đang dùng tự động: Vàm Nguyễn Tấn Thành · cách cống 0,2 km/);
   assert.equal(h.id('gateForecastStationSelect').children[0].textContent, 'Tự động · Vàm Nguyễn Tấn Thành');
   assert.match(h.id('gateIntakeForecastSummary').textContent, /1,444 g\/L/);

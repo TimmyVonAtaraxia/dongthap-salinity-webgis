@@ -7,7 +7,7 @@ import { createGateIntakeMeasurementForm } from './gate-intake-measurement-form.
 import { createGateRuleProfileEditor } from './gate-rule-profile-editor.js';
 import { renderGateIntakeConclusion } from './gate-intake-conclusion-summary.js';
 import { createGateIntakeEvaluationDetails } from './gate-intake-evaluation-details.js';
-import { convertInput, salinityText, toEcMsM } from './gate-salinity-unit.js';
+import { convertInput, salinityText, bothUnits, toEcMsM } from './gate-salinity-unit.js';
 
 const shortDate = iso => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '—');
 const fullDate = iso => (iso && iso.length >= 10 ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '—');
@@ -233,14 +233,22 @@ export function createGateIntakeScreening(host, { now = () => new Date().toISOSt
           strip.append(cell);
         }
         forecastSummary.append(strip);
-        forecastSummary.append(node('p', advisory.advisoryMessage));
+        const hours = advisory.effectiveMaxSampleAgeHours;
+        const advice = node('div', undefined, 'gate-forecast-advice');
+        advice.dataset.level = advisory.isHighVigilance ? 'caution' : 'safe';
+        advice.append(...(advisory.isHighVigilance
+          ? [node('strong', 'Dự báo mặn cao: cần đo thường xuyên tại cống'),
+            node('p', `Đo lại ít nhất mỗi ${hours} giờ. Số đo cũ hơn ${hours} giờ không dùng để xét lấy nước.`)]
+          : [node('strong', 'Dự báo chưa tới mức cảnh giác'),
+            node('p', `Vẫn đo trước khi lấy nước. Số đo tại cống dùng được trong ${hours} giờ.`)]));
+        forecastSummary.append(advice);
 
         const more = node('details');
         more.append(node('summary', 'Xem chi tiết'));
         more.append(node(
           'p',
-          `Dự báo cao nhất tại ${station.name} là ${num(advisory.stationForecastEc)} mS/m (${num(station.peak?.salinityGL)} g/L). `
-          + `Cần cảnh giác khi đạt ${num(advisory.p90Threshold)} mS/m, hoặc 80% mức mặn tối đa ngoài sông (${num(advisory.gateRatioThresholdEcMsM)} mS/m).`,
+          `Dự báo cao nhất tại ${station.name} là ${bothUnits(advisory.stationForecastEc)}, ngày ${shortDate(station.peak?.date)}. `
+          + `Cần cảnh giác và đo thường xuyên khi dự báo đạt từ ${bothUnits(advisory.p90Threshold)}, hoặc từ ${bothUnits(advisory.gateRatioThresholdEcMsM)}, tức 80% mức mặn tối đa ngoài sông.`,
         ));
         more.append(node('p', 'Lưu ý: chưa biết nước từ trạm này có chảy tới cống hay không. Dự báo chỉ đổi thời gian dùng được của số đo, không thay số đo tại cống.', 'subtle'));
         forecastSummary.append(more);

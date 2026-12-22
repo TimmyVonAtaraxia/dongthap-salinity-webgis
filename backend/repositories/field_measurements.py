@@ -36,6 +36,7 @@ def list_measurements(status, bbox, limit=200, submitted_by=None, before=None):
             ec_mS_m AS "ec_mS_m",unit_original,ec_basis,calibrated_at,
             water_temp_degC AS "water_temp_degC",
             observed_at,position_kind,device,submitted_by,flags,submitted_at,
+            raw_payload->>'structure_id' AS structure_id,raw_payload->>'structure_name' AS structure_name,
             status,review_id,reviewer,review_note,reviewed_at''' + filters + '''
               AND (%s::timestamptz IS NULL OR (submitted_at,measurement_id)<(%s::timestamptz,%s::uuid))
             ORDER BY submitted_at DESC,measurement_id DESC LIMIT %s''',

@@ -16,6 +16,8 @@ class FakeDb:
     def execute(self, sql, params=()):
         if sql.startswith('SELECT path, sha256, size_bytes'):
             result = [dict(path=k, sha256=v[0], size_bytes=v[1]) for k, v in self.rows.items()]
+        elif sql.startswith('SELECT count(*)'):
+            result = [dict(files=len(self.rows), digest=str(sorted((k, v[0]) for k, v in self.rows.items())))]
         elif sql.startswith('SELECT path, sha256'):
             result = [(k, v[0]) for k, v in self.rows.items()]
         elif sql.startswith('SELECT content'):
@@ -80,6 +82,27 @@ class WebFilesTests(unittest.TestCase):
         self.db.rows = {'data/x': ('0' * 64, 1, b'x')}
         with self.assertRaises(RuntimeError):
             self.pull()
+
+    def test_files_are_copied_again_only_when_the_table_changed(self):
+        web_files.publish(self.db, self.repo)
+        real, stored = web_files.pull, web_files.fingerprint
+        with mock.patch.object(web_files, '_served', None), mock.patch.object(web_files, '_checked', 0.0), \
+             mock.patch.object(web_files, 'fingerprint', side_effect=lambda: stored(self.db.connect)) as check, \
+             mock.patch.object(web_files, 'pull', side_effect=lambda: real(self.copy, self.db.connect)) as copy:
+            web_files.ensure_current(0)
+            web_files.ensure_current(0)
+            self.assertEqual((2, 1), (check.call_count, copy.call_count))
+            self.write('data/live/ec_live_2026_27.csv', 'b\n')
+            web_files.publish(self.db, self.repo)
+            web_files.ensure_current(0)
+            self.assertEqual('b\n', (self.copy / 'data/live/ec_live_2026_27.csv').read_text())
+            (self.repo / 'data/models/registry.json').unlink()
+            web_files.publish(self.db, self.repo)
+            web_files.ensure_current(0)
+            self.assertFalse((self.copy / 'data/models/registry.json').exists())
+            check.side_effect = OSError('database down')
+            with self.assertRaises(OSError):
+                web_files.ensure_current(0)
 
     def test_warehouse_failure_is_not_replaced_by_files(self):
         from backend.services import station_page

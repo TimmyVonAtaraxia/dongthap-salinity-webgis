@@ -5,7 +5,7 @@ import VectorLayer from 'ol/layer/Vector.js';
 import VectorSource from 'ol/source/Vector.js';
 import { Fill, RegularShape, Stroke, Style } from 'ol/style.js';
 import { fromLonLat } from 'ol/proj.js';
-import { requestJSON } from '../api.js';
+import { requestJSON, sharedJSON } from '../api.js';
 import { node } from '../shared/ui.js';
 import { bulletinSummary } from '../shared/gate-bulletin-view.js';
 
@@ -76,7 +76,7 @@ export function createGateReviewLayer(map, host) {
 
   async function load() {
     if (data) return data;
-    loading ||= requestJSON('/gate-review', { timeoutMs: 60_000 }).then(value => {
+    loading ||= sharedJSON('/gate-review').then(value => {
       data = value;
       if (controls.river) {
         const names = [...new Set(value.gates.map(riverLabel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi'));
@@ -121,6 +121,7 @@ export function createGateReviewLayer(map, host) {
     const link = gate.source ? node('a', 'Nguồn đã dùng ↗') : null;
     if (link) { link.href = gate.source; link.target = '_blank'; link.rel = 'noopener'; }
     controls.detail.replaceChildren(node('h4', gate.name),
+      ...(gate.name_source ? [node('p', `Tên ghi trong nguồn: ${gate.name_source}`, 'research-small')] : []),
       node('p', GROUPS[gate.group][0]),
       node('p', `Địa bàn: ${gate.locality || 'chưa rõ'}`),
       node('p', gate.lat == null ? 'Chưa có tọa độ; không tạo vị trí giả.' : gate.placeholder ? 'Tọa độ đang lưu là giữ chỗ, không phải vị trí công trình.'

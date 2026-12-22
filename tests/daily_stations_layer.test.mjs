@@ -37,6 +37,9 @@ test('formatStationLabel formats Vietnamese station names with salinity g/L or E
   assert.equal(formatStationLabel(row, 'salinity', names), 'Vàm Kênh · 2 g/L');
   assert.equal(formatStationLabel(row, 'ec', names), 'Vàm Kênh · 312,5 mS/m');
   assert.equal(formatStationLabel({ station: 'VAM_KENH', value_withheld: true }, 'salinity', names), 'Vàm Kênh');
+  // a station with no recent reading gets a spread estimate: the label must not print it as a number
+  assert.equal(formatStationLabel({ ...row, ec_mS_m: 0, value_source: 'SPATIAL' }, 'salinity', names), 'Vàm Kênh · ước tính, chưa có số đo mới');
+  assert.equal(formatStationLabel({ ...row, value_source: 'MODEL' }, 'salinity', names), 'Vàm Kênh · 2 g/L');
 });
 
 test('daily stations layer updates label unit and custom station names cleanly', () => {
