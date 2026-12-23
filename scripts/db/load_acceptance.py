@@ -1,4 +1,4 @@
-"""Load the independent acceptance database dongthap_gis_acc (WP C).
+"""Load the independent acceptance database dongthap_gis_acc.
 
 Default is --dry-run: files are read, hashed and validated, the row accounting is written to
 load_report.json, and (when a connection is configured) the target is only read inside a
@@ -36,8 +36,8 @@ ACC_DB = "dongthap_gis_acc"
 G_PER_L_PER_MS_M = 0.0064
 LOCAL_TZ = timezone(timedelta(hours=7))
 WORKTREE = Path(__file__).resolve().parents[2]
-# Every default input lives in this acceptance worktree (owner decision 01/12/2026: no implicit
-# dependency on the main checkout D:\Study\TLCN or on another worktree).
+# Every default input lives in this acceptance worktree (no implicit
+# dependency on another checkout or worktree).
 sys.path.insert(0, str(WORKTREE / "scripts" / "ops"))
 import access_guard  # noqa: E402
 sys.path.insert(0, str(WORKTREE))
@@ -873,7 +873,7 @@ def build_unified_rows(unified: dict, data_root: Path, master_aliases: dict):
     for row in unified["rows"]:
         source_file, source_row = row["source_file"], int(row["source_row"])
         try:
-            # Every row must resolve to its cited source row (owner decision 01/12/2026): a missing file,
+            # Every row must resolve to its cited source row : a missing file,
             # a checksum mismatch or a file outside the manifest makes the row invalid, MRC or not.
             status = unified["source_files"].get(source_file)
             if status is None:
@@ -1867,7 +1867,7 @@ def build_plan(args) -> tuple[dict, dict]:
                      note="343 My Thuan MRC samples before the first unified date; overlap rows not loaded"),
         locations=dict(code="STATION_LOCATION_" + loc_sha[:12].upper(), path=str(loc_path), sha256=loc_sha,
                        rows_read=report["locations"]["rows_read"], valid=loc_valid, kind=loc_kind,
-                       note="FIXTURE, not owner-approved" if args.location_is_fixture
+                       note="FIXTURE, unreviewed" if args.location_is_fixture
                        else f"station_location_{loc_kind.lower()}"),
         network=dict(path=str(grit_path), sha256=report["network"]["sha256"], segments=segments,
                      note="GRIT v1.0 lower Mekong subset (585 lines)"),
@@ -1903,7 +1903,7 @@ def main(argv=None) -> int:
     parser.add_argument("--routes-dir", default=str(ROUTES_DIR), help="routes_v1 artifact directory (WebGIS).")
     parser.add_argument("--topology-dir", default=str(TOPOLOGY_DIR), help="topology_review_20261201 directory.")
     parser.add_argument("--route-decision-file", default=str(WORKTREE / ROUTE_DECISION_FILE),
-                        help="route_decision_20261201 CSV (owner decisions for parallel-branch members); '' for none.")
+                        help="route_decision_20261201 CSV (reviewed decisions for parallel-branch members); '' for none.")
     parser.add_argument("--report", default=str(WORKTREE / "outputs/acceptance/db_acceptance_20261201/load_report.json"))
     args = parser.parse_args(argv)
     guard_target(args.target)

@@ -481,7 +481,7 @@ def _simulation_frame(year_month, open_below_ec, close_above_ec):
                 **cache_metadata(), **_metadata())
 
 
-# ---------------- strict daily observation layer (WP D) ----------------
+# ---------------- strict daily observation layer ----------------
 def _resolve(path):
     path = Path(path)
     return path if path.is_absolute() else ROOT / path

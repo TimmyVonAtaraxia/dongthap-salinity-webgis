@@ -1,6 +1,6 @@
-"""Three-group map layer for irrigation structures, and the checks that apply an owner decision file.
+"""Three-group map layer for irrigation structures, and the checks that apply a review decision file.
 
-Groups follow owner decisions only. A research score never turns a structure green or red.
+Groups follow reviewed decisions only. A research score never turns a structure green or red.
 """
 import csv
 import hashlib

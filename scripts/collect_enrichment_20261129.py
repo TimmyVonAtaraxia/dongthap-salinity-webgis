@@ -56,7 +56,7 @@ def new_bundle(name: str, data_type: str, source_url: str) -> tuple[Path, dict]:
     folder = BASE / f"{name}_{DAY}"
     folder.mkdir(parents=True, exist_ok=False)
     manifest = {"schema_version": 1, "source_id": name, "source_url": source_url,
-                "retrieved_at_utc": stamp(), "retrieved_by": "Codex, at user's request",
+                "retrieved_at_utc": stamp(), "retrieved_by": "automated collection script",
                 "data_type": data_type, "use_role": "candidate; no new holdout frozen",
                 "license": "unknown; verify before redistribution", "files": [],
                 "time_policy": "Preserve source timestamps; available_at unknown unless published",

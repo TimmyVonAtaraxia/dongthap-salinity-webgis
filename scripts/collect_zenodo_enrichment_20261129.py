@@ -37,7 +37,7 @@ def collect(name: str, record_id: str, accept) -> Path:
     folder.mkdir(parents=True, exist_ok=False)
     metadata = source.get("metadata", {})
     manifest = {"source_id": name, "source_url": f"https://zenodo.org/records/{record_id}",
-        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex, at user's request",
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
         "data_type": "OBSERVED" if record_id == "4395277" else "SIMULATED",
         "license": metadata.get("license"), "access_status": metadata.get("access_right"),
         "use_role": "reference only; not a new validation label", "files": [], "skipped_files": [], "errors": [],

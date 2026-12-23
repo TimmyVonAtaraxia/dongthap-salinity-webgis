@@ -28,7 +28,7 @@ DEFAULT_DIR = ROOT / 'data/derived/station_research_v2_20261204'
 CANONICAL_DIR = ROOT / 'data/derived/station_research_canonical'
 CANONICAL_VERSION = 'STATION_RESEARCH_CANONICAL_20261210'
 DEFAULT_SUPPLEMENT_DIR = ROOT / 'data/derived/ec_unified_20261210'
-# Owner-approved coordinates for catalogue stations the locked snapshot has none for (APPROXIMATE, 10/12/2026).
+# Approved fallback coordinates for catalogue stations missing from the snapshot (APPROXIMATE).
 # Rows still PENDING_OWNER_REVIEW in these files are ignored.
 COORDINATE_OVERLAY_DIR = ROOT / 'data/metadata/stations/station_coordinate_candidates_20261210'
 # Display-only streaks along the nearest OSM waterway for stations off the Tiền chainage (scripts/spatial/build_station_streaks.py).
@@ -224,7 +224,7 @@ def _overlay_paths():
 
 
 def _apply_coordinate_overlay(data, paths):
-    """Place catalogue stations that have no snapshot coordinate at an owner-approved point.
+    """Place catalogue stations that have no snapshot coordinate at an approved fallback point.
 
     Only rows with review_state OWNER_APPROVED are used, and a snapshot coordinate is never replaced. The point is for
     the catalogue and the station markers only: interpolation anchors, chainage and Expanded eligibility come from the

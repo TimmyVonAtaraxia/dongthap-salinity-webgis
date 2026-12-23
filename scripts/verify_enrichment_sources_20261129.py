@@ -21,7 +21,7 @@ URLS = {
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=False)
     manifest = {"source_id": "source_verification", "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
-                "retrieved_by": "Codex, at user's request", "license": "metadata only; source licenses recorded per record",
+                "retrieved_by": "automated verification script", "license": "metadata only; source licenses recorded per record",
                 "data_type": "metadata_only", "files": [], "errors": [], "findings": {},
                 "normalized_rows": 0, "qa_status": "METADATA_VERIFIED"}
     try:

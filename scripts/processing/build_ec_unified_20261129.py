@@ -206,7 +206,7 @@ def build(out_dir: Path, inputs: list[tuple[str, Path]] | None = None,
     output_names = ("ec_unified.csv", "rejected.csv", "duplicates.csv", "sensitivity_pss78.csv")
     manifest = {
         "source_id": source_id, "source_url": "project MRC and normalized salinity sources",
-        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex",
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated ETL script",
         "files": [{"file": name, "url": None, "bytes": (out_dir / name).stat().st_size,
                    "sha256": sha(out_dir / name)} for name in output_names],
         "errors": [], "qa_status": "ROW_ACCOUNTING_PASSED", "available_at": "see source rows",

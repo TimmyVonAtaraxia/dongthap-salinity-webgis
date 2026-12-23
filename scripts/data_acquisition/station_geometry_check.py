@@ -2,7 +2,7 @@
 
 Independent of any observation series and of the interpolation benchmark: distance to river centre line, snapped
 branch, network km to the nearest coastal outlet, parallel-branch snap risk, and network distance to the entity
-representative and to the nearest owner-approved MRC anchor.
+representative and to the nearest approved MRC anchor.
 
 Writes outputs/data_acquisition_20261203/round5/location_candidate_geometry.csv
 """

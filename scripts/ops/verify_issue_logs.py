@@ -17,10 +17,10 @@ from scripts.prospective.run_daily_cycle import verify_log  # noqa: E402
 
 LOGS = {
     "V2": (ROOT / "data/prospective/daily_issue_log.csv", ROOT / "data/prospective/log_anchors.csv"),
-    "V4": (Path(r"D:\Study\TLCN-v4\data\prospective_v4\shadow_issue_log.csv"),
-           Path(r"D:\Study\TLCN-v4\data\prospective_v4\log_anchors.csv")),
-    "V5": (Path(r"D:\Study\TLCN-v5\data\prospective_v5\shadow_issue_log.csv"),
-           Path(r"D:\Study\TLCN-v5\data\prospective_v5\log_anchors.csv")),
+    "V4": (Path("data/prospective_v4/shadow_issue_log.csv"),
+           Path("data/prospective_v4/log_anchors.csv")),
+    "V5": (Path("data/prospective_v5/shadow_issue_log.csv"),
+           Path("data/prospective_v5/log_anchors.csv")),
 }
 
 

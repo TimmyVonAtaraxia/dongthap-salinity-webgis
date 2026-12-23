@@ -1,6 +1,6 @@
-"""Source licence overrides and owner-approved read-only water display.
+"""Source licence overrides and approved read-only water display.
 
-The 05/12 owner decision opens displayed scalar readings and daily model values.
+Displayed scalar readings and daily model values are public by policy.
 Keep source licence metadata separate; raw downloads and deferred sources stay closed.
 """
 

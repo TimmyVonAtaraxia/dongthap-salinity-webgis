@@ -84,7 +84,7 @@ def main():
               '([Task 7](../outputs/operations/prospective_202612/mytho_new_ec.md)); chưa chấm mù mô hình tháng. '
               '[Khảo sát nguồn lân cận](nguon_ban_tin_man_cong_khai.md) phân biệt truy cập cổng với bảng đo được xác minh. '
               'Không thêm trạm mới vào protocol đông băng hoặc suy đoán tọa độ. Mô hình tháng và nội suy WebGIS giữ nguyên.',
-              '', 'Báo cáo theo skill research-evidence-report tại `.claude/skills/research-evidence-report/SKILL.md`: '
+              '', 'Báo cáo tổng hợp kiểm định: '
               'đối chiếu số từ artifact, tách đo/nội suy/dự báo/cảnh báo, ghi kết quả và giới hạn có truy nguồn.']
     path=ROOT/'docs/research/ket_qua_lam_giau_du_lieu_va_du_bao_ngay_2026-11-29.md'
     path.write_text('\n'.join(lines)+'\n',encoding='utf-8')

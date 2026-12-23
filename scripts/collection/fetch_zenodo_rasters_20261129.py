@@ -122,7 +122,7 @@ def main(argv=None) -> int:
         raise ValueError("Unexpected licence")
     FOLDER.mkdir(parents=True, exist_ok=True)
     manifest = {"source_id": FOLDER.name, "source_url": CATALOGUE, "license": "CC-BY-4.0",
-                "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex",
+                "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
                 "files": [], "errors": [], "coverage": {}, "time_zone": "monthly product",
                 "available_at": "unknown", "unit_evidence": "PSU of a modelled raster, EC by / 0.0064",
                 "source_rows": 0, "normalized_rows": 0, "source_example_rows": [], "qa_status": "DOWNLOADING"}

@@ -2,7 +2,7 @@
 param()
 # Registers TLCN_DbSync: copies the prospective CSV logs into schema prospective at 10:00 and 18:00 (Asia/Ho_Chi_Minh),
 # after the 09:00-09:40 and 17:00 cycles and outside the 08:45-09:45 / 16:45-17:45 windows.
-# Owner decision (Level 3): run only after migration 53 and the prospective_loader role exist. Use -WhatIf to preview.
+# Run only after migration 53 and the prospective_loader role exist. Use -WhatIf to preview.
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $TaskScript = Join-Path $RepoRoot 'scripts\db\run_sync_prospective.ps1'

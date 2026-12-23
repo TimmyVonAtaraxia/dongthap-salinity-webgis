@@ -1,4 +1,4 @@
-"""WP D: strict daily observation map, route chainage and gate EC gating (tests written before the code)."""
+"""Strict daily observation map, route chainage and gate EC gating (tests written before the code)."""
 import csv
 import hashlib
 import json
@@ -159,7 +159,7 @@ class LocationPolicyTests(unittest.TestCase):
                                                       if r['location_id'] == 'TEST_LOC_VAM_KENH')), 'STRICT')
 
     def test_research_accepts_provisional_link_strict_does_not(self):
-        # Owner decision 01/12: RESEARCH = VERIFIED or owner-approved APPROXIMATE coordinates; a VERIFIED river
+        # RESEARCH = VERIFIED or approved APPROXIMATE coordinates; a VERIFIED river
         # link is required only for STRICT. REJECTED / NONE links stay excluded. NOT_PROPOSED / PROPOSED rows stay out.
         base = dict(coordinate=[106.6, 10.3], review_state='OWNER_APPROVED', coordinate_quality='APPROXIMATE',
                     anchor_eligibility='RESEARCH_IF_APPROVED', link_status='PROVISIONAL')

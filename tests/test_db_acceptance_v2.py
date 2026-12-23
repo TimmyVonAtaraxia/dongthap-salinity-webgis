@@ -1,4 +1,4 @@
-"""Tests for the WP C extension (migrations 45-48): tide peak events, frozen-insert guard,
+"""Tests for acceptance extension (migrations 45-48): tide peak events, frozen-insert guard,
 station_location_v4, river structure, table classification and the read-only precheck.
 
 Unit tests run without PostgreSQL. Database tests run only when ACC_DB_DSN points to a database
@@ -37,7 +37,7 @@ REVIEWED = {
 }
 REVIEWED_SHA_FILE = ROOT / "tests/fixtures_reviewed_migrations.json"
 DAILY_RESEARCH = {"LV3_VAM_KENH__BULLETIN", "LV3_LONG_HAI__CAT", "LV3_VAM_GIONG__GATE", "LV3_TAN_MY_CHANH__CAT"}
-# The real load uses station_location_v5 (owner decision 01/12/2026 section 3): Cau Truong Chinh Tri is added.
+# The real load uses station_location_v5 (approved station list): Cau Truong Chinh Tri is added.
 DAILY_RESEARCH_V5 = DAILY_RESEARCH | {"LV3_CAU_TRUONG_CHINH_TRI__CAT"}
 
 
@@ -733,7 +733,7 @@ class DatabaseV2Tests(unittest.TestCase):
                         "v_daily_anchor_coverage", "v_station_coverage", "v_mrc_reconciliation",
                         "v_station_location_current", "v_station_physical", "v_observation_analysis",
                         "v_daily_peak_label", "v_station_location_current_v4", "v_station_river_structure",
-                        # migration 49 (acceptance integration WP C+D), reader SELECT only
+                        # migration 49 (acceptance integration), reader SELECT only
                         "v_daily_anchor_location_v4", "v_daily_anchor_v4", "v_daily_peak_label_sources_v4",
                         "v_acceptance_source_versions"}
         names = {r[0] for r in rows}

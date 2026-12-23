@@ -1,7 +1,7 @@
 -- Migration 49 (acceptance database only): daily anchor views keyed by research_use and the
 -- resolved route, and the corrected daily peak label with the sources of its events.
 --
--- Gap closed (WP C): v_daily_anchor_research (44) keys anchors on the declared axis route code
+-- v_daily_anchor_research (44) keys anchors on the declared axis route code
 -- of station_river_link and still returns MRC 'sample' rows whose v4 location says
 -- MONTHLY_SAMPLE_ONLY. From 49 on:
 --   * a location can anchor a daily layer only when research_use = 'DAILY_ANCHOR_RESEARCH'

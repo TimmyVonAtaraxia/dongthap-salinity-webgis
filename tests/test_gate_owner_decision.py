@@ -1,4 +1,4 @@
-"""Owner decision 01/12/2026 section 8: no gate in the decision gets an interpolated EC or a physical merge."""
+"""Gate decision verification: no gate in the decision gets an interpolated EC or a physical merge."""
 import csv
 import unittest
 from pathlib import Path

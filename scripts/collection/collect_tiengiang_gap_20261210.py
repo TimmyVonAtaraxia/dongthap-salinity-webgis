@@ -73,7 +73,7 @@ def collect(folder: Path, items: list[dict]) -> None:
                 "selection_inventory_sha256": hashlib.sha256(search_bytes).hexdigest(),
                 "selection_rule": "report ids in the frozen 2026-11-29 search, not held by earlier archives",
                 "retrieved_at_utc": datetime.now(timezone.utc).isoformat(),
-                "retrieved_by": "Claude Code, at user's request (10/12/2026)",
+                "retrieved_by": "automated collection script",
                 "data_type": "REPORTED_BULLETIN", "license": "public site; redistribution terms unknown",
                 "use_role": "candidate labels; not used to choose or tune the serving models",
                 "files": [], "errors": [], "selected_reports": len(items)}

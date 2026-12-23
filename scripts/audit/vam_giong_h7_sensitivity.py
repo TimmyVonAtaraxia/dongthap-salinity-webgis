@@ -7,7 +7,7 @@ outputs/data_quality/data_readiness_audit/vam_giong_h7_sensitivity.csv
 from pathlib import Path
 import sys
 
-SOURCE = Path(r"D:\Study\TLCN")
+SOURCE = Path(__file__).resolve().parents[2]
 OUT = Path(__file__).resolve().parents[2] / "outputs/data_quality/data_readiness_audit"
 sys.dont_write_bytecode = True  # do not write __pycache__ into the main checkout
 sys.path.insert(0, str(SOURCE))

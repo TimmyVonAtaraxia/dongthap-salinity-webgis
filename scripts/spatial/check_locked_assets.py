@@ -15,9 +15,9 @@ import json
 from pathlib import Path
 import sys
 
-MAIN = Path(r"D:\Study\TLCN")
-V4 = Path(r"D:\Study\TLCN-v4")
-V5 = Path(r"D:\Study\TLCN-v5")
+MAIN = Path(__file__).resolve().parents[2]
+V4 = Path(__file__).resolve().parents[3] / "TLCN-v4"
+V5 = Path(__file__).resolve().parents[3] / "TLCN-v5"
 
 
 def default_spec() -> dict:

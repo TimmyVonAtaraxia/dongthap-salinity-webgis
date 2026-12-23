@@ -1,4 +1,4 @@
--- Migration 47 (acceptance database only): columns of station_location_v4 (owner decision 01/12/2026).
+-- Migration 47 (acceptance database only): columns of station_location_v4.
 -- The five columns are added as nullable, so rows loaded from v3 stay valid (NULL = not stated by
 -- the file). v_station_location_current (42) is left as it is; v_station_location_current_v4
 -- exposes the new columns.
@@ -27,7 +27,7 @@ COMMENT ON COLUMN dss_reference.station_location.research_use IS
     'station_location_v4: approved use (DAILY_ANCHOR_RESEARCH, PERIOD_MAX_ONLY, DISPLAY_ONLY, '
     'DISPLAY_ONLY_UNTIL_ROUTE_CONFIRMED, MONTHLY_SAMPLE_ONLY, NONE); NULL for rows loaded from v3.';
 COMMENT ON COLUMN dss_reference.station_location.route_condition IS
-    'station_location_v4: route used, or pending route condition, as written by the owner decision.';
+    'station_location_v4: route used, or pending route condition, as recorded in the review decision.';
 
 CREATE VIEW dss_reference.v_station_location_current_v4 AS
 SELECT c.location_id, c.version, c.station_id, s.canonical_station, c.scope_source_ids, c.scope_station_ids,

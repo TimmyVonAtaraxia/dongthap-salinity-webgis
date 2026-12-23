@@ -128,7 +128,7 @@ def main():
             writer.writerows(rows)
         files.append(evidence(path))
     observed = collected["observed"]
-    manifest = dict(source_id=FOLDER.name, source_url=SEARCH, retrieved_by="Codex",
+    manifest = dict(source_id=FOLDER.name, source_url=SEARCH, retrieved_by="automated normalization script",
                     retrieved_at_utc=datetime.now(timezone.utc).isoformat(), license="Public bulletin; redistribution terms unknown",
                     time_zone="Asia/Ho_Chi_Minh", data_type="REPORTED_BULLETIN;FORECAST", qa_status="PARTIAL_COVERAGE",
                     coverage={"observed": {"first": min(r["period_start"] for r in observed),

@@ -71,7 +71,7 @@ class StagingSupplementTests(unittest.TestCase):
         with patch.dict(os.environ, WEBGIS_RESEARCH_MODE='snapshot'):   # archive CSV only; the live DB grows every day
             data = self.P.continuous_dataset('MEKONG_TAN_NHUAN_DONG_CT_DT', True, '2026-12-01', '2026-12-10', 'day', 'app_instant')
         self.assertEqual(data['summary']['tide_buckets'], 0)
-        # the buoy has an owner-approved APPROXIMATE location since batch 3 (10/12/2026), so the nearest weather cell joins
+        # the buoy has an approved APPROXIMATE location since batch 3 (10/12/2026), so the nearest weather cell joins
         self.assertEqual(data['summary']['meteo_days'], 6)   # archive CSV ends 2026-12-06
 
     def test_mekong_batch2_marks_integrated_once_with_right_units(self):
@@ -105,7 +105,7 @@ class StagingSupplementTests(unittest.TestCase):
     def test_supplement_latest_has_no_rf_tide_and_hides_values_from_anonymous(self):
         staff = self.P.latest('MEKONG_CONG_XUAN_HOA_CG_TG', True)
         items = [i for g in staff['groups'] for i in g['items']]
-        # Weather now joins: the buoy has an owner-approved APPROXIMATE position since 10/12/2026 (alias of Cống Xuân Hòa).
+        # Weather now joins: the buoy has an approved APPROXIMATE position since 10/12/2026 (alias of Cống Xuân Hòa).
         # Model (RF) and tide items still never appear for a supplement station.
         self.assertFalse({i['variable'] for i in items} & {'rf_today', 'tide_max', 'tide_range'})
         self.assertIsNone(staff['near_realtime_summary']['rf_today_g_l'])

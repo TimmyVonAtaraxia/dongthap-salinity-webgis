@@ -76,7 +76,7 @@ def for_day(day: str, internal: bool) -> dict:
     from backend.services import station_research
 
     frame = station_research.map_frame(day, 'at_07h', 'delivery', internal=internal)
-    # The frame has no coordinate for stations placed by the owner-approved candidates of 10/12; the canal network
+    # The frame has no coordinate for stations placed via approved candidate locations; the canal network
     # does use them (plan 16/12). Coordinates stay on the server.
     catalogue = station_research.snapshot()['stations']
 

@@ -1,4 +1,4 @@
-"""Schema example for the INTERNAL research config `station_entity_config.py` (that file holds owner decisions and
+"""Schema example for the INTERNAL research config `station_entity_config.py` (that file holds reviewed decisions and
 source evidence, so it is not versioned). Copy this file to station_entity_config.py and replace the placeholders.
 
 Members are referenced by stable candidate_id ('<source_key>:<source_station_id>'), never by list position.

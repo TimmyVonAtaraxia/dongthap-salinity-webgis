@@ -1,11 +1,11 @@
-"""Preflight guard for work outside the main checkout (owner decision 01/12/2026, section 2).
+"""Preflight guard for work outside the main checkout (worktree isolation check).
 
 Rules it enforces, each testable:
 
-* No path may resolve into the main checkout D:\\Study\\TLCN. Junctions, symbolic links and ``..`` are
+* No path may resolve into the main checkout <MAIN_REPO>. Junctions, symbolic links and ``..`` are
   resolved first, so an indirect path is refused like a direct one. Sibling worktrees such as
-  D:\\Study\\TLCN-acc are not inside the main checkout.
-* Git commands in a worktree read the shared repository D:\\Study\\TLCN\\.git. That is an indirect
+  <ACCEPTANCE_WORKTREE> are not inside the main checkout.
+* Git commands in a worktree read the shared repository <MAIN_REPO>\\.git. That is an indirect
   dependency on the main checkout, so git is refused inside the two forbidden windows
   08:45-09:45 and 16:45-17:45 (Asia/Ho_Chi_Minh, UTC+7, no daylight saving).
 
@@ -22,7 +22,7 @@ import sys
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
-MAIN_CHECKOUT = Path(r"D:\Study\TLCN")
+MAIN_CHECKOUT = Path(__file__).resolve().parents[2]
 VN_TZ = timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")
 FORBIDDEN_WINDOWS = ((time(8, 45), time(9, 45)), (time(16, 45), time(17, 45)))
 

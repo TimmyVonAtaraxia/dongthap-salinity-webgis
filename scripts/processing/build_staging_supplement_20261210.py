@@ -28,7 +28,7 @@ Rules
   invented: new stations take coordinates only from the Zenodo 23497554 station table or the Nam Măng Thít station table;
   MEKONG points and the app's Mỹ Tho have none and are kept as their own stations.
 - App 'Mỹ Tho' is its own station APP_MYTHO (display name 'Mỹ Tho', app daily max), handled by the common pipeline like any
-  other station; no coordinates or chainage until its position is documented (owner decision 10/12/2026).
+  other station; no coordinates or chainage until its position is documented (documented convention).
 - MEKONG 'Cống Xuân Hòa' stays separate from catalogue Xuân Hòa until its position is verified; overlap is counted
   (linked_station_overlap_days) but never merged.
 - Duplicates are judged per record on (station, parameter, statistic, measuring window, source):
@@ -250,7 +250,7 @@ def app_rows():
                 excluded.append(dict(source=origin, line=line, station_raw=name, day=day, reason='Không có giá trị'))
                 continue
             sid, status = APP_STATIONS[name]
-            # owner decision 10/12/2026: keep Vàm Giồng 0,1 g/L readings, flagged as app-displayed and unverified
+            # keep Vàm Giồng 0,1 g/L readings, flagged as app-displayed and unverified
             unverified = sid == 'VAM_GIONG' and abs(value - 0.1) < 1e-9
             rows.append(base_row(
                 unit=sid, day=day, observation_date=day, observation_time_local='', period_start=f'{day}T00:00', period_end=f'{day}T23:59',

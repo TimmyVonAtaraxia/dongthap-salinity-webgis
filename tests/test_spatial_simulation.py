@@ -76,7 +76,7 @@ class SpatialSimulationTests(unittest.TestCase):
     def assert_gate_advisory(self, gate, expected_state):
         self.assertEqual(gate['simulated_gate_state'], expected_state)
         if expected_state is None:
-            # WP D: no river EC at a gate whose river link is not VERIFIED.
+            # No river EC at a gate whose river link is not VERIFIED.
             self.assertIsNone(gate['simulated_outside_ec_mS_m'])
             self.assertEqual((gate['advisory_code'], gate['advisory_label']), ('NO_ESTIMATE', 'Chưa có ước tính'))
             self.assertEqual(gate['ec_status'], 'NO_ESTIMATE')

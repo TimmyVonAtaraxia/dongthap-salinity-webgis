@@ -13,7 +13,7 @@ import sys
 import numpy as np
 import pandas as pd
 
-SOURCE = Path(r"D:\Study\TLCN")
+SOURCE = Path(__file__).resolve().parents[2]
 WORKTREE = Path(__file__).resolve().parents[2]
 OUT = WORKTREE / "outputs/data_quality/data_readiness_audit"
 PEAKS = ("tidal_peak_am", "tidal_peak_pm")

@@ -24,7 +24,7 @@ DEFAULT_TREND_STATIONS = (
 )
 AVAILABLE_YEARS = ('all', '2026', '2025', '2024', '2023', '2022', '2021')
 TREND_STATISTICS = ('at_07h', 'daily_max', 'bulletin_max', 'app_daily_max')
-# the page offers two kinds only; the notices' max is folded into the two-peak max (owner decision 11/12/2026)
+# the page offers two kinds only; the notices' max is folded into the two-peak max (unified display convention)
 TREND_MENU = ('at_07h', 'daily_max')
 STATISTIC_LABELS = {
     'at_07h': 'Độ mặn 07h',

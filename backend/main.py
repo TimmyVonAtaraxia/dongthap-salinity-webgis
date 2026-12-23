@@ -118,7 +118,7 @@ app.include_router(forecast_issues_router, prefix='/api/v1')
 app.include_router(field_measurements_router, prefix='/api/v1')
 app.include_router(auth_router, prefix='/api/v1')
 app.include_router(models_router, prefix='/api/v1')
-# Acceptance branch only: read-only endpoints over dongthap_gis_acc (WP C, migration 49).
+# Read-only acceptance endpoints over dongthap_gis_acc (migration 49).
 app.include_router(acceptance_router, prefix='/api/v1')
 app.include_router(meteo_etl_router, prefix='/api/v1')
 app.include_router(intake_router, prefix='/api/v1/workspace')

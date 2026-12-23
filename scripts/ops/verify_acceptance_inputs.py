@@ -1,6 +1,6 @@
-"""Check the source data the owner copies into the acceptance worktree (owner decision 01/12/2026, section 1).
+"""Check the source data the owner copies into the acceptance worktree (acceptance input validation).
 
-The script reads only this worktree. It never opens the main checkout D:\\Study\\TLCN.
+The script reads only this worktree. It never opens the main checkout <MAIN_REPO>.
 
 For every item in outputs/acceptance/acceptance_inputs_20261201/required_inputs.csv with action OWNER_COPY it checks:
 

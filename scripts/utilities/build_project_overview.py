@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-EXCLUDE = (".env", ".security", "tmp/", ".claude", ".vscode", "pgpass")
+EXCLUDE = (".env", ".security", "tmp/", ".vscode", "pgpass")
 
 FUNCTIONS = [  # (chức năng, mô tả, [đường dẫn])
     ("Chạy WebGIS chính", "Build giao diện rồi mở FastAPI cổng 8000", ["start.ps1", "run_webgis.py", "backend/main.py"]),
@@ -92,11 +92,11 @@ BENCHMARKS = [
 ]
 
 TASKS = [
-    ("TLCN_DailyEC", "09:00, 17:00", "scripts/prospective/run_cycle.ps1", "D:\\Study\\TLCN", "data/live, data/prospective"),
-    ("TLCN_V4Collect", "09:20, 17:20", "TLCN-v4 scripts/v4/collect_v4.py", "D:\\Study\\TLCN-v4", "TLCN-v4/data/live_v4"),
-    ("TLCN_V4Shadow", "09:30, 17:30", "TLCN-v4 scripts/v4/run_shadow_v4.py", "D:\\Study\\TLCN-v4", "TLCN-v4/data/prospective_v4"),
-    ("TLCN_V5Shadow", "09:40, 17:40", "TLCN-v5 scripts/v5/run_shadow_v5.py", "D:\\Study\\TLCN-v5", "TLCN-v5/data/prospective_v5"),
-    ("TLCN_WeeklySnapshot", "Chủ nhật 20:00", "scripts/prospective/commit_snapshot.ps1", "D:\\Study\\TLCN", "commit trên collectData (không push)"),
+    ("TLCN_DailyEC", "09:00, 17:00", "scripts/prospective/run_cycle.ps1", "<REPO_ROOT>", "data/live, data/prospective"),
+    ("TLCN_V4Collect", "09:20, 17:20", "TLCN-v4 scripts/v4/collect_v4.py", "<REPO_V4>", "TLCN-v4/data/live_v4"),
+    ("TLCN_V4Shadow", "09:30, 17:30", "TLCN-v4 scripts/v4/run_shadow_v4.py", "<REPO_V4>", "TLCN-v4/data/prospective_v4"),
+    ("TLCN_V5Shadow", "09:40, 17:40", "TLCN-v5 scripts/v5/run_shadow_v5.py", "<REPO_V5>", "TLCN-v5/data/prospective_v5"),
+    ("TLCN_WeeklySnapshot", "Chủ nhật 20:00", "scripts/prospective/commit_snapshot.ps1", "<REPO_ROOT>", "commit trên collectData (không push)"),
 ]
 
 FLOWS = [
@@ -111,8 +111,8 @@ FLOWS = [
 
 RUN = [
     ("🟢", "Xem trạng thái tác vụ", "Get-ScheduledTask TLCN* | Get-ScheduledTaskInfo | Format-Table TaskName, LastRunTime, LastTaskResult, NextRunTime"),
-    ("🟡", "Chạy web chính (cổng 8000)", "Set-Location 'D:\\Study\\TLCN'; .\\start.ps1"),
-    ("🟢", "Preflight nghiệm thu (8016)", "Set-Location 'D:\\Study\\TLCN-acc'; $env:ACC_APP_DSN='host=127.0.0.1 port=5432 user=acc_app_reader dbname=dongthap_gis_acc'; .\\.venv\\Scripts\\python.exe scripts\\acc\\serve_8016.py preflight"),
+    ("🟡", "Chạy web chính (cổng 8000)", "Set-Location '<REPO_ROOT>'; .\\start.ps1"),
+    ("🟢", "Preflight nghiệm thu (8016)", "Set-Location '<ACCEPTANCE_WORKTREE>'; $env:ACC_APP_DSN='host=127.0.0.1 port=5432 user=acc_app_reader dbname=dongthap_gis_acc'; .\\.venv\\Scripts\\python.exe scripts\\acc\\serve_8016.py preflight"),
     ("🟢", "Kiểm sổ V2/V4/V5", ".\\.venv\\Scripts\\python.exe -X utf8 scripts\\ops\\verify_issue_logs.py"),
     ("🟢", "Test nhanh", ".\\.venv\\Scripts\\python.exe -m tools check smoke"),
     ("🟢", "Test Node", "node --test tests/*.test.mjs"),
@@ -126,7 +126,7 @@ DOCS = [
     ("docs/DATA_CATALOG.csv", "Danh mục tài sản dữ liệu (cột lifecycle)"), ("docs/DATABASE_GUIDE.md", "CSDL chính và nghiệm thu"),
     ("docs/RESEARCH_GUIDE.md", "Kết quả chính thức và bản đã thay"), ("docs/OPERATIONS_GUIDE.md", "Vận hành, sự cố, sao lưu"),
     ("docs/ARCHIVE_INDEX.md", "Thu hồi, lưu trữ, khôi phục"), ("docs/workspace_inventory.csv", "Kiểm kê thư mục"),
-    ("CLAUDE.md", "Quy tắc khoa học, mô hình"), ("docs/thesis/tong_quan_du_an_2026-12-01.md", "Tổng quan không đường dẫn"),
+    ("docs/thesis/tong_quan_du_an_2026-12-01.md", "Tổng quan không đường dẫn"),
     ("docs/operations/INC-20261201-SCHEDULER-01.md", "Sự cố scheduler đang mở"),
 ]
 
@@ -187,7 +187,7 @@ STATUS = {
 }
 STATUS_LABEL = {"ACTIVE": "hiện hành", "FROZEN": "đóng băng", "RESEARCH": "nghiên cứu", "HISTORY": "lịch sử",
                 "PINNED": "ghim tại chỗ", "STAGING": "chờ xác minh", "OWNER": "chưa theo dõi (chủ dự án)"}
-SKIP_DIRS = {".git", ".venv", ".venv-api", "node_modules", "__pycache__", "tmp", ".claude", ".vscode", ".security",
+SKIP_DIRS = {".git", ".venv", ".venv-api", "node_modules", "__pycache__", "tmp", ".vscode", ".security",
              "dist", ".pytest_cache", ".github"}
 
 # Important data groups: official file, version, module that reads it (checked for existence when the page is built).
@@ -305,8 +305,8 @@ def log_status():
     except Exception as exc:
         return [("—", f"không kiểm được: {type(exc).__name__}", "", "")]
     logs = [("V2", ROOT / "data/prospective/daily_issue_log.csv", ROOT / "data/prospective/log_anchors.csv"),
-            ("V4", Path(r"D:\Study\TLCN-v4\data\prospective_v4\shadow_issue_log.csv"), Path(r"D:\Study\TLCN-v4\data\prospective_v4\log_anchors.csv")),
-            ("V5", Path(r"D:\Study\TLCN-v5\data\prospective_v5\shadow_issue_log.csv"), Path(r"D:\Study\TLCN-v5\data\prospective_v5\log_anchors.csv"))]
+            ("V4", Path("data/prospective_v4/shadow_issue_log.csv"), Path("data/prospective_v4/log_anchors.csv")),
+            ("V5", Path("data/prospective_v5/shadow_issue_log.csv"), Path("data/prospective_v5/log_anchors.csv"))]
     rows = []
     for name, log, anc in logs:
         if not log.exists():
@@ -358,8 +358,8 @@ def main():
                   for k, v in mreg.items()]
     model_rows += [(f"Ngày V2 – {k}", code(v["model_path"].rsplit("/", 1)[0]), html.escape(v.get("model_sha256", "")[:12] + "…"))
                    for k, v in dreg.items()]
-    model_rows += [("Ngày V4 (bóng)", code(r"D:\Study\TLCN-v4\data\prospective_v4\shadow_protocol_v4.json"), "protocol khóa"),
-                   ("Ngày V5 (bóng)", code(r"D:\Study\TLCN-v5\runs\daily_ec_v5_candidates"), "trong 90 tài sản khóa")]
+    model_rows += [("Ngày V4 (bóng)", code("data/prospective_v4/shadow_protocol_v4.json"), "protocol khóa"),
+                   ("Ngày V5 (bóng)", code("runs/daily_ec_v5_candidates"), "trong 90 tài sản khóa")]
     run_rows = [(s, html.escape(t), code(c)) for s, t, c in RUN]
     file_index = json.dumps(files, ensure_ascii=False)
     fn_index = json.dumps([[a, b, ps] for a, b, ps in FUNCTIONS], ensure_ascii=False)
@@ -433,7 +433,7 @@ input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);bor
 <div class="box"><b>Dữ liệu</b><span>{ncat} tài sản</span><div class="sub">đơn vị tài sản (thư mục/tệp), không phải {ncat} bộ quan trắc độc lập</div></div>
 <div class="box"><b>Mã nguồn trong Git</b><span>{nfiles} tệp</span><div class="sub">không gồm dữ liệu lớn bị ignore (FES 11 GB…)</div></div>
 </div>
-<p class="warn">Khung cấm thao tác trong <code>D:\\Study\\TLCN</code>: <b>08:45–09:45 và 16:45–17:45</b> giờ Việt Nam. Bản đồ là nội suy một chiều; màu cống không phải trạng thái đóng/mở thật; hồ sơ cống chỉ rà soát, không phát lệnh.</p>
+<p class="warn">Khung cấm thao tác trong <code><REPO_ROOT></code>: <b>08:45–09:45 và 16:45–17:45</b> giờ Việt Nam. Bản đồ là nội suy một chiều; màu cống không phải trạng thái đóng/mở thật; hồ sơ cống chỉ rà soát, không phát lệnh.</p>
 </section>
 <section id="tim"><h2>Tìm file theo từ khóa hoặc chức năng</h2>
 <input id="q" type="search" placeholder="Ví dụ: interpolation, daily, gate, registry, nội suy, cống…" autocomplete="off">
@@ -445,8 +445,8 @@ input[type=search]{{width:100%;padding:9px 12px;border:1px solid var(--line);bor
 <section id="cay" class="tree"><h2>Cây tệp trong Git</h2><ul>{tree}</ul></section>
 <section id="luong"><h2>Luồng nghiệp vụ</h2><div class="two">{flows}</div><p class="sub">Sơ đồ đầy đủ (Mermaid): <a href="docs/SYSTEM_ARCHITECTURE.md">docs/SYSTEM_ARCHITECTURE.md</a></p></section>
 <section id="he-thong"><h2>Hệ thống chính và nghiệm thu</h2>
-<div class="two"><div class="box"><h4>Chính</h4><ul><li>Thư mục <code>D:\\Study\\TLCN</code>, nhánh <code>collectData</code></li><li>Web cổng 8000 (<code>start.ps1</code>), khởi động khi cần</li><li>CSDL <code>dongthap_gis</code>, migration 00–40; 41 chưa áp dụng</li><li>Lớp ngày đọc CSV (config <code>spatial_daily_strict.json</code>)</li></ul></div>
-<div class="box"><h4>Nghiệm thu</h4><ul><li>Thư mục <code>D:\\Study\\TLCN-acc</code>, nhánh <code>acceptance/wp-cd-20261201</code></li><li>Web cổng 8016 (<code>scripts/acc/serve_8016.py</code>)</li><li>CSDL <code>dongthap_gis_acc</code>, thêm migration 42–50</li><li>Chức năng ở đây <b>chưa</b> triển khai lên hệ thống chính</li></ul></div></div></section>
+<div class="two"><div class="box"><h4>Chính</h4><ul><li>Thư mục <code><REPO_ROOT></code>, nhánh <code>collectData</code></li><li>Web cổng 8000 (<code>start.ps1</code>), khởi động khi cần</li><li>CSDL <code>dongthap_gis</code>, migration 00–40; 41 chưa áp dụng</li><li>Lớp ngày đọc CSV (config <code>spatial_daily_strict.json</code>)</li></ul></div>
+<div class="box"><h4>Nghiệm thu</h4><ul><li>Thư mục <code><ACCEPTANCE_WORKTREE></code>, nhánh <code>acceptance</code></li><li>Web cổng 8016 (<code>scripts/acc/serve_8016.py</code>)</li><li>CSDL <code>dongthap_gis_acc</code>, thêm migration 42–50</li><li>Chức năng ở đây <b>chưa</b> triển khai lên hệ thống chính</li></ul></div></div></section>
 <section id="csdl"><h2>CSDL <code>dongthap_gis</code> (catalog chỉ đọc 01/12/2026)</h2>{schemas}<p class="sub">Chi tiết: <a href="docs/DATABASE_GUIDE.md">DATABASE_GUIDE.md</a></p></section>
 <section id="du-lieu"><h2>Data Catalog và Source of Truth</h2><p class="sub">Xem bản nào là gốc: <a href="docs/SOURCE_OF_TRUTH.md">SOURCE_OF_TRUTH.md</a>. CSV đầy đủ (37 cột, gồm <code>lifecycle</code> và <code>quality_flag</code>): <a href="docs/DATA_CATALOG.csv">DATA_CATALOG.csv</a>. "Số quan trắc" chỉ ghi khi đã xác minh tệp quan trắc chính.</p>
 <input id="cq" type="search" placeholder="Lọc catalog…" autocomplete="off">{catalog}</section>

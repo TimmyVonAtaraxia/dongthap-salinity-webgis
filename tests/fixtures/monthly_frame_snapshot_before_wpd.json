@@ -1,5 +1,5 @@
 {
- "created_by": "tests/test_spatial_daily_strict.py snapshot, generated from collectData 76178f8 code BEFORE WP D changes",
+ "created_by": "tests/test_spatial_daily_strict.py snapshot, generated before strict daily layer changes",
  "months": {
   "2016-03": {
    "assumptions_sha256": "8c7dbd5f2144848f9448c4262676649eace86c1480b9eebd4c253495c53251bd",

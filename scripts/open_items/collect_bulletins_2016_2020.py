@@ -25,7 +25,7 @@ from bs4 import BeautifulSoup
 from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parents[2]
-MAIN_REPO = Path(r"D:\Study\TLCN")
+MAIN_REPO = Path(__file__).resolve().parents[2]
 NORMALIZER_PATH = MAIN_REPO / "scripts/normalize_tiengiang_dry_bulletins_20261129.py"
 if not NORMALIZER_PATH.exists():
     NORMALIZER_PATH = ROOT / "scripts/normalize_tiengiang_dry_bulletins_20261129.py"

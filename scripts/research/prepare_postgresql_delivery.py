@@ -1,7 +1,7 @@
 """Offline loader preparation. No DSN, no connection, no SQL execution.
 
 Produces a deterministic load plan, checksums, row accounting and duplicate-key audit.
-Actual DML must follow the owner-approved physical-schema audit; this script cannot apply it.
+Actual DML must follow the approved physical-schema audit; this script cannot apply it.
 """
 import csv
 import gzip
@@ -56,7 +56,7 @@ def main():
         source_row_counts=dict(sorted(sources.items())), natural_key_columns=key_columns,
         observation_rows=len(observations), unique_audit_keys=len(keys), duplicate_groups=duplicate_groups,
         mapping=mapping, driver_series=[{k: s.get(k) for k in ['id','source','licence','file','rows','first','last','rights_class']} for s in drivers],
-        required_before_apply=['Owner-approved connection and physical schema capture', 'Canonical station/alias crosswalk reviewed',
+        required_before_apply=['Approved connection and physical schema capture', 'Canonical station/alias crosswalk reviewed',
             'Original source_file/source_row provenance reconciled', 'Publication and available_at metadata mapped',
             'Backup restored in disposable database and loader rerun inserts zero rows', 'Specific migration/DML approval'])
     encoded = json.dumps(plan, ensure_ascii=False, sort_keys=True, indent=2).encode('utf-8')

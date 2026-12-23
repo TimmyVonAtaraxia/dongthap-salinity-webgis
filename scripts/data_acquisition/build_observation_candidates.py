@@ -27,7 +27,7 @@ import station_entity_model as m  # noqa: E402
 
 ROOT, R5 = m.ROOT, m.R5
 OUT = R5 / 'observations_candidate.csv'
-CONV = 0.0064  # owner-approved reporting conversion used by ec_unified (g/L = 0.0064 x EC mS/m): reference only
+CONV = 0.0064  # reporting conversion used by ec_unified (g/L = 0.0064 x EC mS/m): reference only
 
 BRANCH_MAP = {'Sông Tiền': 'Sông Tiền', 'Tien': 'Sông Tiền', 'Sông Tiền?': 'Sông Tiền', 'Sông Tiền (Năm Thôn)': 'Sông Tiền',
               'Sông Tiền (tên trạm)': 'Sông Tiền', 'Cửa Tiểu': 'Cửa Tiểu', 'Cửa Đại': 'Cửa Đại', 'Cua Dai': 'Cửa Đại',

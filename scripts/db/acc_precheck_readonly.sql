@@ -3,7 +3,7 @@
 -- Run it once per database, with the role that will run the step:
 --   psql -X -w -d dongthap_gis     -f scripts\db\acc_precheck_readonly.sql   (before pg_dump)
 --   psql -X -w -d dongthap_gis_acc -f scripts\db\acc_precheck_readonly.sql   (before migrations / loader)
--- -w: never prompt; the password comes from the owner's pgpass file. Use -W instead to be prompted.
+-- -w: never prompt; the password comes from the configured pgpass file. Use -W instead to be prompted.
 \set ON_ERROR_STOP on
 \pset pager off
 BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY;

@@ -1,4 +1,4 @@
-// Irrigation structures in three verification groups. Colour follows owner decisions only, never a research score.
+// Irrigation structures in three verification groups. Colour follows reviewed decisions only, never a research score.
 import Feature from 'ol/Feature.js';
 import Point from 'ol/geom/Point.js';
 import VectorLayer from 'ol/layer/Vector.js';

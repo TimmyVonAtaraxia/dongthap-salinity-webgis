@@ -1,5 +1,5 @@
 -- Migration 50 (acceptance database only): owner route decisions for research members on a parallel
--- branch (route_decision_20261201, owner decision 01/12/2026 section 3).
+-- branch (route_decision_20261201).
 --
 -- Until 49, resolved_route_code came from MAIN route membership only, so a station on a braid channel
 -- (Cau Truong Chinh Tri, GRIT 330065466) could never anchor a daily layer. From 50 on:

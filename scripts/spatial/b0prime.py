@@ -4,7 +4,7 @@ Versions (protocol outputs/spatial/spatial_b0prime_20261201/protocol.json, commi
   TOPOLOGY - the 11 B0 stations and coordinates, route rule; exploratory (includes REJECTED Hoa Dinh).
   CLEAN    - TOPOLOGY minus stations whose current coordinate is REJECTED (HOA_DINH; XUAN_HOA is not in the set).
 B0 itself is not modified. Reads the same frozen inputs as B0; writes only outputs/spatial/spatial_b0prime_20261201/.
-  D:\\Study\\TLCN\\.venv\\Scripts\\python.exe -I scripts/spatial/b0prime.py
+  .venv\Scripts\python.exe -I scripts/spatial/b0prime.py
 """
 from __future__ import annotations
 

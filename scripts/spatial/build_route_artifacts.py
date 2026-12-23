@@ -1,7 +1,7 @@
 """Build committed GRIT route artifacts for the strict daily map (offline tool, never run per request).
 
 Reads the GRIT v1.0 lower-Mekong subset GPKG with sqlite3 (no GIS libraries), builds the routes defined in
-D:\\Study\\TLCN-spatial\\scripts\\spatial\\routes.py (shortest undirected GRIT path from a coastal outlet node to
+scripts/spatial/routes.py (shortest undirected GRIT path from a coastal outlet node to
 the upstream node of the line on which My Thuan snaps), and writes:
 
   data/spatial/river_network/routes_v1/network_lines.geojson  every GRIT line of the subset (needed to snap a point to its
@@ -35,7 +35,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components, dijkstra
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_GPKG = Path(r'D:\Study\TLCN\outputs\spatial\grit_delta_network_20261029\grit_lower_mekong_subset.gpkg')
+DEFAULT_GPKG = Path(__file__).resolve().parents[2] / 'outputs/spatial/grit_delta_network_20261029/grit_lower_mekong_subset.gpkg'
 DEFAULT_OUT = ROOT / 'data/spatial/river_network/routes_v1'
 VERSION = 'GRIT_ROUTES_V1_20261201'
 ROUTES = {'CUA_TIEU': 330013181, 'CUA_DAI': 330069160}

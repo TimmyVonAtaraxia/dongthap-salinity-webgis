@@ -511,7 +511,7 @@ def main():
         decisions[i]['current_lat'] == '', DECISION_ORDER[decisions[i]['proposed_decision']],
         -decisions[i]['score'], decisions[i]['gate_id']))
     decisions = [decisions[i] for i in order]
-    # Owner decision needed: anything with a coordinate (approve, add, resolve conflict, reject) or an identity hold.
+    # Manual review needed: anything with a coordinate (approve, add, resolve conflict, reject) or an identity hold.
     priority = [d for d in decisions if d['current_lat'] != '' or d['proposed_decision'] != 'KEEP_PENDING']
 
     def write(name, rows):
@@ -524,7 +524,7 @@ def main():
     if existing.exists():
         with existing.open(encoding='utf-8-sig', newline='') as handle:
             if any(r.get('owner_decision', '').strip() for r in csv.DictReader(handle)):
-                raise SystemExit('gate_review_decisions.csv already holds owner decisions; not overwriting.')
+                raise SystemExit('gate_review_decisions.csv already holds reviewed decisions; not overwriting.')
     write('gate_review_decisions.csv', decisions)
     write('gate_review_priority.csv', priority)
     write('gate_evidence_register.csv', register)

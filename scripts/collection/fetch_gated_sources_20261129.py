@@ -174,7 +174,7 @@ def save_manifest(folder: Path, manifest: dict) -> None:
 
 def new_manifest(source: str) -> dict:
     return {"source_id": FOLDERS[source], "source_url": SOURCES[source], "license": LICENSES[source],
-            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex",
+            "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
             "files": [], "errors": [], "coverage": {}, "time_zone": "Asia/Ho_Chi_Minh",
             "available_at": "unknown", "unit_evidence": "Native NetCDF metadata",
             "source_rows": 0, "normalized_rows": 0, "source_example_rows": []}

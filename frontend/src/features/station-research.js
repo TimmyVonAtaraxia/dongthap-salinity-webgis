@@ -18,7 +18,7 @@ import { streakPieces, STREAK_LEGEND } from './station-streaks.js';
 // Research station catalogue on the observation map: positions, rights-checked history, survey, gauge and model points.
 // Marker shapes never mix: circle = salinity station, diamond = survey campaign point, triangle = gauge, square = model cell.
 const QUALITY = { VERIFIED: ['#0f4c5c', '#fff'], APPROXIMATE: ['#0d9488', '#fff'], PENDING: ['#fff', '#b45309'] };
-// DISPLAY_ONLY: owner-approved display position (market, commune centre, office), never the measuring point.
+// DISPLAY_ONLY: approved display position (market, commune centre, office), never the measuring point.
 // Hollow grey dashed ring; drawn from `display_location`, which no distance, chainage or interpolation code reads.
 const displayOnlyStyle = () => new Style({ image: new Circle({ radius: 5.5, fill: new Fill({ color: 'rgba(255,255,255,0.15)' }), stroke: new Stroke({ color: '#64748b', width: 2, lineDash: [2, 3] }) }) });
 const stationStyle = quality => {

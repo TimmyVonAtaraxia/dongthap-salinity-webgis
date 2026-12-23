@@ -1,6 +1,6 @@
 """Build the versioned research snapshot for the station catalogue and the Expanded interpolation layer.
 
-Owner decision 04/12/2026: for RESEARCH use, VERIFIED, APPROXIMATE and reasonably founded PENDING coordinates and
+For RESEARCH use, VERIFIED, APPROXIMATE and reasonably founded PENDING coordinates and
 PROVISIONAL river links may be used. This does not verify anything: every original quality flag is kept. REJECTED
 coordinates are never used. station_location_v5 and every locked asset are read only.
 

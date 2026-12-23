@@ -56,7 +56,7 @@ Hệ thống WebGIS phục vụ theo dõi độ mặn thực đo, dự báo xu t
 .
 ├── backend/                  # FastAPI: api/, auth/, domain/, repositories/, services/, schemas.py, security.py
 ├── frontend/                 # Ứng dụng WebGIS Vite + OpenLayers (index/workspace/station/research.html, src/, public/)
-├── sql/                      # 61 script khởi tạo & migration PostgreSQL/PostGIS, RLS, Audit Log (00 → 58)
+├── sql/                      # 60 script khởi tạo & migration PostgreSQL/PostGIS, RLS, Audit Log (00 → 58)
 ├── scripts/                  # Pipeline dữ liệu, migration CSDL, ETL khí tượng, huấn luyện/đánh giá mô hình, vận hành
 ├── tools/                    # CLI tiện ích (khởi tạo bảo mật, kiểm thử nhanh, huấn luyện, xử lý dữ liệu)
 ├── config/                   # Cấu hình định tuyến không gian, registry và thông số pipeline (JSON/YAML)

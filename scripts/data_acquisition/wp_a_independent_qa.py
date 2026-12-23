@@ -1,4 +1,4 @@
-"""WP-A (Round "DATA ACCEPTANCE") — independent QA pass over round4-5 outputs.
+"""Independent QA pass over data acquisition outputs.
 
 Deliberately re-derives each check from RAW inputs with fresh code, instead of
 re-running the script that produced the artifact under review. Where a fresh

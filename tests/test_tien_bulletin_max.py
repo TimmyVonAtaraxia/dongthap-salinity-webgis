@@ -73,7 +73,7 @@ class BulletinMaxSeries(unittest.TestCase):
         self.assertIn('Thông báo mặn', mar['obs_max_source'])
 
     def test_two_peak_max_includes_notice_max(self):
-        # owner decision 11/12/2026: the menu has 07h and two-peak max; the notices' max sits inside the two-peak max
+        # The menu has 07h and two-peak max; the notices' max sits inside the two-peak max
         self.assertEqual([s['id'] for s in tien.monthly_trends(True, '2024', 'daily_max')['available_statistics']], ['at_07h', 'daily_max'])
         notices, _ = station_page._salinity_days('HOADINH', True, 'bulletin_max', 'value_native')
         peaks, _ = station_page._salinity_days('HOADINH', True, 'daily_max', 'value_native')

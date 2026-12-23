@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXTRA_ROOTS = {"TLCN-v4": Path(r"D:\Study\TLCN-v4"), "TLCN-v5": Path(r"D:\Study\TLCN-v5")}
+EXTRA_ROOTS = {"TLCN-v4": Path(__file__).resolve().parents[3] / "TLCN-v4", "TLCN-v5": Path(__file__).resolve().parents[3] / "TLCN-v5"}
 NA, NV, UNK, VER = "NOT_APPLICABLE", "NOT_VERIFIED", "UNKNOWN", "VERIFIED"
 
 # (prefix, kind, status, role). kind: raw_observation | derived_observation | simulated | forecast |
@@ -38,7 +38,7 @@ NA, NV, UNK, VER = "NOT_APPLICABLE", "NOT_VERIFIED", "UNKNOWN", "VERIFIED"
 RULES = [
     ("data/derived/ec_unified_20261129", "derived_observation", "FROZEN_SERVING", "Bộ EC hợp nhất phục vụ dự báo ngày và bản đồ ngày"),
     ("data/derived/ec_unified_20261130", "derived_observation", "RESEARCH", "Bộ EC hợp nhất bản nghiên cứu 30/11"),
-    ("data/derived/ec_peak_events_20261201", "derived_observation", "ACCEPTANCE", "Sự kiện đỉnh triều, lần xuất hiện, bản sửa, nhãn ngày đã sửa (WP C)"),
+    ("data/derived/ec_peak_events_20261201", "derived_observation", "ACCEPTANCE", "Sự kiện đỉnh triều, lần xuất hiện, bản sửa, nhãn ngày đã sửa (acceptance)"),
     ("data/live", "live_store", "LIVE_APPEND", "Kho dữ liệu sống mùa 2026-27"),
     ("data/archive/prospective_v3", "protocol", "SUPERSEDED", "Bản nháp protocol chạy bóng V3 (chưa từng đăng ký scheduler)"),
     ("data/prospective", "issue_log", "LIVE_APPEND", "Sổ phát hành V2, neo hash, điểm chấm, log chu kỳ"),
@@ -161,7 +161,7 @@ KNOWN = {
     "TLCN-v4:data/live_v4": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
     "TLCN-v5:data/prospective_v5": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES (V5 shadow log)"),
     "TLCN-v5:runs/daily_ec_v5_candidates": dict(runtime_dependency="YES (scheduler)", source_of_truth="YES"),
-    # Private research data collected 02/12/2026 (owner decision "GTSM, bathymetry & hydrological data"). Never committed.
+    # Private research data collected 02/12/2026 (GTSM, bathymetry & hydrological data). Never committed.
     "data/raw/terrain/riverbed_bathymetry_hull_vasilopoulos_2018_20261202": dict(
         canonical_path="data/raw/terrain/riverbed_bathymetry_hull_vasilopoulos_2018_20261202/extracted/VMD_Channel_BedLevels_2018/VMD_Channel_BedLevels_2018.shp",
         observation_row_count=559577, parameter="channel bed elevation Z_HonDau_m", unit="m (Hon Dau MSL, negative below)",
@@ -181,7 +181,7 @@ KNOWN = {
         redistribution_status="CC-BY-4.0 on CDS; NetCDF says Copernicus Products License (discrepancy unresolved); kept PRIVATE",
         notes="Reanalysis, never an issue-time feature. NaN kept: 70 TWL (2021-2024), 47 TWL and 92 surge (2016, 2018; fill-value collision). Time axis differs by period (int64 hours since vs float64 seconds since 1900) but UTC for both; GTSM and Hull read as UTC+7 agree at lag 0 (FES too), the repository UHSLC runs 1 h early against them. Supersedes gtsm_cuatieu_20261129 (DEFERRED, no data)."),
     "data/raw/oceanography/gtsm_cuatieu_20261129": dict(
-        notes="DEFERRED record of 29/11/2026 (no data). Superseded by gtsm_reanalysis_v3_mouths_20261202 (owner decision 02/12/2026)."),
+        notes="DEFERRED record of 29/11/2026 (no data). Superseded by gtsm_reanalysis_v3_mouths_20261202 (02/12/2026)."),
     "data/raw/terrain/riverbed_bathymetry_20261129": dict(
         notes="Search inventory of 29/11/2026 (no points). Superseded by riverbed_bathymetry_hull_vasilopoulos_2018_20261202 and riverbed_bathymetry_surveys_20261202."),
     "data/raw/terrain/riverbed_bathymetry_surveys_20261202": dict(
@@ -202,13 +202,13 @@ KNOWN = {
         canonical_path="data/raw/hydrology/hydro_explorer_results_20261202/manifest.json", observation_row_count="NOT_APPLICABLE",
         parameter="derived result tables (harmonics, ranges, discharge relation audit, coverage matrices)", unit="mixed (m, h, ratio, counts)", temporal_resolution="year / season tables",
         aggregation_type="derived", time_start="2016", time_end="2018", coordinate_status="NOT_APPLICABLE",
-        producer="Claude (analysis 02/12/2026, scripts in outputs/data_acquisition_20261202_private and scripts/hydro)", runtime_dependency="YES (web: /api/v1/hydro, server-side only)",
+        producer="analysis pipeline (02/12/2026, scripts in outputs/data_acquisition_20261202_private and scripts/hydro)", runtime_dependency="YES (web: /api/v1/hydro, server-side only)",
         version="20261202", source_of_truth="NO (copies of analysis outputs; rebuild with scripts/hydro/build_explorer_results_store.py)", redistribution_status="PRIVATE (derived from Hull CC BY-NC-SA 4.0, Copernicus, FES2022b, MRC)",
         notes="Read by the hydrology explorer after sha256 check against its manifest. The yearly coverage tables were corrected on 02/12/2026 (GTSM 2016/2018 had been missing from the GTSM column); see coverage_tables_correction.json."),
     "outputs/thesis/figures": dict(
         canonical_path="outputs/thesis/figures/FIGURE_INDEX.html", observation_row_count="NOT_APPLICABLE", parameter="thesis figure library (35 figures, PNG/PDF/SVG, captions)", unit="NOT_APPLICABLE",
         temporal_resolution="NOT_APPLICABLE", aggregation_type="NOT_APPLICABLE", time_start="NOT_APPLICABLE", time_end="NOT_APPLICABLE", coordinate_status="NOT_APPLICABLE",
-        producer="Claude (scripts/figures)", runtime_dependency="NO", version="20261202", source_of_truth="NO (regenerate with scripts/figures/build_all.py)", redistribution_status="PRIVATE (default; derived from restricted sources)",
+        producer="scripts/figures", runtime_dependency="NO", version="20261202", source_of_truth="NO (regenerate with scripts/figures/build_all.py)", redistribution_status="PRIVATE (default; derived from restricted sources)",
         notes="Git-ignored. Figures from Hull, GTSM, FES, MRC data carry their licence limits; see publication_status in figure_catalog.csv."),
     "data/raw/hydrology/hull_vmd_waterlevel_2016_2018_20261202": dict(
         canonical_path="data/raw/hydrology/hull_vmd_waterlevel_2016_2018_20261202/derived/waterlevel_long.csv.gz", observation_row_count=139744,

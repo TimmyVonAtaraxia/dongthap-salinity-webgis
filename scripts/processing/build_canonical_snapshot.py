@@ -4,7 +4,7 @@ Compiles offline into ``data/derived/station_research_canonical/``:
 1. Locked research base snapshot (``data/derived/station_research_v2_20261204``)
 2. Canonical native-unit warehouse (``data/derived/ec_unified_20261210``)
 3. Non-salinity app context from ``data/derived/staging_supplement_20261210``
-4. Owner-approved coordinate overlays from ``data/metadata/stations/station_coordinate_candidates_20261210``
+4. Approved coordinate overlays from ``data/metadata/stations/station_coordinate_candidates_20261210``
 
 Preserves every original quality flag, rights_class, and base_meta so ``station_research.snapshot()``
 loads one pre-compiled bundle while ``station_research.base_snapshot()`` reconstructs the locked

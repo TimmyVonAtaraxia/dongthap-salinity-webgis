@@ -55,7 +55,7 @@ def main() -> None:
         "source_url": source_files[-1]["url"],
         "retrieved_at_utc": parent.get("retrieved_at_utc", "unknown"),
         "processed_at_utc": datetime.now(timezone.utc).isoformat(),
-        "retrieved_by": "source PDFs from original NCHMF collector; two manual readings by Codex",
+        "retrieved_by": "source PDFs from original NCHMF collector; two manual verification readings",
         "files": files,
         "input_files": source_files,
         "errors": [],

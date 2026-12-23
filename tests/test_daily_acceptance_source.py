@@ -1,4 +1,4 @@
-"""WP C+D integration: data source switch and label rule of the strict daily layer (no database needed).
+"""Acceptance integration: data source switch and label rule of the strict daily layer (no database needed).
 
 Written before the implementation (TDD). Database-backed cases are in tests/test_db_daily_acceptance.py.
 """

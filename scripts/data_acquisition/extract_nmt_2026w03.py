@@ -91,7 +91,7 @@ def main():
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-    manifest = {'source_id': 'nammangthit_bulletin_2026_w03', 'source_url': URL, 'retrieved_by': 'Claude Code at project owner request', 'sha256': sha, 'bytes': PDF.stat().st_size,
+    manifest = {'source_id': 'nammangthit_bulletin_2026_w03', 'source_url': URL, 'retrieved_by': 'automated collection script', 'sha256': sha, 'bytes': PDF.stat().st_size,
                 'license': 'public page; redistribution terms unknown (Viện Quy hoạch Thủy lợi miền Nam / Trung tâm Quy hoạch và Điều tra TNN quốc gia)', 'status': 'STAGING_NOT_INTEGRATED',
                 'rows': len(obs), 'salinity_recheck_mismatch': mismatch, 'datum_statement': 'none in document; read as UTM-like CM 105E k0 0.9996 (see script header)'}
     (D / 'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding='utf-8')

@@ -1,4 +1,4 @@
-"""Tests for the independent acceptance database (WP C).
+"""Tests for the independent acceptance database.
 
 Unit tests run without PostgreSQL. Database tests run only when ACC_DB_DSN points to a
 database named dongthap_gis_acc with migrations 42-44 applied; they work inside a
@@ -609,7 +609,7 @@ class DatabaseTests(unittest.TestCase):
 
 
 class V3ContractTests(unittest.TestCase):
-    """The real station_location_v3 file (owner decision vocabulary) must parse with no invalid row."""
+    """The real station_location_v3 file (reviewed vocabulary) must parse with no invalid row."""
     REAL = Path(__file__).resolve().parents[1] / "data/archive/metadata/station_location_v3_20261201/station_location_v3.csv"
 
     def test_v3_vocabulary_is_normalised(self):

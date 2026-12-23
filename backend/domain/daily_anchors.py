@@ -1,6 +1,6 @@
 """Strict daily observation layer: typed station values, location policy, GRIT routes and route interpolation.
 
-Rules (owner decisions, WP D 01/12/2026):
+Anchor selection rules:
 - anchors share the same date, the same observation type and the same route; types are never mixed;
 - one distance system per route: km from the route's coastal outlet along the GRIT path;
 - no monthly anchor, no estuary boundary, no value outside the first..last anchor of a route;
@@ -165,8 +165,8 @@ def read_station_locations(path):
 
 def location_policy_tier(row):
     """'STRICT', 'RESEARCH' or None for one location row (independent of scope)."""
-    # Owner decision 01/12: STRICT needs a VERIFIED coordinate AND a VERIFIED river link; RESEARCH accepts a
-    # VERIFIED or owner-approved APPROXIMATE coordinate with a VERIFIED or PROVISIONAL link (never REJECTED/NONE).
+    # STRICT needs a VERIFIED coordinate AND a VERIFIED river link; RESEARCH accepts a
+    # VERIFIED or approved APPROXIMATE coordinate with a VERIFIED or PROVISIONAL link (never REJECTED/NONE).
     if (row.get('coordinate') is None or row['review_state'] != 'OWNER_APPROVED'
             or row['link_status'] not in ('VERIFIED', 'PROVISIONAL')):
         return None

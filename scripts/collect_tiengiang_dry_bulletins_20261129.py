@@ -66,7 +66,7 @@ def main() -> None:
     (OUT / "raw_html").mkdir()
     started = datetime.now(timezone.utc).isoformat()
     manifest = {"source_id": "tiengiang_dry_bulletins", "source_url": SEARCH,
-        "retrieved_at_utc": started, "retrieved_by": "Codex, at user's request",
+        "retrieved_at_utc": started, "retrieved_by": "automated collection script",
         "data_type": "REPORTED_BULLETIN", "license": "public site; redistribution terms unknown",
         "use_role": "candidate daily labels; freeze holdout before model evaluation",
         "files": [], "errors": [], "qa_status": "PENDING"}

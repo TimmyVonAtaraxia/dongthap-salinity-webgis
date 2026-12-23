@@ -5,7 +5,7 @@ import { Stroke, Style } from 'ol/style.js';
 import { ecWarningLevel } from './gated-waterways.js';
 import { formatWater, ecRiverColor } from '../shared/simulation-display.js';
 
-// Strict daily observation layer (WP D): one observation type, one route, values only between
+// Strict daily observation layer: one observation type, one route, values only between
 // two anchors of the same day. Null pieces are drawn as dashed "no data" lines, never coloured.
 export const OBSERVATION_TYPE_OPTIONS = [
   { value: 'daily_max_2peaks', label: 'Cao nhất trong ngày' },

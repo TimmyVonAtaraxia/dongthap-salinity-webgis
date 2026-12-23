@@ -1,7 +1,7 @@
 """Read-only anchor endpoints for the acceptance database (acceptance branch only).
 
 Registered in backend/main.py under /api/v1 on the acceptance branch. /acceptance/anchors keeps the
-views of migration 44 (WP C); /acceptance/daily-anchors reads v_daily_anchor_v4 (migration 49: research_use,
+views of migration 44; /acceptance/daily-anchors reads v_daily_anchor_v4 (migration 49: research_use,
 resolved route, daily types only). The connection must point to dongthap_gis_acc with the reader role;
 the connection comes from WEBGIS_ACC_DSN only (no fallback to PG* variables).
 """

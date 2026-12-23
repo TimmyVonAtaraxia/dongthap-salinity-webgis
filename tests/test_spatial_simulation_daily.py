@@ -30,7 +30,7 @@ class DailySpatialSimulationTests(unittest.TestCase):
             self.assertEqual(simulation._anchors(month)[0][-1], (175, 1300))
 
     def test_daily_anchor_uses_one_type_and_route_km(self):
-        # WP D: the 2026-02-10 Vam Kenh anchor is the daily max of the two tidal peaks only, on GRIT route km.
+        # The 2026-02-10 Vam Kenh anchor is the daily max of the two tidal peaks only, on GRIT route km.
         day = "2026-02-10"
         frame = simulation.simulation_daily_frame(day, observation_type="daily_max_2peaks", anchor_policy="STRICT")
         route = next(r for r in frame["routes"] if r["route_id"] == "CUA_TIEU")

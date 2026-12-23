@@ -3,8 +3,8 @@
 Protocol: outputs/spatial/spatial_b0_20261201/protocol.json, committed before any prediction is computed.
 Reads (read-only): data/derived/ec_unified_20261129/ec_unified.csv, data/metadata/station_master_v2.csv,
 the GRIT GPKG in the main checkout and, for the APP comparator only, the running backend code of the main
-checkout (D:\\Study\\TLCN) in postgres mode through the read-only role. Writes only outputs/spatial/spatial_b0_20261201/.
-  D:\\Study\\TLCN\\.venv\\Scripts\\python.exe -I scripts/spatial/b0_benchmark.py
+checkout (<REPO_ROOT>) in postgres mode through the read-only role. Writes only outputs/spatial/spatial_b0_20261201/.
+  .venv\Scripts\python.exe -I scripts/spatial/b0_benchmark.py
 """
 from __future__ import annotations
 

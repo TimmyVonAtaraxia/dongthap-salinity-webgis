@@ -137,7 +137,7 @@ def main() -> None:
     else:
         folder.mkdir(parents=True, exist_ok=False)
     manifest = {"source_id": FOLDERS[source], "source_url": MRC if source == "vamkenh" else WEATHER,
-                "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex",
+                "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
                 "files": [], "errors": [], "available_at": "unknown", "time_zone": "Asia/Ho_Chi_Minh",
                 "license": "unknown", "unit_evidence": None, "source_rows": 0, "normalized_rows": 0,
                 "source_example_rows": [], "coverage": {}}

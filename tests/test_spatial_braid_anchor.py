@@ -1,4 +1,4 @@
-"""Cau Truong Chinh Tri on the parallel branch of the My Tho braid (owner decision 01/12/2026, section 3).
+"""Cau Truong Chinh Tri on the parallel branch of the My Tho braid (parallel-branch anchor rule).
 
 The station is a research route member through route_decision_20261201. Interpolation may use it only along
 the connected path: through the confluence to the shared route downstream, or through the bifurcation

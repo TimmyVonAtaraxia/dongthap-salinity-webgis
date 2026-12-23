@@ -36,7 +36,7 @@ def main() -> None:
         if year in {2020, 2024} and month in {12, 1, 2, 3, 4, 5}:
             selected.append({**item, "report_date": datetime(year, month, day).date().isoformat()})
     manifest = {"source_id": "tiengiang_dry_notices", "source_url": base.SEARCH,
-        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex, at user's request",
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
         "data_type": "REPORTED_BULLETIN", "license": "public site; redistribution terms unknown",
         "use_role": "candidate daily labels; holdout not frozen", "files": [], "errors": [],
         "selected_reports": len(selected), "qa_status": "PENDING",

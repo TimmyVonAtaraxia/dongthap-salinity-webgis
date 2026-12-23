@@ -1,4 +1,4 @@
--- Pipeline extension required by the execution prompt.
+-- Pipeline schema extension.
 -- This migration is idempotent and does not modify raw observations.
 -- Review against the live schema before applying; this repository has no DB
 -- connection credentials and therefore cannot prove that the migration ran.

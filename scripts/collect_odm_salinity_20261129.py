@@ -40,7 +40,7 @@ def main() -> None:
     else:
         OUT.mkdir(parents=True)
     manifest = {"source_id": "odm_salinity", "source_url": SEARCH,
-        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "Codex, at user's request",
+        "retrieved_at_utc": datetime.now(timezone.utc).isoformat(), "retrieved_by": "automated collection script",
         "data_type": "REPORTED_BULLETIN", "files": [], "errors": [], "qa_status": "PENDING",
         "available_at": "unknown", "time_zone": "date_only",
         "use_role": "reported period maxima; not instantaneous station measurements"}

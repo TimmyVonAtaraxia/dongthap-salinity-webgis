@@ -5,7 +5,7 @@ each source row stays its own row; a `canonical_group` column links rows that pl
 same physical place by normalized name, but the coordinate/chainage fields are kept per-source so a
 conflict stays visible. Derived chainage is kept in its own column, never promoted over a source's own
 value, and `verification_status` is never raised above PROVISIONAL by this script - verification is a
-human/owner decision informed by this table, not an automated one.
+human review informed by this table, not an automated one.
 """
 import csv
 import math

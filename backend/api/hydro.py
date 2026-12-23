@@ -1,4 +1,4 @@
-"""Read-only research hydrology (public-first, owner decision of 2026-12-04).
+"""Read-only research hydrology (public-first).
 
 Charts and derived statistics of sources whose licences allow it (Hull CC BY-NC-SA, PANGAEA CC BY, GTSM, FES derived
 values, GRIT CC BY-NC) are open to anonymous visitors. Bulletin salinity inside the linked day view stays with staff, and
