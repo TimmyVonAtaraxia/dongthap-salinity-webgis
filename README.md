@@ -61,9 +61,8 @@ Hệ thống WebGIS phục vụ theo dõi độ mặn thực đo, dự báo xu t
 ├── tools/                    # CLI tiện ích (khởi tạo bảo mật, kiểm thử nhanh, huấn luyện, xử lý dữ liệu)
 ├── config/                   # Cấu hình định tuyến không gian, registry và thông số pipeline (JSON/YAML)
 ├── tests/                    # Kiểm thử đơn vị & tích hợp (Python unittest và Node.js test runner)
-├── .github/workflows/ci.yml  # Workflow CI kiểm tra frontend, backend và Docker build
+├── .github/workflows/ci.yml  # Workflow CI kiểm tra frontend và backend
 ├── .env.example              # Mẫu biến môi trường (không chứa mật khẩu thật)
-├── Dockerfile                # Cấu hình đóng gói container (chế độ PostgreSQL)
 ├── requirements-prototype.txt
 ├── requirements-forecast-multivariate.txt
 ├── requirements-dev.txt
