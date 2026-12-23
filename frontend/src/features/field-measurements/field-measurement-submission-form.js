@@ -45,7 +45,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
     if (hasPosition(gate)) {
       applyCoords(gate.lat, gate.lon, `Vị trí ${gate.name}`);
       filled = [controls.latitude.value, controls.longitude.value];
-    } else locMsg.textContent = `${gate.name} chưa có tọa độ trong hệ thống. Hãy bấm trên bản đồ hoặc lấy vị trí GPS.`;
+    } else locMsg.textContent = `Đã chọn ${gate.name}. Hãy bấm trên bản đồ, dán link Google Maps hoặc lấy vị trí GPS để ghim điểm đo.`;
   } });
   form.append(structure.element);
   field('observed_at', 'Thời điểm đo (GMT+7)', 'datetime-local');
@@ -215,6 +215,7 @@ export function createFieldMeasurementSubmissionForm(host, onSubmitted = () => {
   return () => {
     window.removeEventListener('workspace:field-point-selected', selected);
     window.removeEventListener('workspace:viewchange', onViewChange);
+    structure.destroy?.();
     pickerMap.destroy();
   };
 }
