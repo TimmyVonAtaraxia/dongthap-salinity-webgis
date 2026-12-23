@@ -8,6 +8,7 @@
 .venv-api/
 venv/
 ENV/
+
 # Generated dependencies, build and caches
 node_modules/
 frontend/dist/
@@ -31,6 +32,9 @@ playwright-report/
 blob-report/
 playwright/.cache/
 tmp/
+.tmp*/
+.cache/
+
 # Local logs and OS/editor files
 *.log
 Thumbs.db
@@ -43,20 +47,10 @@ desktop.ini
 .idea/
 *.suo
 *.user
-# Ephemeral execution diagnostics; scientific runs remain deliverable
-runs/setup_checks/
-runs/webgis_evidence/
-runs/model_lab/
-# Owner request 05/12/2026: share project data, models and results in the private repository.
-# Large scientific files use Git LFS; source licence metadata is unchanged.
-# Citizen submissions and authentication state are local application state.
-data/submissions/
-# Reproducible web builds, test fixtures and duplicate download caches stay local.
-.tmp*/
-outputs/integration_delivery_20261204/web*/
-data/raw/tides/fes2022b/ocean_tide_extrapolated/*.xz
-# Research runs 09/12/2026 (app_dmax, not served): keep evidence tables, not the 23-29 MB model files; rerun train_daily_delivery.py --kinds app_dmax to rebuild.
-outputs/integration_delivery_20261204/trained_daily/20261209T211844448194Z/*.joblib
-outputs/integration_delivery_20261204/trained_daily/20261209T211950274235Z/*.joblib
-# web copy of the files stored in PostgreSQL
-.cache/
+
+# Local runtime data, trained artifacts, reports and thesis documents (kept outside Git)
+data/
+runs/
+outputs/
+reports/
+docs/
