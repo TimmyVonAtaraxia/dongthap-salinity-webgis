@@ -56,7 +56,7 @@ Hệ thống WebGIS phục vụ theo dõi độ mặn thực đo, dự báo xu t
 .
 ├── backend/                  # FastAPI: api/, auth/, domain/, repositories/, services/, schemas.py, security.py
 ├── frontend/                 # Ứng dụng WebGIS Vite + OpenLayers (index/workspace/station/research.html, src/, public/)
-├── sql/                      # 60 script khởi tạo & migration PostgreSQL/PostGIS, RLS, Audit Log (00 → 58)
+├── sql/                      # 40 script khởi tạo & migration vận hành PostgreSQL/PostGIS, RLS, Audit Log (kèm sql/README.md phân nhóm)
 ├── scripts/                  # Pipeline dữ liệu, migration CSDL, ETL khí tượng, huấn luyện/đánh giá mô hình, vận hành
 ├── tools/                    # CLI tiện ích (khởi tạo bảo mật, kiểm thử nhanh, huấn luyện, xử lý dữ liệu)
 ├── config/                   # Cấu hình định tuyến không gian, registry và thông số pipeline (JSON/YAML)
@@ -163,7 +163,7 @@ npm --prefix frontend run build
 .\.venv\Scripts\python.exe -m compileall -q backend tools run_webgis.py run_gate_advisor.py
 ```
 
-Các bộ kiểm thử tích hợp mở rộng trong `tests/test_*.py` và `tests/gated_waterways.test.mjs` yêu cầu kết nối PostgreSQL kiểm thử (`WEBGIS_TEST_PG_DSN`) và dữ liệu không gian trong `dss_reference.web_file`.
+Bộ kiểm thử phía máy chủ trong `tests/test_*.py` (72 tệp, 542 hàm kiểm thử) kiểm tra API, xác thực, phân quyền, RLS, nội suy, phiếu đo, rà soát cống và mô hình; một số test tích hợp yêu cầu kết nối PostgreSQL kiểm thử (`WEBGIS_TEST_PG_DSN`).
 
 ---
 

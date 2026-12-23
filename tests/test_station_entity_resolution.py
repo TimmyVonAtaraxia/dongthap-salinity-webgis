@@ -1,5 +1,5 @@
 """Synthetic unit tests for the station entity / location-candidate model (research layer). No real data, no internal
-config: runs in any clean checkout. Real-data checks live in test_station_entity_real_data.py (local only)."""
+config: runs in any clean checkout."""
 import random
 import sys
 import unittest

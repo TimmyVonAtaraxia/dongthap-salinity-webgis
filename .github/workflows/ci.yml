@@ -21,7 +21,7 @@ jobs:
           node --test \
             frontend/src/auth/auth-service.test.js \
             frontend/src/features/gate-simulation-draft.test.js \
-            $(ls tests/*.test.mjs | grep -v '^tests/gated_waterways\.test\.mjs$' | sort)
+            $(ls tests/*.test.mjs | sort)
       - name: Build frontend
         run: npm --prefix frontend run build
 
